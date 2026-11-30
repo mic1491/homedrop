@@ -10,6 +10,7 @@ mod desktop;
 mod net;
 mod state;
 mod upload;
+mod zip;
 mod awake;
 
 use axum::Router;
@@ -116,6 +117,9 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/shares", get(api::shares))
         .route("/list", get(api::list))
         .route("/upload", get(upload::status).put(upload::put))
+        .route("/upload-batch", axum::routing::put(upload::batch))
+        .route("/zip", post(zip::create))
+        .route("/zip/{token}/{name}", get(zip::download))
         .route("/mkdir", post(api::mkdir))
         .route("/delete", post(api::delete))
         .route("/rename", post(api::rename))
@@ -147,7 +151,31 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/dav/", any(dav::handle))
         .route("/dav/{*rest}", any(dav::handle))
         .nest("/api", api)
+        .layer(compression())
         .with_state(st)
+}
+
+/// 只壓縮文字類回應（網頁、JSON 清單、文字檔、WebDAV XML）。
+/// 照片影片本來就壓縮過；206 分段回應（影片拖時間軸、續傳下載）也不壓。
+fn compression() -> tower_http::compression::CompressionLayer<impl tower_http::compression::Predicate> {
+    use tower_http::compression::predicate::{Predicate, SizeAbove};
+    let textual = |status: StatusCode, _: axum::http::Version, h: &axum::http::HeaderMap, _: &axum::http::Extensions| {
+        if status != StatusCode::OK && status != StatusCode::MULTI_STATUS {
+            return false;
+        }
+        let ct = h.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("");
+        ct.starts_with("text/")
+            || ct.contains("json")
+            || ct.contains("xml")
+            || ct.contains("javascript")
+            || ct.starts_with("image/svg")
+            || ct.starts_with("image/bmp")
+            || ct.starts_with("audio/wav")
+            || ct.starts_with("audio/x-wav")
+    };
+    tower_http::compression::CompressionLayer::new()
+        .quality(tower_http::CompressionLevel::Fastest)
+        .compress_when(SizeAbove::new(1024).and(textual))
 }
 
 fn main() {

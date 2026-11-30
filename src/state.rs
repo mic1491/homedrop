@@ -25,6 +25,10 @@ pub struct AppState {
     pub parts: Mutex<HashMap<PathBuf, SystemTime>>,
     /// 正在寫入中的暫存檔
     pub parts_busy: Mutex<HashSet<PathBuf>>,
+    /// 批次上傳：批次 id → (建立時間, 原始名稱 → 最終檔名)，讓重送時不重複存檔
+    pub batches: Mutex<HashMap<String, (std::time::Instant, HashMap<String, String>)>>,
+    /// ZIP 下載工作
+    pub zip_jobs: Mutex<HashMap<String, crate::zip::ZipJob>>,
 }
 
 /// 傳輸進行中的標記；drop 時自動減一
@@ -46,6 +50,8 @@ impl AppState {
             active: Arc::new(AtomicUsize::new(0)),
             parts: Mutex::new(crate::upload::load_registry()),
             parts_busy: Mutex::new(HashSet::new()),
+            batches: Mutex::new(HashMap::new()),
+            zip_jobs: Mutex::new(HashMap::new()),
         }
     }
 

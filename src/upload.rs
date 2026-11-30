@@ -17,7 +17,7 @@ use crate::state::{ApiErr, AppState, resolve, valid_name};
 use axum::Json;
 use axum::body::Body;
 use axum::extract::{Query, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use futures_util::StreamExt;
 use serde::Deserialize;
@@ -26,7 +26,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio_util::io::StreamReader;
 
 const STALE: Duration = Duration::from_secs(24 * 3600);
 
@@ -106,7 +107,14 @@ impl Drop for PartLock {
     }
 }
 
-pub async fn put(State(st): St, Who(w): Who, Query(q): Query<UploadQ>, body: Body) -> Result<Response, ApiErr> {
+pub async fn put(
+    State(st): St,
+    Who(w): Who,
+    Query(q): Query<UploadQ>,
+    headers: HeaderMap,
+    body: Body,
+) -> Result<Response, ApiErr> {
+    let gzip = is_gzip(&headers);
     let resumable = q.id.is_some();
     let t = prepare(&st, &w, &q)?;
     if t.final_path.is_dir() {
@@ -141,26 +149,9 @@ pub async fn put(State(st): St, Who(w): Who, Query(q): Query<UploadQ>, body: Bod
             .open(&t.part)
             .await?;
         let mut out = tokio::io::BufWriter::with_capacity(512 * 1024, file);
-        let mut stream = body.into_data_stream();
-        let mut written: u64 = 0;
+        let mut reader = body_reader(body, gzip);
         let limit = q.total.map(|tot| tot - cur);
-        let mut err = None;
-        while let Some(chunk) = stream.next().await {
-            match chunk {
-                Ok(c) => {
-                    written += c.len() as u64;
-                    if limit.is_some_and(|l| written > l) {
-                        err = Some(std::io::Error::other("資料超過宣告的大小"));
-                        break;
-                    }
-                    out.write_all(&c).await?;
-                }
-                Err(e) => {
-                    err = Some(std::io::Error::other(format!("上傳中斷：{e}")));
-                    break;
-                }
-            }
-        }
+        let (written, err) = copy_limited(&mut reader, &mut out, limit).await;
         // 就算中斷，也把已收到的部分確實寫進磁碟，下次從這裡接續
         out.flush().await?;
         let f = out.into_inner();
@@ -272,4 +263,192 @@ pub fn spawn_cleanup(st: Arc<AppState>) {
             tokio::time::sleep(Duration::from_secs(3600)).await;
         }
     });
+}
+
+// ───────── 共用：讀取請求本體（可選 gzip） ─────────
+
+/// 用戶端把這段先 gzip 壓過再送（只有文字類等壓得動的檔案才會這樣做）
+fn is_gzip(h: &HeaderMap) -> bool {
+    h.get("x-hd-encoding").is_some_and(|v| v == "gzip")
+}
+
+fn body_reader(body: Body, gzip: bool) -> Box<dyn AsyncRead + Send + Unpin> {
+    let stream = body
+        .into_data_stream()
+        .map(|r| r.map_err(|e| std::io::Error::other(format!("上傳中斷：{e}"))));
+    let raw = StreamReader::new(stream);
+    if gzip {
+        Box::new(async_compression::tokio::bufread::GzipDecoder::new(raw))
+    } else {
+        Box::new(raw)
+    }
+}
+
+/// 複製資料並檢查上限（擋解壓縮炸彈與超量資料）。回傳 (寫入量, 錯誤)
+async fn copy_limited<R, W>(r: &mut R, w: &mut W, limit: Option<u64>) -> (u64, Option<std::io::Error>)
+where
+    R: AsyncRead + Unpin + ?Sized,
+    W: AsyncWrite + Unpin,
+{
+    let mut buf = vec![0u8; 256 * 1024];
+    let mut written = 0u64;
+    loop {
+        let n = match r.read(&mut buf).await {
+            Ok(0) => return (written, None),
+            Ok(n) => n,
+            Err(e) => return (written, Some(e)),
+        };
+        if limit.is_some_and(|l| written + n as u64 > l) {
+            return (written, Some(std::io::Error::other("資料超過宣告的大小")));
+        }
+        if let Err(e) = w.write_all(&buf[..n]).await {
+            return (written, Some(e));
+        }
+        written += n as u64;
+    }
+}
+
+// ───────── 小檔案批次上傳 ─────────
+//
+//   PUT /api/upload-batch?path=資料夾&id=批次id   （可加 x-hd-encoding: gzip）
+//   本體 = 重複 [4 位元組 LE 長度][JSON {"name","size","mtime"}][size 位元組內容]
+//   → {"done": [{"name": 原始名稱, "saved": 最終檔名}], "failed": [{"name", "error"}]}
+//
+// 同一個批次 id 重送時（網路斷線重試），已完成的檔案會被略過，不會出現重複的 (2)。
+
+#[derive(Deserialize)]
+pub struct BatchQ {
+    path: String,
+    id: String,
+}
+
+#[derive(Deserialize)]
+struct BatchHead {
+    name: String,
+    size: u64,
+    mtime: Option<u64>,
+}
+
+const BATCH_TTL: Duration = Duration::from_secs(3600);
+
+pub async fn batch(
+    State(st): St,
+    Who(w): Who,
+    Query(q): Query<BatchQ>,
+    headers: HeaderMap,
+    body: Body,
+) -> Result<Json<serde_json::Value>, ApiErr> {
+    if !w.can_upload() {
+        return Err(if w.signed_in() || w.guest { ApiErr::forbidden() } else { ApiErr::unauthorized() });
+    }
+    if !valid_id(&q.id) {
+        return Err(ApiErr::bad("批次 id 不合法"));
+    }
+    let _active = st.activity();
+    let already: std::collections::HashSet<String> = {
+        let mut b = st.batches.lock().unwrap();
+        b.retain(|_, (t, _)| t.elapsed() < BATCH_TTL);
+        b.get(&q.id).map(|(_, s)| s.keys().cloned().collect()).unwrap_or_default()
+    };
+    let mut reader = body_reader(body, is_gzip(&headers));
+    let mut done = Vec::new();
+    let mut failed = Vec::new();
+    // 先把之前已完成的回報回去
+    if let Some((_, prev)) = st.batches.lock().unwrap().get(&q.id) {
+        for (n, saved) in prev {
+            done.push(json!({ "name": n, "saved": saved }));
+        }
+    }
+
+    loop {
+        let mut lenb = [0u8; 4];
+        match reader.read_exact(&mut lenb).await {
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
+            Err(e) => return Err(e.into()),
+        }
+        let hl = u32::from_le_bytes(lenb) as usize;
+        if hl == 0 || hl > 8192 {
+            return Err(ApiErr::bad("批次格式錯誤"));
+        }
+        let mut hb = vec![0u8; hl];
+        reader.read_exact(&mut hb).await?;
+        let head: BatchHead = serde_json::from_slice(&hb).map_err(|_| ApiErr::bad("批次格式錯誤"))?;
+
+        // 已完成或不合法的檔案：讀掉它的內容後略過
+        let skip = |reason: Option<String>| (reason, head.size);
+        let prepared = if already.contains(&head.name) {
+            Err(skip(None))
+        } else {
+            let uq = UploadQ {
+                path: q.path.clone(),
+                name: head.name.clone(),
+                id: None,
+                offset: 0,
+                total: Some(head.size),
+                overwrite: false,
+                mtime: head.mtime,
+            };
+            prepare(&st, &w, &uq).map_err(|e| skip(Some(e.1)))
+        };
+        let t = match prepared {
+            Ok(t) if !t.final_path.is_dir() => t,
+            Ok(_) => {
+                discard(&mut reader, head.size).await?;
+                failed.push(json!({ "name": head.name, "error": "已有同名資料夾" }));
+                continue;
+            }
+            Err((reason, size)) => {
+                discard(&mut reader, size).await?;
+                if let Some(r) = reason {
+                    failed.push(json!({ "name": head.name, "error": r }));
+                }
+                continue;
+            }
+        };
+
+        let parent = t.part.parent().unwrap().to_path_buf();
+        tokio::fs::create_dir_all(&parent).await?;
+        let file = tokio::fs::File::create(&t.part).await?;
+        let mut out = tokio::io::BufWriter::with_capacity(256 * 1024, file);
+        let mut take = (&mut reader).take(head.size);
+        let (n, err) = copy_limited(&mut take, &mut out, Some(head.size)).await;
+        let flushed = out.flush().await;
+        if err.is_some() || flushed.is_err() || n != head.size {
+            drop(out);
+            let _ = tokio::fs::remove_file(&t.part).await;
+            return Err(err.unwrap_or_else(|| std::io::Error::other("上傳中斷")).into());
+        }
+        let f = out.into_inner();
+        f.sync_data().await?;
+        drop(f);
+        let mut target = t.final_path.clone();
+        if tokio::fs::try_exists(&target).await.unwrap_or(false) {
+            target = unique_name(&target);
+        }
+        if let Some(ms) = head.mtime {
+            if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&t.part) {
+                let _ = f.set_modified(UNIX_EPOCH + Duration::from_millis(ms));
+            }
+        }
+        tokio::fs::rename(&t.part, &target).await?;
+        let saved = target.file_name().unwrap().to_string_lossy().into_owned();
+        st.batches
+            .lock()
+            .unwrap()
+            .entry(q.id.clone())
+            .or_insert_with(|| (std::time::Instant::now(), HashMap::new()))
+            .1
+            .insert(head.name.clone(), saved.clone());
+        done.push(json!({ "name": head.name, "saved": saved }));
+    }
+    Ok(Json(json!({ "done": done, "failed": failed })))
+}
+
+async fn discard<R: AsyncRead + Unpin + ?Sized>(r: &mut R, n: u64) -> std::io::Result<()> {
+    let copied = tokio::io::copy(&mut r.take(n), &mut tokio::io::sink()).await?;
+    if copied != n {
+        return Err(std::io::Error::other("上傳中斷"));
+    }
+    Ok(())
 }

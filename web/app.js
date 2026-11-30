@@ -487,6 +487,7 @@ function sortSheet() {
   actionSheet('排序方式', [
     ...opts.map(([k, l]) => ({ label: (S.sort === k ? '✓ ' : '') + l, run: () => { S.sort = localStorage.hdSort = k; drawEntries(); } })),
     { label: S.layout === 'grid' ? '以列表顯示' : '以圖示顯示', icon: S.layout === 'grid' ? I.list : I.grid, run: () => { S.layout = localStorage.hdLayout = S.layout === 'grid' ? 'list' : 'grid'; drawEntries(); } },
+    { label: '整個資料夾下載為 ZIP', icon: I.zip, run: () => zipDownload(S.path) },
   ]);
 }
 
@@ -511,7 +512,10 @@ function newFolder() {
 function itemSheet(e) {
   const p = [...S.path, e.name];
   const acts = [];
-  if (e.dir) acts.push({ label: '開啟', icon: I.folder, run: () => goPath(p) });
+  if (e.dir) {
+    acts.push({ label: '開啟', icon: I.folder, run: () => goPath(p) });
+    acts.push({ label: '下載為 ZIP', icon: I.zip, run: () => zipDownload(S.path, [e.name]) });
+  }
   else {
     acts.push({ label: '下載', icon: I.download, run: () => download(p) });
     if (navigator.canShare && window.isSecureContext) acts.push({ label: '分享…', icon: I.shareOut, run: () => shareFiles([e]) });
@@ -524,6 +528,19 @@ function itemSheet(e) {
     acts.push({ label: '刪除', icon: I.trash, danger: true, run: () => del([e.name]) });
   }
   actionSheet(e.name + (e.dir ? '' : `・${fmtSize(e.size)}`), acts);
+}
+
+/** 打包成 ZIP 下載；names 省略 = 整個目前資料夾 */
+async function zipDownload(dirParts, names) {
+  try {
+    toast('正在準備 ZIP…');
+    const r = await api('POST', '/api/zip', { path: vpath(dirParts), names });
+    const a = document.createElement('a');
+    a.href = r.url;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } catch (e) { fail(e); }
 }
 
 function download(parts) {
@@ -609,9 +626,10 @@ function enterSelect() {
   document.body.appendChild(bar);
   const picked = () => S.entries.filter((e) => S.selected.has(e.name));
   $('#sbDl').onclick = () => {
-    const files = picked().filter((e) => !e.dir);
-    if (!files.length) return toast('請選擇檔案（資料夾請用 Finder/檔案總管連線下載）', true);
-    files.forEach((e, i) => setTimeout(() => download([...S.path, e.name]), i * 400));
+    const sel = picked();
+    // 只選一個檔案就直接下載；多個或含資料夾就打包成一個 ZIP
+    if (sel.length === 1 && !sel[0].dir) return download([...S.path, sel[0].name]);
+    zipDownload(S.path, sel.map((e) => e.name));
   };
   if (local) $('#sbAd').onclick = () => airdrop(picked().filter((e) => !e.dir).map((e) => vpath([...S.path, e.name])));
   if ($('#sbSh')) $('#sbSh').onclick = () => shareFiles(picked().filter((e) => !e.dir));
@@ -709,7 +727,7 @@ const MAX_PARALLEL = 3;
 
 function enqueue(files, destParts) {
   if (!files.length) return;
-  if (!UP.queue.length && !UP.active) Object.assign(UP, { done: 0, failed: 0, bytes: 0, total: 0, started: Date.now(), items: [], cancelled: false, skipped: 0 });
+  if (!UP.queue.length && !UP.active) Object.assign(UP, { done: 0, failed: 0, bytes: 0, total: 0, started: Date.now(), items: [], cancelled: false, skipped: 0, wire: 0 });
   for (const { file, rel } of files) {
     const it = { file, rel: rel || file.name, dest: vpath(destParts), loaded: 0, state: 'wait' };
     UP.items.push(it);
@@ -721,11 +739,27 @@ function enqueue(files, destParts) {
   pump();
 }
 
+const SMALL = 256 * 1024;          // 256 KB 以下算小檔案
+const BATCH_FILES = 100, BATCH_BYTES = 4 * 1024 * 1024;
+
 function pump() {
   while (UP.active < MAX_PARALLEL && UP.queue.length) {
     const it = UP.queue.shift();
+    let job;
+    if (it.file.size <= SMALL) {
+      // 把同一個目的地、接下來的小檔案一起打包，一次送出（減少來回次數）
+      const group = [it];
+      let bytes = it.file.size;
+      for (let i = 0; i < UP.queue.length && group.length < BATCH_FILES; ) {
+        const n = UP.queue[i];
+        if (n.file.size <= SMALL && n.dest === it.dest && bytes + n.file.size <= BATCH_BYTES) {
+          group.push(n); bytes += n.file.size; UP.queue.splice(i, 1);
+        } else i++;
+      }
+      job = group.length > 1 ? uploadBatch(group) : uploadOne(it);
+    } else job = uploadOne(it);
     UP.active++;
-    uploadOne(it).finally(() => {
+    job.finally(() => {
       UP.active--;
       drawUploads();
       if (!UP.active && !UP.queue.length) uploadsFinished();
@@ -735,6 +769,13 @@ function pump() {
 }
 
 const CHUNK = 8 * 1024 * 1024; // 每段 8 MB：斷線時最多重傳 8 MB
+
+// 本身已壓縮的格式，再壓只浪費手機電力
+const PRECOMPRESSED = new Set(('jpg jpeg png gif webp heic heif avif mp4 mov m4v mkv webm avi wmv flv 3gp mp3 m4a aac ogg opus flac ' +
+  'zip rar 7z gz tgz bz2 xz zst dmg iso docx xlsx pptx pages numbers key apk ipa jar epub woff woff2').split(' '));
+const canGzip = typeof CompressionStream === 'function';
+const worthCompress = (file) => canGzip && file.size >= 2048 && !PRECOMPRESSED.has(ext(file.name));
+const gzipBlob = (blob) => new Response(blob.stream().pipeThrough(new CompressionStream('gzip'))).blob();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** 由目的地、檔名、大小、修改時間算出固定 id，重新整理頁面後再傳同一個檔案也能接續 */
@@ -748,15 +789,18 @@ function uploadId(it) {
   return fnv(2166136261) + fnv(0x9747b28c) + fnv(0x1b873593);
 }
 
-function sendChunk(it, q, blob) {
+function sendChunk(it, q, blob, rawLen, gz) {
   return new Promise((resolve) => {
     const x = new XMLHttpRequest();
     it.xhr = x;
     x.open('PUT', '/api/upload?' + q);
     x.setRequestHeader('x-hd', '1');
     x.setRequestHeader('content-type', 'application/octet-stream');
+    if (gz) x.setRequestHeader('x-hd-encoding', 'gzip');
     const base = it.offset;
-    x.upload.onprogress = (e) => setLoaded(it, base + e.loaded);
+    const scale = rawLen / (blob.size || 1); // 壓縮後傳的位元組 → 原始進度
+    let sent = 0;
+    x.upload.onprogress = (e) => { UP.wire += e.loaded - sent; sent = e.loaded; setLoaded(it, base + Math.min(rawLen, e.loaded * scale)); };
     x.onload = () => {
       let data = null;
       try { data = JSON.parse(x.responseText); } catch { /* 非 JSON */ }
@@ -778,6 +822,7 @@ function setLoaded(it, n) {
 
 async function uploadOne(it) {
   it.state = 'up';
+  it.compress = worthCompress(it.file);
   it.id = uploadId(it);
   const size = it.file.size;
   const base = { path: it.dest, name: it.rel, id: it.id };
@@ -798,7 +843,16 @@ async function uploadOne(it) {
     if (UP.cancelled) return finish(it, 'err', '已取消');
     const end = Math.min(it.offset + CHUNK, size);
     const q = new URLSearchParams({ ...base, offset: it.offset, total: size, mtime: String(it.file.lastModified || '') });
-    const { status, data } = await sendChunk(it, q, it.file.slice(it.offset, end));
+    const raw = it.file.slice(it.offset, end);
+    let blob = raw, gz = false;
+    if (it.compress) {
+      // 先試著壓縮這一段；壓不到 9 成就放棄，這個檔案之後都直接傳
+      try {
+        const c = await gzipBlob(raw);
+        if (c.size < raw.size * 0.9) { blob = c; gz = true; } else it.compress = false;
+      } catch { it.compress = false; }
+    }
+    const { status, data } = await sendChunk(it, q, blob, raw.size, gz);
     if (status === -1) return finish(it, 'err', '已取消');
 
     if (status >= 200 && status < 300) {
@@ -835,6 +889,67 @@ async function uploadOne(it) {
   }
 }
 
+/** 多個小檔案合成一個請求：[4 位元組長度][JSON 檔頭][內容]…，整包可 gzip */
+async function uploadBatch(items) {
+  const id = crypto.getRandomValues ? [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('') : uploadId(items[0]);
+  items.forEach((i) => (i.state = 'up'));
+  const enc = new TextEncoder();
+  const parts = [];
+  let raw = 0, compressible = 0;
+  for (const it of items) {
+    const h = enc.encode(JSON.stringify({ name: it.rel, size: it.file.size, mtime: it.file.lastModified || null }));
+    const len = new Uint8Array(4);
+    new DataView(len.buffer).setUint32(0, h.length, true);
+    parts.push(len, h, it.file);
+    raw += it.file.size;
+    if (worthCompress(it.file) || it.file.size < 2048) compressible += it.file.size;
+  }
+  let body = new Blob(parts), gz = false;
+  if (canGzip && compressible > raw / 2) {
+    try { const c = await gzipBlob(body); if (c.size < body.size * 0.9) { body = c; gz = true; } } catch { /* 直接傳 */ }
+  }
+  const byName = new Map(items.map((i) => [i.rel, i]));
+  const setProgress = (frac) => items.forEach((i) => setLoaded(i, Math.round(i.file.size * frac)));
+
+  for (let tries = 0; ; ) {
+    if (UP.cancelled) { items.forEach((i) => finish(i, 'err', '已取消')); return; }
+    const res = await new Promise((resolve) => {
+      const x = new XMLHttpRequest();
+      items.forEach((i) => (i.xhr = x));
+      x.open('PUT', '/api/upload-batch?' + new URLSearchParams({ path: items[0].dest, id }));
+      x.setRequestHeader('x-hd', '1');
+      x.setRequestHeader('content-type', 'application/octet-stream');
+      if (gz) x.setRequestHeader('x-hd-encoding', 'gzip');
+      let sent = 0;
+      x.upload.onprogress = (e) => { UP.wire += e.loaded - sent; sent = e.loaded; setProgress(Math.min(0.99, e.loaded / (body.size || 1))); };
+      x.onload = () => { let d = null; try { d = JSON.parse(x.responseText); } catch { /* 非 JSON */ } resolve({ status: x.status, data: d }); };
+      x.onerror = x.ontimeout = () => resolve({ status: 0 });
+      x.onabort = () => resolve({ status: -1 });
+      x.timeout = 5 * 60 * 1000;
+      x.send(body);
+    });
+    if (res.status === -1) { items.forEach((i) => finish(i, 'err', '已取消')); return; }
+    if (res.status >= 200 && res.status < 300) {
+      for (const d of res.data.done) { const i = byName.get(d.name); if (i && i.state !== 'done') { i.finalName = d.saved; setLoaded(i, i.file.size); finish(i, 'done'); } }
+      for (const f of res.data.failed) { const i = byName.get(f.name); if (i && i.state !== 'done') finish(i, 'err', f.error); }
+      items.filter((i) => i.state !== 'done' && i.state !== 'err').forEach((i) => finish(i, 'err', '伺服器沒有收到'));
+      return;
+    }
+    if (res.status >= 400 && res.status < 500 && ![408, 409, 429].includes(res.status)) {
+      items.forEach((i) => finish(i, 'err', res.data?.error || '錯誤 ' + res.status));
+      return;
+    }
+    if (res.status === 0) goOffline();
+    if (++tries > 40) { items.forEach((i) => finish(i, 'err', '重試太多次')); return; }
+    const note = navigator.onLine === false ? '等待網路…' : `重新連線中（第 ${tries} 次）`;
+    items.forEach((i) => { i.state = 'retry'; i.note = note; });
+    setProgress(0);
+    drawUploads();
+    await waitRetry(Math.min(30000, 1000 * 2 ** Math.min(tries - 1, 5)));
+    items.forEach((i) => (i.state = 'up'));
+  }
+}
+
 /** 等待指定時間；網路恢復（online 事件）時提早醒來 */
 function waitRetry(ms) {
   return new Promise((res) => {
@@ -865,7 +980,9 @@ function drawUploads() {
   const busy = UP.active || UP.queue.length;
   const retrying = UP.items.some((i) => i.state === 'retry');
   $('#upTitle').textContent = busy ? (retrying ? '連線中斷，自動重試中…' : `上傳中 ${UP.done}/${UP.items.length}`) : UP.failed ? `完成，${UP.failed} 個失敗` : `已上傳 ${UP.done} 個檔案`;
-  $('#upSub').textContent = busy ? `${fmtSize(UP.bytes)} / ${fmtSize(UP.total)}${speed ? `・${fmtSize(speed)}/s` : ''}` : '';
+  const fresh = Math.max(0, UP.bytes - UP.skipped);
+  const saved = fresh > 1e5 && UP.wire > 0 && UP.wire < fresh * 0.9 ? `・壓縮省下 ${Math.round((1 - UP.wire / fresh) * 100)}%` : '';
+  $('#upSub').textContent = busy ? `${fmtSize(UP.bytes)} / ${fmtSize(UP.total)}${speed ? `・${fmtSize(speed)}/s` : ''}${saved}` : saved.replace('・', '');
   const shown = UP.items.filter((i) => i.state !== 'done').slice(0, 50).concat(UP.items.filter((i) => i.state === 'done').slice(-5));
   $('#upList').innerHTML = shown
     .map((i) => `<li class="${i.state}"><span class="n">${esc(i.rel)}</span><span class="s">${
