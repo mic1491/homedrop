@@ -1,0 +1,1043 @@
+/* HomeDrop 前端：無框架、無相依，一個檔案 */
+'use strict';
+
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const S = {
+  me: null,
+  tab: 'files',
+  path: [],          // ['分享名', '子資料夾', ...]
+  entries: [],
+  canUpload: false,
+  canWrite: false,
+  sort: localStorage.hdSort || 'name',
+  layout: localStorage.hdLayout || 'list',
+  search: '',
+  selecting: false,
+  selected: new Set(),
+  shares: [],
+};
+
+// ───────── 圖示 ─────────
+const I = {
+  folder: '<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" class="fill"/></svg>',
+  image: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>',
+  video: '<svg viewBox="0 0 24 24"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-3v10l-6-3"/></svg>',
+  audio: '<svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
+  pdf: '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>',
+  doc: '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 12h6M9 15h6M9 18h4"/></svg>',
+  sheet: '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 3v18"/></svg>',
+  slide: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/></svg>',
+  zip: '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M12 3v2M12 7v2M12 11v2M10 15h4v3h-4z"/></svg>',
+  code: '<svg viewBox="0 0 24 24"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>',
+  app: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 12h6M12 9v6"/></svg>',
+  file: '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>',
+  share: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18"/></svg>',
+  chev: '<svg class="chev" viewBox="0 0 8 14"><path d="m1 1 6 6-6 6"/></svg>',
+  more: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="7.5" cy="12" r=".6" class="fill"/><circle cx="12" cy="12" r=".6" class="fill"/><circle cx="16.5" cy="12" r=".6" class="fill"/></svg>',
+  plus: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/></svg>',
+  sort: '<svg viewBox="0 0 24 24"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg>',
+  grid: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
+  list: '<svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1" class="fill"/><circle cx="3.5" cy="12" r="1" class="fill"/><circle cx="3.5" cy="18" r="1" class="fill"/></svg>',
+  download: '<svg viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg>',
+  trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
+  pencil: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14 6 4 4"/></svg>',
+  airdrop: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M8.5 15.5a5 5 0 1 1 7 0M5.6 18.4a9 9 0 1 1 12.8 0"/></svg>',
+  shareOut: '<svg viewBox="0 0 24 24"><path d="M12 3v13M7 8l5-5 5 5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>',
+  finder: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 3c-2 4-2 10 0 18M8 9v1M16 9v1M8 15c2.5 2 5.5 2 8 0"/></svg>',
+  newFolder: '<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10v6M9 13h6"/></svg>',
+  upload: '<svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>',
+  wifi: '<svg viewBox="0 0 24 24"><path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19" r="1.2" class="fill"/></svg>',
+  copy: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg>',
+  user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
+  users: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 4a3.5 3.5 0 0 1 0 7M22 20a7 7 0 0 0-4-6.3"/></svg>',
+  power: '<svg viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>',
+  lock: '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+  eye: '<svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  tag: '<svg viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3" class="fill"/></svg>',
+  mac: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg>',
+  win: '<svg viewBox="0 0 24 24"><path d="M3 5.5 10 4.5v7H3zM12 4.2 21 3v8.5h-9zM3 12.5h7v7l-7-1zM12 12.5h9V21l-9-1.2z" class="fill"/></svg>',
+  phone: '<svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>',
+  globe: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
+  logout: '<svg viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>',
+  emptyBox: '<svg viewBox="0 0 64 64"><path d="M8 24 32 12l24 12v24L32 60 8 48z"/><path d="m8 24 24 12 24-12M32 36v24"/></svg>',
+  back: '<svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8"/></svg>',
+  fwd: '<svg viewBox="0 0 12 20"><path d="m2 2 8 8-8 8"/></svg>',
+  select: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg>',
+};
+
+const KINDS = {
+  image: 'jpg jpeg png gif webp heic heif bmp svg avif tif tiff',
+  video: 'mp4 mov m4v webm mkv avi wmv flv 3gp',
+  audio: 'mp3 m4a aac wav flac ogg opus wma aiff',
+  pdf: 'pdf',
+  doc: 'doc docx pages rtf txt md odt',
+  sheet: 'xls xlsx numbers csv ods',
+  slide: 'ppt pptx key odp',
+  zip: 'zip rar 7z tar gz tgz bz2 xz dmg iso',
+  code: 'js ts json html css py rs go java c cpp h sh rb php swift kt yml yaml toml xml sql',
+  app: 'exe msi app apk ipa pkg deb',
+};
+const EXT2KIND = {};
+for (const [k, v] of Object.entries(KINDS)) v.split(' ').forEach((e) => (EXT2KIND[e] = k));
+const ext = (n) => (n.includes('.') ? n.split('.').pop().toLowerCase() : '');
+const kindOf = (e) => (e.dir ? 'folder' : EXT2KIND[ext(e.name)] || 'file');
+const WEB_IMG = new Set('jpg jpeg png gif webp svg avif bmp'.split(' '));
+const canThumb = (e) => !e.dir && (WEB_IMG.has(ext(e.name)) || (ext(e.name) === 'heic' && isSafari()));
+const isSafari = () => /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+const isMobile = () => matchMedia('(pointer: coarse)').matches;
+
+function fmtSize(b) {
+  if (b < 1024) return b + ' B';
+  const u = ['KB', 'MB', 'GB', 'TB'];
+  let i = -1;
+  do { b /= 1024; i++; } while (b >= 1024 && i < u.length - 1);
+  return (b >= 100 ? b.toFixed(0) : b.toFixed(1)) + ' ' + u[i];
+}
+function fmtDate(s) {
+  if (!s) return '';
+  const d = new Date(s * 1000), now = new Date();
+  const hm = d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
+  const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = (day(now) - day(d)) / 864e5;
+  if (diff === 0) return '今天 ' + hm;
+  if (diff === 1) return '昨天 ' + hm;
+  if (d.getFullYear() === now.getFullYear()) return `${d.getMonth() + 1}月${d.getDate()}日`;
+  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
+}
+const vpath = (parts) => '/' + parts.join('/');
+const fileUrl = (parts, dl) => '/f/' + parts.map(encodeURIComponent).join('/') + (dl ? '?dl=1' : '');
+
+// ───────── API ─────────
+async function api(method, url, body) {
+  const opt = { method, headers: { 'x-hd': '1' } };
+  if (body !== undefined) {
+    opt.headers['content-type'] = 'application/json';
+    opt.body = JSON.stringify(body);
+  }
+  const r = await fetch(url, opt);
+  let data = null;
+  try { data = await r.json(); } catch { /* 非 JSON */ }
+  if (!r.ok) {
+    const err = new Error((data && data.error) || `錯誤 ${r.status}`);
+    err.status = r.status;
+    throw err;
+  }
+  return data;
+}
+
+let toastTimer;
+function toast(msg, isErr) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.className = 'toast on' + (isErr ? ' err' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.className = 'toast' + (isErr ? ' err' : '')), 2600);
+}
+const fail = (e) => {
+  if (e.status === 401) return showLogin();
+  toast(e.message || String(e), true);
+};
+
+// ───────── 面板 ─────────
+let sheetClose = null;
+function openSheet(html, cls = '') {
+  const sh = $('#sheet');
+  sh.className = 'sheet ' + cls;
+  sh.innerHTML = html;
+  requestAnimationFrame(() => {
+    sh.classList.add('on');
+    $('#backdrop').classList.add('on');
+  });
+  return sh;
+}
+function closeSheet() {
+  $('#sheet').classList.remove('on');
+  $('#backdrop').classList.remove('on');
+  if (sheetClose) { const f = sheetClose; sheetClose = null; f(); }
+}
+$('#backdrop').onclick = closeSheet;
+
+/** iOS action sheet。actions: [{label, icon, danger, run}] */
+function actionSheet(title, actions) {
+  const sh = openSheet(
+    `<div class="acts">${title ? `<div class="head">${esc(title)}</div>` : ''}${actions
+      .map((a, i) => `<button data-i="${i}" class="${a.danger ? 'danger' : ''}">${a.icon || ''}${esc(a.label)}</button>`)
+      .join('')}</div><button class="cancel">取消</button>`
+  );
+  sh.querySelectorAll('.acts button').forEach((b) => (b.onclick = () => { closeSheet(); actions[+b.dataset.i].run(); }));
+  $('.cancel', sh).onclick = closeSheet;
+}
+
+/** 表單面板：body 是 HTML，onSave(sheetEl) 回傳 Promise；丟錯就留在畫面 */
+function formSheet(title, body, onSave, saveLabel = '完成') {
+  const sh = openSheet(
+    `<div class="grabber"></div><div class="form-head"><button class="x">取消</button><b>${esc(title)}</b><button class="ok">${esc(saveLabel)}</button></div><div class="form-body">${body}</div>`,
+    'form'
+  );
+  $('.x', sh).onclick = closeSheet;
+  const ok = $('.ok', sh);
+  const submit = async () => {
+    ok.disabled = true;
+    try { await onSave(sh); closeSheet(); } catch (e) { fail(e); } finally { ok.disabled = false; }
+  };
+  ok.onclick = submit;
+  sh.querySelectorAll('input').forEach((i) => i.addEventListener('keydown', (e) => e.key === 'Enter' && submit()));
+  const first = sh.querySelector('input');
+  if (first && !isMobile()) setTimeout(() => first.focus(), 300);
+  return sh;
+}
+
+function prompt2(title, label, value, onOk) {
+  formSheet(
+    title,
+    `<div class="group" style="margin-top:8px"><div class="row"><input class="left" id="pv" value="${esc(value || '')}" placeholder="${esc(label)}" autocapitalize="off" autocorrect="off"></div></div>`,
+    (sh) => onOk($('#pv', sh).value.trim())
+  );
+  const i = $('#sheet #pv');
+  setTimeout(() => {
+    i.focus();
+    const dot = i.value.lastIndexOf('.');
+    i.setSelectionRange(0, dot > 0 ? dot : i.value.length);
+  }, 320);
+}
+
+function confirmSheet(title, label, run) {
+  actionSheet(title, [{ label, danger: true, run }]);
+}
+
+const sw = (id, on, disabled) => `<label class="switch"><input type="checkbox" id="${id}" ${on ? 'checked' : ''} ${disabled ? 'disabled' : ''}><i></i></label>`;
+
+// ───────── 導覽 ─────────
+function setNav({ title, back, actions = [], search = false }) {
+  $('#title').textContent = title;
+  $('#miniTitle').textContent = title;
+  document.title = title === 'HomeDrop' ? 'HomeDrop' : `${title} · HomeDrop`;
+  const bb = $('#backBtn');
+  bb.hidden = !back;
+  if (back) { $('#backLabel').textContent = back.label; bb.onclick = back.run; }
+  const na = $('#navActions');
+  na.innerHTML = '';
+  for (const a of actions) {
+    const b = document.createElement('button');
+    b.innerHTML = a.icon || esc(a.label);
+    if (a.label && a.icon) b.title = a.label;
+    if (a.bold) b.style.fontWeight = '600';
+    b.onclick = a.run;
+    na.appendChild(b);
+  }
+  $('#searchWrap').hidden = !search;
+}
+addEventListener('scroll', () => $('#nav').classList.toggle('scrolled', scrollY > 40), { passive: true });
+
+document.querySelectorAll('.tabbar button').forEach((b) => (b.onclick = () => go(b.dataset.tab === 'files' ? '#/files' : '#/' + b.dataset.tab)));
+
+function go(hash) {
+  if (location.hash === hash) route(); else location.hash = hash;
+}
+addEventListener('hashchange', route);
+
+function route() {
+  const h = decodeURIComponent(location.hash.slice(1) || '/files');
+  const [, tab, ...rest] = h.split('/');
+  S.tab = ['files', 'connect', 'settings'].includes(tab) ? tab : 'files';
+  document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.tab === S.tab));
+  exitSelect(false);
+  scrollTo(0, 0);
+  if (S.tab === 'files') {
+    const np = rest.filter(Boolean);
+    if (np.join('/') !== S.path.join('/')) S.search = '';
+    S.path = np;
+    $('#search').value = S.search;
+    renderFiles();
+  } else if (S.tab === 'connect') renderConnect();
+  else renderSettings();
+}
+
+const view = () => $('#view');
+const goPath = (parts) => go('#/files/' + parts.map(encodeURIComponent).join('/'));
+
+// ───────── 登入 ─────────
+function showLogin() {
+  setNav({ title: '登入' });
+  $('#tabbar').hidden = true;
+  view().innerHTML = `
+    <div class="login">
+      <img src="/icon.svg" alt="">
+      <h2>${esc(S.me?.server_name || 'HomeDrop')}</h2>
+      <p>登入以存取檔案</p>
+      <div class="group">
+        <div class="row has-icon"><span class="ic ic-blue">${I.user}</span><input id="lu" placeholder="帳號" autocapitalize="off" autocorrect="off" autocomplete="username"></div>
+        <div class="row has-icon"><span class="ic ic-gray">${I.lock}</span><input id="lp" type="password" placeholder="密碼" autocomplete="current-password"></div>
+      </div>
+      <button class="btn" id="lb">登入</button>
+      ${S.me?.guest_enabled ? '<p style="margin-top:16px"><button class="link" id="lg">以訪客身分瀏覽</button></p>' : ''}
+    </div>`;
+  const submit = async () => {
+    try {
+      await api('POST', '/api/login', { name: $('#lu').value.trim(), pass: $('#lp').value });
+      await loadMe();
+      $('#tabbar').hidden = false;
+      toast('歡迎回來');
+      route();
+    } catch (e) { toast(e.message, true); $('#lp').select(); }
+  };
+  $('#lb').onclick = submit;
+  $('#lp').onkeydown = (e) => e.key === 'Enter' && submit();
+  $('#lu').onkeydown = (e) => e.key === 'Enter' && $('#lp').focus();
+  const lg = $('#lg');
+  if (lg) lg.onclick = () => { $('#tabbar').hidden = false; route(); };
+  if (!isMobile()) $('#lu').focus();
+}
+
+async function loadMe() {
+  S.me = await api('GET', '/api/me');
+  return S.me;
+}
+
+// ───────── 檔案 ─────────
+function sortEntries(list) {
+  const by = S.sort;
+  const coll = new Intl.Collator('zh-Hant', { numeric: true, sensitivity: 'base' });
+  return [...list].sort((a, b) => {
+    if (a.dir !== b.dir) return a.dir ? -1 : 1;
+    if (by === 'date') return b.mtime - a.mtime;
+    if (by === 'size') return b.size - a.size;
+    if (by === 'kind') return coll.compare(ext(a.name), ext(b.name)) || coll.compare(a.name, b.name);
+    return coll.compare(a.name, b.name);
+  });
+}
+
+function visibleEntries() {
+  const q = S.search.trim().toLowerCase();
+  return sortEntries(q ? S.entries.filter((e) => e.name.toLowerCase().includes(q)) : S.entries);
+}
+
+async function renderFiles() {
+  if (!S.me.signed_in && !S.me.guest) return showLogin();
+  if (S.path.length === 0) return renderShares();
+  const parts = S.path;
+  const parent = parts.slice(0, -1);
+  const title = parts[parts.length - 1];
+  setNav({
+    title,
+    back: { label: parent.length ? parent[parent.length - 1] : '分享', run: () => goPath(parent) },
+    search: true,
+    actions: [],
+  });
+  view().innerHTML = '<div class="spinner"></div>';
+  try {
+    const r = await api('GET', '/api/list?path=' + encodeURIComponent(vpath(parts)));
+    if (S.path.join('/') !== parts.join('/')) return; // 使用者已經跳到別處
+    S.entries = r.entries;
+    S.canUpload = r.can_upload;
+    S.canWrite = r.can_write;
+  } catch (e) {
+    if (e.status === 401) return showLogin();
+    view().innerHTML = `<div class="empty">${I.emptyBox}<b>無法開啟</b>${esc(e.message)}</div>`;
+    return;
+  }
+  const actions = [];
+  if (S.entries.length) actions.push({ icon: I.select, label: '選取', run: enterSelect });
+  actions.push({ icon: I.sort, label: '排序與顯示', run: sortSheet });
+  if (S.canUpload) actions.push({ icon: I.plus, label: '新增', run: addSheet });
+  setNav({ title, back: { label: parent.length ? parent[parent.length - 1] : '分享', run: () => goPath(parent) }, search: true, actions });
+  drawEntries();
+}
+
+function drawEntries() {
+  const list = visibleEntries();
+  const sel = S.selecting;
+  if (!list.length) {
+    view().innerHTML = S.search
+      ? `<div class="empty"><b>沒有符合的項目</b>試試其他關鍵字</div>`
+      : `<div class="empty">${I.emptyBox}<b>這裡還沒有檔案</b>${S.canUpload ? (isMobile() ? '點右上角 ⊕ 上傳' : '把檔案或資料夾拖進這個視窗就能上傳') : ''}</div>`;
+    return;
+  }
+  const nFiles = list.filter((e) => !e.dir).length, nDirs = list.length - nFiles;
+  const total = list.reduce((s, e) => s + (e.dir ? 0 : e.size), 0);
+  const foot = `<div class="section-foot" style="text-align:center;margin-top:14px">${[nDirs && nDirs + ' 個資料夾', nFiles && nFiles + ' 個檔案', nFiles && fmtSize(total)].filter(Boolean).join('・')}</div>`;
+
+  if (S.layout === 'grid') {
+    view().innerHTML = `<div class="grid">${list
+      .map((e, i) => {
+        const k = kindOf(e);
+        const thumb = canThumb(e);
+        const st = thumb ? ` style="background-image:url('${fileUrl([...S.path, e.name]).replace(/'/g, '%27')}')"` : '';
+        return `<button class="cell ${thumb ? 'img' : ''}" data-i="${i}"${st}>${thumb ? '' : `<span class="ic ic-${k}">${I[k]}</span>`}<span>${esc(e.name)}</span>${sel ? `<i class="check ${S.selected.has(e.name) ? 'on' : ''}"></i>` : ''}</button>`;
+      })
+      .join('')}</div>${foot}`;
+  } else {
+    view().innerHTML = `<div class="group">${list
+      .map((e, i) => {
+        const k = kindOf(e);
+        const thumb = canThumb(e) && e.size < 30e6;
+        const icon = thumb
+          ? `<span class="ic thumb" data-src="${esc(fileUrl([...S.path, e.name]))}"></span>`
+          : `<span class="ic ic-${k}">${I[k]}</span>`;
+        const sub = e.dir ? fmtDate(e.mtime) : `${fmtSize(e.size)}・${fmtDate(e.mtime)}`;
+        return `<div class="row file tap" data-i="${i}">${sel ? `<i class="check ${S.selected.has(e.name) ? 'on' : ''}"></i>` : ''}${icon}<div class="grow"><div class="name">${esc(e.name)}</div><div class="sub">${sub}</div></div>${
+          sel ? '' : e.dir ? I.chev : `<button class="more" data-more="${i}" aria-label="更多">${I.more}</button>`
+        }</div>`;
+      })
+      .join('')}</div>${foot}`;
+    lazyThumbs();
+  }
+
+  view().querySelectorAll('[data-i]').forEach((el) => {
+    const e = list[+el.dataset.i];
+    el.onclick = (ev) => {
+      const more = ev.target.closest('[data-more]');
+      if (more) { ev.stopPropagation(); return itemSheet(e); }
+      if (S.selecting) return toggleSel(e.name);
+      open(e, list);
+    };
+    el.oncontextmenu = (ev) => { ev.preventDefault(); if (!S.selecting) itemSheet(e); };
+    longPress(el, () => !S.selecting && itemSheet(e));
+  });
+}
+
+function longPress(el, fn) {
+  let t;
+  el.addEventListener('touchstart', () => (t = setTimeout(() => { t = null; navigator.vibrate?.(10); fn(); }, 550)), { passive: true });
+  const cancel = () => clearTimeout(t);
+  el.addEventListener('touchend', (e) => { if (t === null) e.preventDefault(); cancel(); });
+  el.addEventListener('touchmove', cancel, { passive: true });
+}
+
+let thumbObs;
+function lazyThumbs() {
+  thumbObs?.disconnect();
+  thumbObs = new IntersectionObserver((ents) => {
+    for (const en of ents) {
+      if (!en.isIntersecting) continue;
+      const el = en.target;
+      el.style.backgroundImage = `url("${el.dataset.src.replace(/"/g, '%22')}")`;
+      thumbObs.unobserve(el);
+    }
+  }, { rootMargin: '200px' });
+  view().querySelectorAll('.thumb').forEach((el) => thumbObs.observe(el));
+}
+
+$('#search').addEventListener('input', (e) => {
+  S.search = e.target.value;
+  if (S.tab === 'files' && S.path.length) drawEntries();
+});
+
+async function renderShares() {
+  setNav({ title: S.me.server_name || 'HomeDrop', actions: [] });
+  view().innerHTML = '<div class="spinner"></div>';
+  try {
+    S.shares = (await api('GET', '/api/shares')).shares;
+  } catch (e) { return fail(e); }
+  if (S.shares.length === 1 && !S.autoEntered) {
+    S.autoEntered = true;
+    return goPath([S.shares[0].name]);
+  }
+  S.autoEntered = true;
+  const who = S.me.signed_in ? `已登入：${S.me.name}` : '訪客模式';
+  view().innerHTML = S.shares.length
+    ? `<div class="section-title">分享資料夾</div><div class="group">${S.shares
+        .map((s, i) => `<button class="row has-icon" data-i="${i}"><span class="ic ic-folder">${I.folder}</span><div class="grow"><div class="name">${esc(s.name)}</div>${s.ok ? '' : '<div class="sub" style="color:var(--red)">資料夾不存在</div>'}</div>${I.chev}</button>`)
+        .join('')}</div><div class="section-foot">${esc(who)}</div>`
+    : `<div class="empty">${I.emptyBox}<b>沒有可瀏覽的分享</b>${S.me.admin ? '到「設定」新增一個分享資料夾' : '請聯絡管理員'}</div>`;
+  view().querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => goPath([S.shares[+b.dataset.i].name])));
+}
+
+function sortSheet() {
+  const opts = [['name', '名稱'], ['date', '修改日期'], ['size', '大小'], ['kind', '種類']];
+  actionSheet('排序方式', [
+    ...opts.map(([k, l]) => ({ label: (S.sort === k ? '✓ ' : '') + l, run: () => { S.sort = localStorage.hdSort = k; drawEntries(); } })),
+    { label: S.layout === 'grid' ? '以列表顯示' : '以圖示顯示', icon: S.layout === 'grid' ? I.list : I.grid, run: () => { S.layout = localStorage.hdLayout = S.layout === 'grid' ? 'list' : 'grid'; drawEntries(); } },
+  ]);
+}
+
+function addSheet() {
+  const acts = [
+    { label: isMobile() ? '照片或檔案' : '上傳檔案', icon: I.upload, run: () => $('#pickFiles').click() },
+  ];
+  if (!isMobile() || !/iPhone|iPad/.test(navigator.userAgent)) acts.push({ label: '上傳資料夾', icon: I.folder, run: () => $('#pickDir').click() });
+  acts.push({ label: '新增資料夾', icon: I.newFolder, run: newFolder });
+  actionSheet('', acts);
+}
+
+function newFolder() {
+  prompt2('新增資料夾', '資料夾名稱', '未命名資料夾', async (name) => {
+    if (!name) throw new Error('請輸入名稱');
+    await api('POST', '/api/mkdir', { path: vpath(S.path), name });
+    toast('已建立');
+    renderFiles();
+  });
+}
+
+function itemSheet(e) {
+  const p = [...S.path, e.name];
+  const acts = [];
+  if (e.dir) acts.push({ label: '開啟', icon: I.folder, run: () => goPath(p) });
+  else {
+    acts.push({ label: '下載', icon: I.download, run: () => download(p) });
+    if (navigator.canShare && window.isSecureContext) acts.push({ label: '分享…', icon: I.shareOut, run: () => shareFiles([e]) });
+    if (S.me.local && S.me.os === 'macos') acts.push({ label: '用 AirDrop 傳送', icon: I.airdrop, run: () => airdrop([vpath(p)]) });
+  }
+  if (S.me.local) acts.push({ label: S.me.os === 'windows' ? '在檔案總管中顯示' : '在 Finder 中顯示', icon: I.finder, run: () => api('POST', '/api/reveal', { path: vpath(p) }).catch(fail) });
+  acts.push({ label: '複製連結', icon: I.copy, run: () => copyText(location.origin + fileUrl(p)) });
+  if (S.canWrite) {
+    acts.push({ label: '重新命名', icon: I.pencil, run: () => rename(e) });
+    acts.push({ label: '刪除', icon: I.trash, danger: true, run: () => del([e.name]) });
+  }
+  actionSheet(e.name + (e.dir ? '' : `・${fmtSize(e.size)}`), acts);
+}
+
+function download(parts) {
+  const a = document.createElement('a');
+  a.href = fileUrl(parts, true);
+  a.download = parts[parts.length - 1];
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+async function shareFiles(list) {
+  try {
+    toast('準備中…');
+    const files = await Promise.all(list.map(async (e) => {
+      const b = await (await fetch(fileUrl([...S.path, e.name]))).blob();
+      return new File([b], e.name, { type: b.type });
+    }));
+    if (!navigator.canShare({ files })) throw new Error('此瀏覽器不支援分享這種檔案');
+    await navigator.share({ files });
+  } catch (e) { if (e.name !== 'AbortError') fail(e); }
+}
+
+async function airdrop(paths) {
+  try {
+    await api('POST', '/api/airdrop', { paths });
+    toast('已開啟 AirDrop 視窗');
+  } catch (e) { fail(e); }
+}
+
+function rename(e) {
+  prompt2('重新命名', '新名稱', e.name, async (name) => {
+    if (!name || name === e.name) return;
+    await api('POST', '/api/rename', { path: vpath([...S.path, e.name]), name });
+    toast('已重新命名');
+    renderFiles();
+  });
+}
+
+function del(names) {
+  const label = names.length === 1 ? `刪除「${names[0]}」` : `刪除 ${names.length} 個項目`;
+  confirmSheet('刪除後無法復原', label, async () => {
+    try {
+      await api('POST', '/api/delete', { paths: names.map((n) => vpath([...S.path, n])) });
+      toast('已刪除');
+      exitSelect(false);
+      renderFiles();
+    } catch (e) { fail(e); }
+  });
+}
+
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); toast('已複製'); }
+  catch {
+    const ta = document.createElement('textarea');
+    ta.value = t; document.body.appendChild(ta); ta.select();
+    document.execCommand('copy'); ta.remove(); toast('已複製');
+  }
+}
+
+// ── 選取模式 ──
+function enterSelect() {
+  S.selecting = true;
+  S.selected.clear();
+  setNav({
+    title: '選取項目',
+    actions: [
+      { label: '全選', run: () => { const all = visibleEntries(); if (S.selected.size === all.length) S.selected.clear(); else all.forEach((e) => S.selected.add(e.name)); drawEntries(); updateSelBar(); } },
+      { label: '完成', bold: true, run: () => exitSelect(true) },
+    ],
+    search: false,
+  });
+  $('#tabbar').classList.add('selecting');
+  const bar = document.createElement('div');
+  bar.className = 'select-bar';
+  bar.id = 'selBar';
+  const local = S.me.local && S.me.os === 'macos';
+  bar.innerHTML = `
+    <button id="sbDl">${I.download}下載</button>
+    ${local ? `<button id="sbAd">${I.airdrop}AirDrop</button>` : ''}
+    ${navigator.canShare && window.isSecureContext ? `<button id="sbSh">${I.shareOut}分享</button>` : ''}
+    ${S.canWrite ? `<button id="sbDel" class="danger">${I.trash}刪除</button>` : ''}`;
+  document.body.appendChild(bar);
+  const picked = () => S.entries.filter((e) => S.selected.has(e.name));
+  $('#sbDl').onclick = () => {
+    const files = picked().filter((e) => !e.dir);
+    if (!files.length) return toast('請選擇檔案（資料夾請用 Finder/檔案總管連線下載）', true);
+    files.forEach((e, i) => setTimeout(() => download([...S.path, e.name]), i * 400));
+  };
+  if (local) $('#sbAd').onclick = () => airdrop(picked().filter((e) => !e.dir).map((e) => vpath([...S.path, e.name])));
+  if ($('#sbSh')) $('#sbSh').onclick = () => shareFiles(picked().filter((e) => !e.dir));
+  if ($('#sbDel')) $('#sbDel').onclick = () => del([...S.selected]);
+  drawEntries();
+  updateSelBar();
+}
+function exitSelect(redraw) {
+  if (!S.selecting) return;
+  S.selecting = false;
+  S.selected.clear();
+  $('#selBar')?.remove();
+  $('#tabbar').classList.remove('selecting');
+  if (redraw) renderFiles();
+}
+function toggleSel(n) {
+  S.selected.has(n) ? S.selected.delete(n) : S.selected.add(n);
+  drawEntries();
+  updateSelBar();
+}
+function updateSelBar() {
+  $('#title').textContent = S.selected.size ? `已選取 ${S.selected.size} 項` : '選取項目';
+  document.querySelectorAll('#selBar button').forEach((b) => (b.disabled = !S.selected.size));
+}
+
+// ── 預覽 ──
+function open(e, list) {
+  const p = [...S.path, e.name];
+  if (e.dir) return goPath(p);
+  const k = kindOf(e);
+  const previewable = k === 'image' || k === 'video' || k === 'audio' || k === 'pdf' || ['txt', 'md', 'json', 'csv', 'log'].includes(ext(e.name)) || k === 'code';
+  if (!previewable) return itemSheet(e);
+  viewer(list.filter((x) => !x.dir), e);
+}
+
+function viewer(files, cur) {
+  let idx = files.indexOf(cur);
+  const v = document.createElement('div');
+  v.className = 'viewer';
+  document.body.appendChild(v);
+  document.body.style.overflow = 'hidden';
+  const close = () => { v.remove(); document.body.style.overflow = ''; removeEventListener('keydown', key); };
+  const key = (ev) => {
+    if (ev.key === 'Escape') close();
+    if (ev.key === 'ArrowLeft') step(-1);
+    if (ev.key === 'ArrowRight') step(1);
+  };
+  addEventListener('keydown', key);
+  const step = (d) => { const n = idx + d; if (n >= 0 && n < files.length) { idx = n; draw(); } };
+  function draw() {
+    const e = files[idx];
+    const url = fileUrl([...S.path, e.name]);
+    const k = kindOf(e);
+    let body;
+    if (k === 'image') body = `<img src="${esc(url)}" alt="">`;
+    else if (k === 'video') body = `<video src="${esc(url)}" controls autoplay playsinline></video>`;
+    else if (k === 'audio') body = `<audio src="${esc(url)}" controls autoplay></audio>`;
+    else body = `<iframe src="${esc(url)}"></iframe>`;
+    v.innerHTML = `
+      <div class="viewer-top"><button id="vx">完成</button><div class="t">${esc(e.name)}</div><span style="color:#888;font-size:13px">${idx + 1}/${files.length}</span></div>
+      <div class="viewer-body">${body}
+        ${idx > 0 ? `<button class="viewer-nav prev">${I.back}</button>` : ''}
+        ${idx < files.length - 1 ? `<button class="viewer-nav next">${I.fwd}</button>` : ''}
+      </div>
+      <div class="viewer-bottom">
+        <button id="vdl" title="下載">${I.download}</button>
+        ${S.me.local && S.me.os === 'macos' ? `<button id="vad" title="AirDrop">${I.airdrop}</button>` : ''}
+        ${navigator.canShare && window.isSecureContext ? `<button id="vsh" title="分享">${I.shareOut}</button>` : ''}
+        <button id="vmore" title="更多">${I.more}</button>
+      </div>`;
+    $('#vx', v).onclick = close;
+    $('.prev', v) && ($('.prev', v).onclick = () => step(-1));
+    $('.next', v) && ($('.next', v).onclick = () => step(1));
+    $('#vdl', v).onclick = () => download([...S.path, e.name]);
+    $('#vad', v) && ($('#vad', v).onclick = () => airdrop([vpath([...S.path, e.name])]));
+    $('#vsh', v) && ($('#vsh', v).onclick = () => shareFiles([e]));
+    $('#vmore', v).onclick = () => { close(); itemSheet(e); };
+    // 左右滑動切換
+    let sx = null;
+    const b = $('.viewer-body', v);
+    b.addEventListener('touchstart', (t) => (sx = t.touches[0].clientX), { passive: true });
+    b.addEventListener('touchend', (t) => {
+      if (sx === null) return;
+      const dx = t.changedTouches[0].clientX - sx;
+      if (Math.abs(dx) > 60) step(dx < 0 ? 1 : -1);
+      sx = null;
+    });
+  }
+  draw();
+}
+
+// ───────── 上傳 ─────────
+const UP = { queue: [], active: 0, done: 0, failed: 0, bytes: 0, total: 0, started: 0, items: [] };
+const MAX_PARALLEL = 3;
+
+function enqueue(files, destParts) {
+  if (!files.length) return;
+  if (!UP.queue.length && !UP.active) Object.assign(UP, { done: 0, failed: 0, bytes: 0, total: 0, started: Date.now(), items: [] });
+  for (const { file, rel } of files) {
+    const it = { file, rel: rel || file.name, dest: vpath(destParts), loaded: 0, state: 'wait' };
+    UP.items.push(it);
+    UP.queue.push(it);
+    UP.total += file.size;
+  }
+  $('#uploads').hidden = false;
+  drawUploads();
+  pump();
+}
+
+function pump() {
+  while (UP.active < MAX_PARALLEL && UP.queue.length) {
+    const it = UP.queue.shift();
+    UP.active++;
+    uploadOne(it).finally(() => {
+      UP.active--;
+      drawUploads();
+      if (!UP.active && !UP.queue.length) uploadsFinished();
+      else pump();
+    });
+  }
+}
+
+function uploadOne(it) {
+  return new Promise((resolve) => {
+    const x = new XMLHttpRequest();
+    it.xhr = x;
+    it.state = 'up';
+    const q = new URLSearchParams({ path: it.dest, name: it.rel, mtime: String(it.file.lastModified || '') });
+    x.open('PUT', '/api/upload?' + q);
+    x.setRequestHeader('x-hd', '1');
+    x.setRequestHeader('content-type', 'application/octet-stream');
+    x.upload.onprogress = (e) => { UP.bytes += e.loaded - it.loaded; it.loaded = e.loaded; throttleDraw(); };
+    x.onload = () => {
+      if (x.status >= 200 && x.status < 300) { it.state = 'done'; UP.done++; }
+      else {
+        it.state = 'err';
+        UP.failed++;
+        try { it.err = JSON.parse(x.responseText).error; } catch { it.err = '錯誤 ' + x.status; }
+      }
+      resolve();
+    };
+    x.onerror = () => { it.state = 'err'; it.err = '連線中斷'; UP.failed++; resolve(); };
+    x.onabort = () => { it.state = 'err'; it.err = '已取消'; UP.failed++; resolve(); };
+    x.send(it.file);
+  });
+}
+
+let drawPending = false;
+function throttleDraw() {
+  if (drawPending) return;
+  drawPending = true;
+  setTimeout(() => { drawPending = false; drawUploads(); }, 250);
+}
+
+function drawUploads() {
+  const pct = UP.total ? Math.min(100, (UP.bytes / UP.total) * 100) : 100;
+  $('#upBar').style.width = pct + '%';
+  const secs = (Date.now() - UP.started) / 1000;
+  const speed = secs > 0.5 ? UP.bytes / secs : 0;
+  const busy = UP.active || UP.queue.length;
+  $('#upTitle').textContent = busy ? `上傳中 ${UP.done}/${UP.items.length}` : UP.failed ? `完成，${UP.failed} 個失敗` : `已上傳 ${UP.done} 個檔案`;
+  $('#upSub').textContent = busy ? `${fmtSize(UP.bytes)} / ${fmtSize(UP.total)}${speed ? `・${fmtSize(speed)}/s` : ''}` : '';
+  const shown = UP.items.filter((i) => i.state !== 'done').slice(0, 50).concat(UP.items.filter((i) => i.state === 'done').slice(-5));
+  $('#upList').innerHTML = shown
+    .map((i) => `<li class="${i.state}"><span class="n">${esc(i.rel)}</span><span class="s">${
+      i.state === 'done' ? '✓' : i.state === 'err' ? esc(i.err || '失敗') : i.state === 'up' ? Math.round((i.loaded / (i.file.size || 1)) * 100) + '%' : '等待中'
+    }</span></li>`)
+    .join('');
+  $('#upToggle').textContent = busy ? '取消' : '關閉';
+}
+
+$('#upToggle').onclick = () => {
+  if (UP.active || UP.queue.length) {
+    UP.queue.length = 0;
+    UP.items.forEach((i) => i.xhr && i.state === 'up' && i.xhr.abort());
+  } else $('#uploads').hidden = true;
+};
+
+function uploadsFinished() {
+  toast(UP.failed ? `${UP.failed} 個檔案上傳失敗` : `已上傳 ${UP.done} 個檔案`, !!UP.failed);
+  if (S.tab === 'files' && S.path.length) renderFiles();
+  if (!UP.failed) setTimeout(() => { if (!UP.active && !UP.queue.length) $('#uploads').hidden = true; }, 4000);
+}
+
+$('#pickFiles').onchange = (e) => {
+  enqueue([...e.target.files].map((f) => ({ file: f })), S.path);
+  e.target.value = '';
+};
+$('#pickDir').onchange = (e) => {
+  enqueue([...e.target.files].map((f) => ({ file: f, rel: f.webkitRelativePath || f.name })), S.path);
+  e.target.value = '';
+};
+
+// 拖拉（支援整個資料夾）
+let dragDepth = 0;
+const canDropHere = () => S.tab === 'files' && S.path.length > 0 && S.canUpload;
+addEventListener('dragenter', (e) => {
+  if (!e.dataTransfer?.types?.includes('Files')) return;
+  e.preventDefault();
+  dragDepth++;
+  if (canDropHere()) {
+    $('#dropTarget').textContent = '到「' + S.path[S.path.length - 1] + '」';
+    $('#dropOverlay').classList.add('on');
+  }
+});
+addEventListener('dragover', (e) => { if (e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = canDropHere() ? 'copy' : 'none'; } });
+addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; $('#dropOverlay').classList.remove('on'); } });
+addEventListener('drop', async (e) => {
+  e.preventDefault();
+  dragDepth = 0;
+  $('#dropOverlay').classList.remove('on');
+  if (!canDropHere()) return toast(S.path.length ? '你沒有上傳權限' : '請先進入一個資料夾', true);
+  const dest = [...S.path];
+  const items = [...(e.dataTransfer.items || [])];
+  const entries = items.map((i) => i.webkitGetAsEntry?.()).filter(Boolean);
+  if (!entries.length) return enqueue([...e.dataTransfer.files].map((f) => ({ file: f })), dest);
+  const out = [];
+  await Promise.all(entries.map((en) => walk(en, '', out)));
+  enqueue(out, dest);
+});
+
+async function walk(entry, prefix, out) {
+  if (entry.isFile) {
+    const file = await new Promise((res, rej) => entry.file(res, rej)).catch(() => null);
+    if (file && !/^(\.DS_Store|Thumbs\.db|desktop\.ini)$/i.test(file.name)) out.push({ file, rel: prefix + file.name });
+  } else if (entry.isDirectory) {
+    const reader = entry.createReader();
+    let batch;
+    do {
+      batch = await new Promise((res) => reader.readEntries(res, () => res([])));
+      await Promise.all(batch.map((c) => walk(c, prefix + entry.name + '/', out)));
+    } while (batch.length);
+  }
+}
+
+// 貼上圖片/檔案（Ctrl/⌘+V）
+addEventListener('paste', (e) => {
+  if (!canDropHere() || e.target.closest?.('input,textarea')) return;
+  const files = [...(e.clipboardData?.files || [])];
+  if (files.length) enqueue(files.map((f) => ({ file: f, rel: f.name === 'image.png' ? `貼上 ${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.png` : f.name })), S.path);
+});
+
+addEventListener('beforeunload', (e) => { if (UP.active || UP.queue.length) { e.preventDefault(); e.returnValue = ''; } });
+
+// ───────── 連線頁 ─────────
+async function renderConnect() {
+  setNav({ title: '連線' });
+  if (!S.me.signed_in && !S.me.guest) return showLogin();
+  view().innerHTML = '<div class="spinner"></div>';
+  let info;
+  try { info = await api('GET', '/api/info'); } catch (e) { return fail(e); }
+  const main = info.urls[0] || location.origin;
+  const dav = (u) => u + '/dav';
+  const isMac = /Mac/.test(navigator.platform) && !isMobile();
+  view().innerHTML = `
+    <div class="qr-card">
+      ${info.wifi ? `<div class="wifi-badge">${I.wifi}${esc(info.wifi)}</div>` : ''}
+      <div><img src="/api/qr?text=${encodeURIComponent(main)}" alt="QR Code"></div>
+      <div class="url">${esc(main)}</div>
+      <div class="hint">${info.wifi ? `手機連上「${esc(info.wifi)}」Wi-Fi 後，` : '手機連上同一個 Wi-Fi 後，'}<br>用相機掃描 QR Code 即可開啟</div>
+    </div>
+
+    <div class="section-title">網址</div>
+    <div class="group">
+      ${info.urls.map((u) => `<button class="row has-icon" data-copy="${esc(u)}"><span class="ic ic-blue">${I.globe}</span><div class="grow"><div class="name mono" style="background:none;padding:0">${esc(u)}</div></div><span class="value">${I.copy.replace('<svg', '<svg width="18" height="18"')}</span></button>`).join('')}
+      <button class="row has-icon" data-copy="${esc(info.mdns)}"><span class="ic ic-teal">${I.tag}</span><div class="grow"><div class="name">${esc(info.mdns)}</div><div class="sub">Bonjour 名稱，IP 變了也能用（Mac/iPhone）</div></div></button>
+    </div>
+    <div class="section-foot">連不上？確認兩台裝置在同一個 Wi-Fi，並且電腦的防火牆允許 HomeDrop。</div>
+
+    <div class="section-title">用 Finder 直接開啟（Mac）</div>
+    <div class="group">
+      <ol class="steps">
+        <li>在 Finder 按 <kbd>⌘</kbd> <kbd>K</kbd>（前往 → 連接伺服器）</li>
+        <li>輸入 <code>${esc(dav(main))}</code></li>
+        <li>按「連接」，輸入帳號密碼（訪客選「訪客」）</li>
+      </ol>
+      <button class="row action" data-copy="${esc(dav(main))}">${I.copy.replace('<svg', '<svg width="20" height="20"')} 複製伺服器位址</button>
+    </div>
+    <div class="section-foot">連上後就像 USB 隨身碟：可直接拖拉、用任何 App 開啟，左側欄會一直出現。</div>
+
+    <div class="section-title">用檔案總管直接開啟（Windows）</div>
+    <div class="group">
+      <ol class="steps">
+        <li>開啟「本機」→ 上方「⋯」→「連線網路磁碟機」</li>
+        <li>資料夾輸入 <code>${esc(dav(main))}</code></li>
+        <li>勾選「使用其他認證連線」→ 完成 → 輸入帳號密碼</li>
+      </ol>
+      <a class="row action" href="/api/windows-webdav.reg" download style="text-decoration:none">${I.download.replace('<svg', '<svg width="20" height="20"')} 下載 Windows 相容性修正檔</a>
+    </div>
+    <div class="section-foot">Windows 預設不允許 http 帳密登入，且單檔限 50 MB。下載修正檔並雙擊匯入，再重新開機一次即可（只需做一次）。使用訪客模式則不需要。</div>
+
+    <div class="section-title">手機（iPhone / Android）</div>
+    <div class="group">
+      <ol class="steps">
+        <li>掃描上方 QR Code 開啟</li>
+        <li>iPhone：Safari 點「分享」→「加入主畫面」，就會變成一個 App 圖示</li>
+        <li>上傳：點右上角 ⊕ 可選照片、影片或檔案</li>
+        <li>要 AirDrop 給別人：先在手機下載檔案，在預覽畫面點分享 → AirDrop</li>
+      </ol>
+    </div>
+    ${isMac || S.me.os === 'macos' ? `<div class="section-foot">在伺服器這台 Mac 上開啟時，每個檔案的選單都有「用 AirDrop 傳送」。</div>` : ''}
+  `;
+  view().querySelectorAll('[data-copy]').forEach((b) => (b.onclick = () => copyText(b.dataset.copy)));
+}
+
+// ───────── 設定頁 ─────────
+const ROLE_NAMES = { admin: '管理員', editor: '可編輯', viewer: '唯讀' };
+const ROLE_DESC = { admin: '可管理帳號與設定', editor: '可上傳、改名、刪除', viewer: '只能瀏覽與下載' };
+
+async function renderSettings() {
+  setNav({ title: '設定' });
+  if (!S.me.signed_in && !S.me.guest) return showLogin();
+  if (!S.me.admin) return renderAccountOnly();
+  view().innerHTML = '<div class="spinner"></div>';
+  let A;
+  try { A = await api('GET', '/api/admin'); } catch (e) { return fail(e); }
+  const local = S.me.local;
+  view().innerHTML = `
+    ${!S.me.signed_in || S.me.local ? '' : ''}
+    <div class="section-title">一般</div>
+    <div class="group">
+      <button class="row has-icon" id="sName"><span class="ic ic-blue">${I.tag}</span><div class="grow">名稱</div><span class="value">${esc(A.name)}</span>${I.chev}</button>
+      <div class="row has-icon"><span class="ic ic-green">${I.power}</span><div class="grow">開機時自動啟動<div class="sub">${local ? '登入電腦後在背景執行' : '只能在伺服器那台電腦上設定'}</div></div>${sw('sAuto', A.autostart, !local)}</div>
+      <div class="row has-icon"><span class="ic ic-gray">${I.eye}</span><div class="grow">隱藏系統檔<div class="sub">.DS_Store、Thumbs.db 等</div></div>${sw('sHide', A.hide_system_files)}</div>
+      <div class="row has-icon"><span class="ic ic-indigo">${I.mac}</span><div class="grow">本機免登入<div class="sub">在這台電腦上開啟時自動是管理員</div></div>${sw('sLocal', A.local_admin)}</div>
+    </div>
+
+    <div class="section-title">訪客（Guest）</div>
+    <div class="group">
+      <div class="row has-icon"><span class="ic ic-orange">${I.users}</span><div class="grow">允許訪客<div class="sub">不用帳號就能瀏覽、下載</div></div>${sw('gOn', A.guest.enabled)}</div>
+      <div class="row has-icon"><span class="ic ic-pink">${I.upload}</span><div class="grow">訪客可以上傳<div class="sub">只能新增，不能刪除或改名</div></div>${sw('gUp', A.guest.upload, !A.guest.enabled)}</div>
+    </div>
+    <div class="section-foot">每個分享資料夾可個別設定訪客看不看得到。</div>
+
+    <div class="section-title">分享資料夾</div>
+    <div class="group">
+      ${A.shares.map((s, i) => `<button class="row has-icon" data-share="${i}"><span class="ic ic-folder">${I.folder}</span><div class="grow"><div class="name">${esc(s.name)}</div><div class="sub" ${s.ok ? '' : 'style="color:var(--red)"'}>${s.ok ? '' : '⚠ 不存在・'}${esc(s.path)}</div></div><span class="value">${s.guest && A.guest.enabled ? '訪客可見' : ''}</span>${I.chev}</button>`).join('')}
+      <button class="row action" id="addShare">${I.plus.replace('<svg', '<svg width="22" height="22"')} 新增分享資料夾</button>
+    </div>
+
+    <div class="section-title">帳號</div>
+    <div class="group">
+      ${A.users.map((u, i) => `<button class="row has-icon" data-user="${i}"><span class="ic ${u.role === 'admin' ? 'ic-purple' : u.role === 'editor' ? 'ic-blue' : 'ic-gray'}">${I.user}</span><div class="grow"><div class="name">${esc(u.name)}</div></div><span class="value">${ROLE_NAMES[u.role]}</span>${I.chev}</button>`).join('')}
+      <button class="row action" id="addUser">${I.plus.replace('<svg', '<svg width="22" height="22"')} 新增帳號</button>
+    </div>
+    <div class="section-foot">家人朋友用「可編輯」或「唯讀」帳號；這些帳號也能在 Finder / 檔案總管登入。</div>
+
+    ${S.me.signed_in && !S.me.local ? `<div class="section-title">目前帳號</div><div class="group"><button class="row danger" id="logout">登出 ${esc(S.me.name)}</button></div>` : ''}
+    <div class="section-foot" style="margin-top:28px;text-align:center">HomeDrop・連接埠 ${A.port}<br><span class="mono" style="font-size:11px">${esc(A.config_path)}</span></div>
+  `;
+
+  const set = (body) => api('POST', '/api/admin/settings', body).then((r) => { toast('已儲存'); return r; }).catch((e) => { fail(e); renderSettings(); });
+  $('#sHide').onchange = (e) => set({ hide_system_files: e.target.checked });
+  $('#sLocal').onchange = (e) => set({ local_admin: e.target.checked });
+  $('#gOn').onchange = async (e) => { await set({ guest_enabled: e.target.checked }); await loadMe(); renderSettings(); };
+  $('#gUp').onchange = (e) => set({ guest_upload: e.target.checked });
+  $('#sAuto').onchange = (e) => api('POST', '/api/admin/autostart', { enabled: e.target.checked }).then((r) => toast(r.enabled ? '已開啟開機啟動' : '已關閉開機啟動')).catch((er) => { fail(er); renderSettings(); });
+  $('#sName').onclick = () => prompt2('名稱', '例如：客廳電腦', A.name, async (name) => {
+    await api('POST', '/api/admin/settings', { name });
+    await loadMe();
+    toast('已儲存，重新啟動後 Bonjour 名稱生效');
+    renderSettings();
+  });
+  $('#addShare').onclick = () => shareForm(null, A);
+  view().querySelectorAll('[data-share]').forEach((b) => (b.onclick = () => shareForm(A.shares[+b.dataset.share], A)));
+  $('#addUser').onclick = () => userForm(null);
+  view().querySelectorAll('[data-user]').forEach((b) => (b.onclick = () => userForm(A.users[+b.dataset.user])));
+  $('#logout') && ($('#logout').onclick = logout);
+}
+
+function renderAccountOnly() {
+  view().innerHTML = `
+    <div class="section-title">帳號</div>
+    <div class="group">
+      <div class="row has-icon"><span class="ic ic-blue">${I.user}</span><div class="grow">${esc(S.me.signed_in ? S.me.name : '訪客')}</div><span class="value">${S.me.signed_in ? ROLE_NAMES[S.me.role] : '未登入'}</span></div>
+    </div>
+    <div class="group" style="margin-top:22px">
+      ${S.me.signed_in ? '<button class="row danger" id="logout">登出</button>' : '<button class="row action" id="login" style="justify-content:center">登入</button>'}
+    </div>
+    <div class="section-foot">${S.me.signed_in ? ROLE_DESC[S.me.role] : '訪客只能瀏覽' + (S.me.can_upload ? '和上傳' : '和下載')}。需要更多權限請聯絡管理員。</div>`;
+  $('#logout') && ($('#logout').onclick = logout);
+  $('#login') && ($('#login').onclick = showLogin);
+}
+
+async function logout() {
+  await api('POST', '/api/logout').catch(() => {});
+  await loadMe();
+  toast('已登出');
+  if (!S.me.signed_in && !S.me.guest) showLogin(); else route();
+}
+
+function roleSeg(cur) {
+  return `<div class="segmented" id="role">${Object.entries(ROLE_NAMES).map(([k, l]) => `<button type="button" data-r="${k}" class="${k === cur ? 'on' : ''}">${l}</button>`).join('')}</div><div class="section-foot" id="roleDesc">${ROLE_DESC[cur]}</div>`;
+}
+
+function userForm(u) {
+  const isNew = !u;
+  const sh = formSheet(isNew ? '新增帳號' : '編輯帳號', `
+    <div class="group" style="margin-top:8px">
+      <div class="row"><div style="width:70px">帳號</div><input class="left" id="un" value="${esc(u?.name || '')}" ${isNew ? '' : 'disabled'} placeholder="例如：媽媽" autocapitalize="off" autocorrect="off"></div>
+      <div class="row"><div style="width:70px">密碼</div><input class="left" id="up" type="password" placeholder="${isNew ? '至少 4 個字' : '不修改請留空'}" autocomplete="new-password"></div>
+    </div>
+    <div class="section-title">權限</div>
+    ${roleSeg(u?.role || 'editor')}
+    ${isNew ? '' : '<div class="group" style="margin-top:28px"><button class="row danger" id="udel">刪除帳號</button></div>'}
+  `, async (sh) => {
+    const role = $('#role .on', sh).dataset.r;
+    await api('POST', '/api/admin/user', { name: $('#un', sh).value.trim(), pass: $('#up', sh).value, role });
+    toast('已儲存');
+    renderSettings();
+  }, isNew ? '新增' : '儲存');
+  sh.querySelectorAll('#role button').forEach((b) => (b.onclick = () => {
+    sh.querySelectorAll('#role button').forEach((x) => x.classList.toggle('on', x === b));
+    $('#roleDesc', sh).textContent = ROLE_DESC[b.dataset.r];
+  }));
+  const d = $('#udel', sh);
+  if (d) d.onclick = () => { closeSheet(); setTimeout(() => confirmSheet(`刪除帳號「${u.name}」？`, '刪除', async () => {
+    try { await api('POST', '/api/admin/user/delete', { name: u.name }); toast('已刪除'); renderSettings(); } catch (e) { fail(e); }
+  }), 350); };
+}
+
+function shareForm(s, A) {
+  const isNew = !s;
+  const local = S.me.local;
+  const sh = formSheet(isNew ? '新增分享' : '編輯分享', `
+    <div class="group" style="margin-top:8px">
+      <div class="row"><div style="width:70px">名稱</div><input class="left" id="sn" value="${esc(s?.name || '')}" placeholder="例如：照片"></div>
+      <div class="row"><div style="width:70px">位置</div><input class="left" id="sp" value="${esc(s?.path || '')}" placeholder="${S.me.os === 'windows' ? 'D:\\Photos' : '/Users/你/Pictures'}" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+      ${local ? `<button class="row action" id="pick" type="button">${I.folder.replace('<svg', '<svg width="22" height="22"')} 選擇資料夾…</button>` : ''}
+    </div>
+    <div class="group" style="margin-top:22px">
+      <div class="row"><div class="grow">訪客看得到<div class="sub">${A.guest.enabled ? '' : '（目前訪客功能已關閉）'}</div></div>${sw('sg', s ? s.guest : true)}</div>
+    </div>
+    ${isNew ? '' : '<div class="group" style="margin-top:28px"><button class="row danger" id="sdel">移除分享</button></div><div class="section-foot">移除分享不會刪除電腦上的檔案。</div>'}
+  `, async (sh) => {
+    await api('POST', '/api/admin/share', { name: $('#sn', sh).value.trim(), path: $('#sp', sh).value.trim(), guest: $('#sg', sh).checked, old_name: s?.name });
+    toast('已儲存');
+    renderSettings();
+  }, isNew ? '新增' : '儲存');
+  const pick = $('#pick', sh);
+  if (pick) pick.onclick = async () => {
+    try {
+      const r = await api('POST', '/api/admin/pick-folder');
+      if (r.path) {
+        $('#sp', sh).value = r.path;
+        if (!$('#sn', sh).value) $('#sn', sh).value = r.path.split(/[\\/]/).filter(Boolean).pop() || '';
+      }
+    } catch (e) { fail(e); }
+  };
+  const d = $('#sdel', sh);
+  if (d) d.onclick = () => { closeSheet(); setTimeout(() => confirmSheet(`移除分享「${s.name}」？檔案不會被刪除`, '移除', async () => {
+    try { await api('POST', '/api/admin/share/delete', { name: s.name }); toast('已移除'); renderSettings(); } catch (e) { fail(e); }
+  }), 350); };
+}
+
+// ───────── 啟動 ─────────
+(async function boot() {
+  try {
+    await loadMe();
+  } catch {
+    view().innerHTML = '<div class="empty"><b>無法連線到 HomeDrop</b>請確認伺服器正在執行</div>';
+    return;
+  }
+  if (!S.me.signed_in && !S.me.guest) return showLogin();
+  route();
+})();

@@ -1,0 +1,219 @@
+// Windows 正式版不顯示黑色主控台視窗
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+mod api;
+mod auth;
+mod autostart;
+mod config;
+mod dav;
+mod desktop;
+mod net;
+mod state;
+
+use axum::Router;
+use axum::extract::Request;
+use axum::http::{HeaderValue, Method, StatusCode, header};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{any, get, post, put};
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream};
+use std::sync::Arc;
+use std::time::Duration;
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+struct Args {
+    background: bool,
+    port: Option<u16>,
+}
+
+fn parse_args() -> Args {
+    let mut a = Args { background: false, port: None };
+    let mut it = std::env::args().skip(1);
+    while let Some(x) = it.next() {
+        match x.as_str() {
+            "--background" | "-b" => a.background = true,
+            "--port" | "-p" => a.port = it.next().and_then(|p| p.parse().ok()),
+            "--version" | "-V" => {
+                println!("HomeDrop {VERSION}");
+                std::process::exit(0);
+            }
+            "--help" | "-h" => {
+                println!(
+                    "HomeDrop {VERSION} — 區網檔案分享\n\n\
+                     用法：homedrop [--background] [--port 8090]\n\n\
+                     --background  不自動開啟瀏覽器（開機啟動用）\n\
+                     --port N      指定連接埠\n\n\
+                     設定檔：{}",
+                    config::config_path().display()
+                );
+                std::process::exit(0);
+            }
+            // macOS 從 Finder 開 .app 時會帶 -psn_xxx
+            s if s.starts_with("-psn") => {}
+            other => eprintln!("忽略未知參數：{other}"),
+        }
+    }
+    a
+}
+
+/// 連接埠被占用時，看看是不是 HomeDrop 自己已在執行
+fn already_running(port: u16) -> bool {
+    let Ok(mut s) = TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_secs(1))
+    else {
+        return false;
+    };
+    let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
+    let _ = s.write_all(b"GET /api/ping HTTP/1.0\r\nHost: localhost\r\n\r\n");
+    let mut buf = String::new();
+    let _ = s.read_to_string(&mut buf);
+    buf.contains("homedrop")
+}
+
+/// 防 CSRF：會改變資料的 API 必須帶自訂標頭（跨站網頁無法偷帶）
+async fn csrf(req: Request, next: Next) -> Response {
+    let safe = matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
+    if !safe && req.headers().get("x-hd").is_none() {
+        return (StatusCode::FORBIDDEN, "missing x-hd header").into_response();
+    }
+    next.run(req).await
+}
+
+macro_rules! asset {
+    ($file:literal, $mime:literal) => {
+        get(|| async {
+            (
+                [(header::CONTENT_TYPE, $mime), (header::CACHE_CONTROL, "no-cache")],
+                include_bytes!(concat!("../web/", $file)).as_slice(),
+            )
+        })
+    };
+}
+
+async fn root(st: axum::extract::State<Arc<state::AppState>>, who: api::Who, req: Request) -> Response {
+    match *req.method() {
+        Method::GET | Method::HEAD => {
+            let mut r = (
+                [(header::CONTENT_TYPE, "text/html; charset=utf-8"), (header::CACHE_CONTROL, "no-cache")],
+                include_str!("../web/index.html"),
+            )
+                .into_response();
+            r.headers_mut().insert("X-Frame-Options", HeaderValue::from_static("DENY"));
+            r
+        }
+        _ => dav::root_probe(st, who, req).await,
+    }
+}
+
+fn router(st: Arc<state::AppState>) -> Router {
+    let api = Router::new()
+        .route("/me", get(api::me))
+        .route("/login", post(api::login))
+        .route("/logout", post(api::logout))
+        .route("/shares", get(api::shares))
+        .route("/list", get(api::list))
+        .route("/upload", put(api::upload))
+        .route("/mkdir", post(api::mkdir))
+        .route("/delete", post(api::delete))
+        .route("/rename", post(api::rename))
+        .route("/info", get(api::info))
+        .route("/qr", get(api::qr))
+        .route("/windows-webdav.reg", get(api::windows_reg))
+        .route("/reveal", post(api::reveal))
+        .route("/airdrop", post(api::airdrop))
+        .route("/admin", get(api::admin_get))
+        .route("/admin/user", post(api::admin_user))
+        .route("/admin/user/delete", post(api::admin_user_delete))
+        .route("/admin/share", post(api::admin_share))
+        .route("/admin/share/delete", post(api::admin_share_delete))
+        .route("/admin/settings", post(api::admin_settings))
+        .route("/admin/autostart", post(api::admin_autostart))
+        .route("/admin/pick-folder", post(api::pick_folder))
+        .route("/ping", get(|| async { "homedrop" }))
+        .layer(middleware::from_fn(csrf));
+
+    Router::new()
+        .route("/", any(root))
+        .route("/app.js", asset!("app.js", "text/javascript; charset=utf-8"))
+        .route("/app.css", asset!("app.css", "text/css; charset=utf-8"))
+        .route("/icon.svg", asset!("icon.svg", "image/svg+xml"))
+        .route("/icon-180.png", asset!("icon-180.png", "image/png"))
+        .route("/manifest.json", asset!("manifest.json", "application/manifest+json"))
+        .route("/f/{*path}", get(api::download))
+        .route("/dav", any(dav::handle))
+        .route("/dav/", any(dav::handle))
+        .route("/dav/{*rest}", any(dav::handle))
+        .nest("/api", api)
+        .with_state(st)
+}
+
+fn main() {
+    let args = parse_args();
+    let mut cfg = match config::Config::load_or_create() {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("無法讀取設定：{e}");
+            std::process::exit(1);
+        }
+    };
+    if let Some(p) = args.port {
+        cfg.port = p;
+    }
+    let port = cfg.port;
+    let name = cfg.name.clone();
+
+    // 少量執行緒 = 少量記憶體；檔案 I/O 走 blocking pool，用完會回收
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .max_blocking_threads(16)
+        .thread_keep_alive(Duration::from_secs(10))
+        .enable_all()
+        .build()
+        .expect("tokio");
+
+    rt.block_on(async move {
+        let listener = match tokio::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], port))).await {
+            Ok(l) => l,
+            Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
+                if already_running(port) {
+                    println!("HomeDrop 已在執行中");
+                    if !args.background {
+                        desktop::open_url(&format!("http://localhost:{port}"));
+                    }
+                    std::process::exit(0); // 正常結束：LaunchAgent 不會重啟
+                }
+                eprintln!("連接埠 {port} 被其他程式占用，請用 --port 換一個");
+                std::process::exit(2);
+            }
+            Err(e) => {
+                eprintln!("無法啟動伺服器：{e}");
+                std::process::exit(2);
+            }
+        };
+
+        let st = Arc::new(state::AppState::new(cfg));
+        let _mdns = net::start_mdns(&name, port);
+
+        println!("HomeDrop {VERSION} 已啟動");
+        println!("  本機：   http://localhost:{port}");
+        for ip in net::lan_ips() {
+            println!("  區網：   http://{ip}:{port}");
+        }
+        println!("  Bonjour：http://{}.local:{port}", net::mdns_host(&name));
+        println!("  WebDAV： http://<IP>:{port}/dav");
+
+        if !args.background {
+            desktop::open_url(&format!("http://localhost:{port}"));
+        }
+
+        let app = router(st).into_make_service_with_connect_info::<SocketAddr>();
+        let server = axum::serve(listener, app).with_graceful_shutdown(async {
+            let _ = tokio::signal::ctrl_c().await;
+        });
+        if let Err(e) = server.await {
+            eprintln!("伺服器錯誤：{e}");
+            std::process::exit(1);
+        }
+    });
+}

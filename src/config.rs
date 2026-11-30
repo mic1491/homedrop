@@ -1,0 +1,171 @@
+//! 設定檔：JSON，存在使用者設定資料夾，原子寫入（先寫暫存檔再改名）避免當機時壞檔。
+
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    /// 可管理帳號與設定
+    Admin,
+    /// 可上傳、改名、刪除
+    Editor,
+    /// 只能瀏覽與下載
+    Viewer,
+}
+
+impl Role {
+    pub fn can_write(self) -> bool {
+        matches!(self, Role::Admin | Role::Editor)
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct User {
+    pub name: String,
+    /// hex(pbkdf2-sha256)
+    pub hash: String,
+    /// hex
+    pub salt: String,
+    pub role: Role,
+    /// 改密碼時 +1，讓舊的登入失效
+    #[serde(default)]
+    pub ver: u32,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Share {
+    pub name: String,
+    pub path: PathBuf,
+    /// 訪客（Guest）是否看得到這個分享
+    #[serde(default = "yes")]
+    pub guest: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Guest {
+    pub enabled: bool,
+    /// 訪客可上傳新檔案（不能刪除、改名）
+    #[serde(default)]
+    pub upload: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Config {
+    #[serde(default = "default_port")]
+    pub port: u16,
+    /// 在區網廣播的名稱，例如 homedrop → http://homedrop.local:8090
+    #[serde(default = "default_name")]
+    pub name: String,
+    #[serde(default)]
+    pub shares: Vec<Share>,
+    #[serde(default)]
+    pub users: Vec<User>,
+    #[serde(default = "default_guest")]
+    pub guest: Guest,
+    /// 從本機（127.0.0.1）開啟時自動擁有管理員權限
+    #[serde(default = "yes")]
+    pub local_admin: bool,
+    /// 隱藏 .DS_Store、._xxx、Thumbs.db 這類系統檔
+    #[serde(default = "yes")]
+    pub hide_system_files: bool,
+    /// 登入 cookie 的簽章金鑰（hex），首次啟動自動產生
+    #[serde(default)]
+    pub secret: String,
+}
+
+fn yes() -> bool {
+    true
+}
+fn default_port() -> u16 {
+    8090
+}
+fn default_name() -> String {
+    "homedrop".into()
+}
+fn default_guest() -> Guest {
+    Guest { enabled: false, upload: false }
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        serde_json::from_str("{}").unwrap()
+    }
+}
+
+pub fn config_dir() -> PathBuf {
+    if let Ok(p) = std::env::var("HOMEDROP_HOME") {
+        return PathBuf::from(p);
+    }
+    dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("HomeDrop")
+}
+
+pub fn config_path() -> PathBuf {
+    config_dir().join("config.json")
+}
+
+pub fn random_hex(n: usize) -> String {
+    let mut b = vec![0u8; n];
+    getrandom::fill(&mut b).expect("系統亂數不可用");
+    hex::encode(b)
+}
+
+impl Config {
+    pub fn load_or_create() -> std::io::Result<Config> {
+        let path = config_path();
+        let mut cfg: Config = match std::fs::read(&path) {
+            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    format!("設定檔格式錯誤 {}: {e}", path.display()),
+                )
+            })?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Config::default(),
+            Err(e) => return Err(e),
+        };
+        let mut dirty = !path.exists();
+        if cfg.secret.len() < 32 {
+            cfg.secret = random_hex(32);
+            dirty = true;
+        }
+        if cfg.shares.is_empty() {
+            // 第一次啟動：預設分享「公用」資料夾
+            let base = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
+            let dir = base.join("HomeDrop");
+            let _ = std::fs::create_dir_all(&dir);
+            cfg.shares.push(Share { name: "HomeDrop".into(), path: dir, guest: true });
+            dirty = true;
+        }
+        if dirty {
+            cfg.save()?;
+        }
+        Ok(cfg)
+    }
+
+    pub fn save(&self) -> std::io::Result<()> {
+        let path = config_path();
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let tmp = path.with_extension("json.tmp");
+        std::fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
+        restrict_perms(&tmp);
+        std::fs::rename(&tmp, &path)
+    }
+
+    pub fn share(&self, name: &str) -> Option<&Share> {
+        self.shares.iter().find(|s| s.name == name)
+    }
+
+    pub fn user(&self, name: &str) -> Option<&User> {
+        self.users.iter().find(|u| u.name == name)
+    }
+}
+
+#[cfg(unix)]
+fn restrict_perms(p: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let _ = std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o600));
+}
+#[cfg(not(unix))]
+fn restrict_perms(_p: &Path) {}
