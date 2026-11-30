@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44">
+  <!-- 選單列用的單色圖示：箭頭落入收納盒 -->
+  <path d="M22 4.5v17.5M15 15.5l7 7 7-7" fill="none" stroke="#000" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M6 25.5h7.2l2.6 5.2h12.4l2.6-5.2H38v8.3A5.2 5.2 0 0 1 32.8 39H11.2A5.2 5.2 0 0 1 6 33.8z" fill="#000"/>
+</svg>

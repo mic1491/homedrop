@@ -39,3 +39,9 @@ strip = true
 
 [build-dependencies]
 winresource = "0.1.34"
+
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
+png = "0.18.1"
+tao = "0.38.0"
+tray-icon = "0.27.0"
+wry = "0.58.2"

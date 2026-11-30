@@ -538,6 +538,25 @@ pub async fn admin_autostart(Who(w): Who, Json(b): Json<EnabledB>) -> R {
 
 // ───────── 只有在伺服器那台電腦上能用 ─────────
 
+/// 視窗按 ⌘Q：結束整個 HomeDrop
+pub async fn quit(Who(w): Who) -> R {
+    need_local(&w)?;
+    tokio::spawn(async {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        std::process::exit(0);
+    });
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// 再次點開 App 時，叫出已在執行的視窗
+pub async fn show_window(State(st): St, Who(w): Who) -> R {
+    if !w.local {
+        return Err(ApiErr::forbidden());
+    }
+    let shown = st.ui.lock().unwrap().as_ref().map(|f| f()).is_some();
+    Ok(Json(json!({ "shown": shown })))
+}
+
 pub async fn pick_folder(Who(w): Who) -> R {
     need_local(&w)?;
     let p = tokio::task::spawn_blocking(crate::desktop::pick_folder)

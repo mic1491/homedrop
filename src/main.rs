@@ -12,6 +12,8 @@ mod state;
 mod upload;
 mod zip;
 mod awake;
+#[cfg(any(target_os = "macos", windows))]
+mod gui;
 
 use axum::Router;
 use axum::extract::Request;
@@ -29,15 +31,21 @@ pub const DEVELOPER: &str = "matt";
 
 struct Args {
     background: bool,
+    /// 不開視窗，只跑伺服器（給沒有桌面的環境用）
+    headless: bool,
+    /// 內部使用：只開視窗（由主行程啟動）
+    window: bool,
     port: Option<u16>,
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { background: false, port: None };
+    let mut a = Args { background: false, headless: cfg!(not(any(target_os = "macos", windows))), window: false, port: None };
     let mut it = std::env::args().skip(1);
     while let Some(x) = it.next() {
         match x.as_str() {
             "--background" | "-b" => a.background = true,
+            "--headless" => a.headless = true,
+            "--window" => a.window = true,
             "--port" | "-p" => a.port = it.next().and_then(|p| p.parse().ok()),
             "--version" | "-V" => {
                 println!("HomeDrop {VERSION}（開發者：{DEVELOPER}）");
@@ -47,7 +55,8 @@ fn parse_args() -> Args {
                 println!(
                     "HomeDrop {VERSION} — 區網檔案分享（開發者：{DEVELOPER}）\n\n\
                      用法：homedrop [--background] [--port 8090]\n\n\
-                     --background  不自動開啟瀏覽器（開機啟動用）\n\
+                     --background  啟動時不開視窗，只在選單列 / 系統匣顯示圖示（開機啟動用）\n\
+                     --headless    不使用視窗與圖示，只跑伺服器\n\
                      --port N      指定連接埠\n\n\
                      設定檔：{}",
                     config::config_path().display()
@@ -138,6 +147,8 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/admin/autostart", post(api::admin_autostart))
         .route("/admin/pick-folder", post(api::pick_folder))
         .route("/ping", get(|| async { "homedrop" }))
+        .route("/show-window", post(api::show_window))
+        .route("/quit", post(api::quit))
         .layer(middleware::from_fn(csrf));
 
     Router::new()
@@ -181,6 +192,11 @@ fn compression() -> tower_http::compression::CompressionLayer<impl tower_http::c
 
 fn main() {
     let args = parse_args();
+    #[cfg(any(target_os = "macos", windows))]
+    if args.window {
+        let port = args.port.unwrap_or_else(|| config::Config::load_or_create().map(|c| c.port).unwrap_or(8090));
+        gui::run_window(port);
+    }
     let mut cfg = match config::Config::load_or_create() {
         Ok(c) => c,
         Err(e) => {
@@ -194,6 +210,56 @@ fn main() {
     let port = cfg.port;
     let name = cfg.name.clone();
 
+    // 先在主執行緒綁定連接埠：被占用時看看是不是 HomeDrop 自己
+    let listener = match std::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], port))) {
+        Ok(l) => l,
+        Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
+            if already_running(port) {
+                println!("HomeDrop 已在執行中");
+                if !args.background && !show_existing_window(port) {
+                    desktop::open_url(&format!("http://localhost:{port}"));
+                }
+                std::process::exit(0); // 正常結束：LaunchAgent 不會重啟
+            }
+            eprintln!("連接埠 {port} 被其他程式占用，請用 --port 換一個");
+            std::process::exit(2);
+        }
+        Err(e) => {
+            eprintln!("無法啟動伺服器：{e}");
+            std::process::exit(2);
+        }
+    };
+    let _ = listener.set_nonblocking(true);
+
+    let st = Arc::new(state::AppState::new(cfg));
+
+    println!("HomeDrop {VERSION}（開發者：{DEVELOPER}）已啟動");
+    println!("  本機：   http://localhost:{port}");
+    for ip in net::lan_ips() {
+        println!("  區網：   http://{ip}:{port}");
+    }
+    println!("  Bonjour：http://{}.local:{port}", net::mdns_host(&name));
+    println!("  WebDAV： http://<IP>:{port}/dav");
+
+    // 伺服器跑在背景執行緒；主執行緒留給視窗與選單列（macOS 規定 UI 必須在主執行緒）
+    let server_st = st.clone();
+    let server = std::thread::Builder::new()
+        .name("server".into())
+        .spawn(move || run_server(listener, server_st, &name, port))
+        .expect("無法建立伺服器執行緒");
+
+    #[cfg(any(target_os = "macos", windows))]
+    if !args.headless {
+        gui::run(st, port, args.background); // 不會返回
+    }
+
+    if !args.background {
+        desktop::open_url(&format!("http://localhost:{port}"));
+    }
+    let _ = server.join();
+}
+
+fn run_server(listener: std::net::TcpListener, st: Arc<state::AppState>, name: &str, port: u16) {
     // 少量執行緒 = 少量記憶體；檔案 I/O 走 blocking pool，用完會回收
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -202,44 +268,11 @@ fn main() {
         .enable_all()
         .build()
         .expect("tokio");
-
     rt.block_on(async move {
-        let listener = match tokio::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], port))).await {
-            Ok(l) => l,
-            Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
-                if already_running(port) {
-                    println!("HomeDrop 已在執行中");
-                    if !args.background {
-                        desktop::open_url(&format!("http://localhost:{port}"));
-                    }
-                    std::process::exit(0); // 正常結束：LaunchAgent 不會重啟
-                }
-                eprintln!("連接埠 {port} 被其他程式占用，請用 --port 換一個");
-                std::process::exit(2);
-            }
-            Err(e) => {
-                eprintln!("無法啟動伺服器：{e}");
-                std::process::exit(2);
-            }
-        };
-
-        let st = Arc::new(state::AppState::new(cfg));
-        let _mdns = net::start_mdns(&name, port);
+        let listener = tokio::net::TcpListener::from_std(listener).expect("listener");
+        let _mdns = net::start_mdns(name, port);
         upload::spawn_cleanup(st.clone());
         awake::spawn(st.clone());
-
-        println!("HomeDrop {VERSION}（開發者：{DEVELOPER}）已啟動");
-        println!("  本機：   http://localhost:{port}");
-        for ip in net::lan_ips() {
-            println!("  區網：   http://{ip}:{port}");
-        }
-        println!("  Bonjour：http://{}.local:{port}", net::mdns_host(&name));
-        println!("  WebDAV： http://<IP>:{port}/dav");
-
-        if !args.background {
-            desktop::open_url(&format!("http://localhost:{port}"));
-        }
-
         let app = router(st).into_make_service_with_connect_info::<SocketAddr>();
         let server = axum::serve(listener, app).with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
@@ -248,5 +281,21 @@ fn main() {
             eprintln!("伺服器錯誤：{e}");
             std::process::exit(1);
         }
+        std::process::exit(0);
     });
+}
+
+/// 請已在執行的 HomeDrop 把視窗叫到最前面
+fn show_existing_window(port: u16) -> bool {
+    let Ok(mut s) = TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_secs(1))
+    else {
+        return false;
+    };
+    let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
+    let _ = s.write_all(
+        b"POST /api/show-window HTTP/1.0\r\nHost: localhost\r\nx-hd: 1\r\nContent-Length: 0\r\n\r\n",
+    );
+    let mut buf = String::new();
+    let _ = s.read_to_string(&mut buf);
+    buf.contains("\"shown\":true")
 }

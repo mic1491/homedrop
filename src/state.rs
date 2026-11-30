@@ -29,6 +29,8 @@ pub struct AppState {
     pub batches: Mutex<HashMap<String, (std::time::Instant, HashMap<String, String>)>>,
     /// ZIP 下載工作
     pub zip_jobs: Mutex<HashMap<String, crate::zip::ZipJob>>,
+    /// 有視窗時：叫出視窗的函式（由 GUI 設定）
+    pub ui: Mutex<Option<Box<dyn Fn() + Send>>>,
 }
 
 /// 傳輸進行中的標記；drop 時自動減一
@@ -52,6 +54,7 @@ impl AppState {
             parts_busy: Mutex::new(HashSet::new()),
             batches: Mutex::new(HashMap::new()),
             zip_jobs: Mutex::new(HashMap::new()),
+            ui: Mutex::new(None),
         }
     }
 
