@@ -519,7 +519,7 @@ function itemSheet(e) {
   }
   else {
     acts.push({ label: '下載', icon: I.download, run: () => download(p) });
-    if (navigator.canShare && window.isSecureContext) acts.push({ label: '分享…', icon: I.shareOut, run: () => shareFiles([e]) });
+    if (canShareFiles()) acts.push({ label: '分享…', icon: I.shareOut, run: () => shareFiles([e]) });
     if (S.me.local && S.me.os === 'macos') acts.push({ label: '用 AirDrop 傳送', icon: I.airdrop, run: () => airdrop([vpath(p)]) });
   }
   if (S.me.local) acts.push({ label: S.me.os === 'windows' ? '在檔案總管中顯示' : '在 Finder 中顯示', icon: I.finder, run: () => api('POST', '/api/reveal', { path: vpath(p) }).catch(fail) });
@@ -554,6 +554,11 @@ async function download(parts) {
   a.remove();
 }
 
+/** 系統分享面板（含 AirDrop）只在手機上提供；電腦上的 App 視窗用「下載」「在 Finder / 檔案總管中顯示」 */
+function canShareFiles() {
+  return typeof navigator.canShare === 'function' && window.isSecureContext && isMobile();
+}
+
 async function shareFiles(list) {
   try {
     toast('準備中…');
@@ -561,9 +566,14 @@ async function shareFiles(list) {
       const b = await (await fetch(fileUrl([...S.path, e.name]))).blob();
       return new File([b], e.name, { type: b.type });
     }));
-    if (!navigator.canShare({ files })) throw new Error('此瀏覽器不支援分享這種檔案');
+    if (!navigator.canShare({ files })) throw Object.assign(new Error(), { name: 'NotAllowedError' });
     await navigator.share({ files });
-  } catch (e) { if (e.name !== 'AbortError') fail(e); }
+  } catch (e) {
+    if (e.name === 'AbortError') return; // 使用者自己取消
+    // 瀏覽器不允許分享（檔案太大準備太久、或不支援）：改成直接下載
+    toast('這裡無法使用系統分享，已改為下載');
+    list.forEach((f, i) => setTimeout(() => download([...S.path, f.name]), i * 400));
+  }
 }
 
 async function airdrop(paths) {
@@ -623,7 +633,7 @@ function enterSelect() {
   bar.innerHTML = `
     <button id="sbDl">${I.download}下載</button>
     ${local ? `<button id="sbAd">${I.airdrop}AirDrop</button>` : ''}
-    ${navigator.canShare && window.isSecureContext ? `<button id="sbSh">${I.shareOut}分享</button>` : ''}
+    ${canShareFiles() ? `<button id="sbSh">${I.shareOut}分享</button>` : ''}
     ${S.canWrite ? `<button id="sbDel" class="danger">${I.trash}刪除</button>` : ''}`;
   document.body.appendChild(bar);
   const picked = () => S.entries.filter((e) => S.selected.has(e.name));
@@ -715,7 +725,7 @@ function viewer(files, cur) {
       <div class="viewer-bottom">
         <button id="vdl" title="下載">${I.download}</button>
         ${S.me.local && S.me.os === 'macos' ? `<button id="vad" title="AirDrop">${I.airdrop}</button>` : ''}
-        ${navigator.canShare && window.isSecureContext ? `<button id="vsh" title="分享">${I.shareOut}</button>` : ''}
+        ${canShareFiles() ? `<button id="vsh" title="分享">${I.shareOut}</button>` : ''}
         <button id="vmore" title="更多">${I.more}</button>
       </div>`;
     $('#vx', v).onclick = close;
