@@ -25,6 +25,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const DEVELOPER: &str = "matt";
 
 struct Args {
     background: bool,
@@ -39,12 +40,12 @@ fn parse_args() -> Args {
             "--background" | "-b" => a.background = true,
             "--port" | "-p" => a.port = it.next().and_then(|p| p.parse().ok()),
             "--version" | "-V" => {
-                println!("HomeDrop {VERSION}");
+                println!("HomeDrop {VERSION}（開發者：{DEVELOPER}）");
                 std::process::exit(0);
             }
             "--help" | "-h" => {
                 println!(
-                    "HomeDrop {VERSION} — 區網檔案分享\n\n\
+                    "HomeDrop {VERSION} — 區網檔案分享（開發者：{DEVELOPER}）\n\n\
                      用法：homedrop [--background] [--port 8090]\n\n\
                      --background  不自動開啟瀏覽器（開機啟動用）\n\
                      --port N      指定連接埠\n\n\
@@ -227,7 +228,7 @@ fn main() {
         upload::spawn_cleanup(st.clone());
         awake::spawn(st.clone());
 
-        println!("HomeDrop {VERSION} 已啟動");
+        println!("HomeDrop {VERSION}（開發者：{DEVELOPER}）已啟動");
         println!("  本機：   http://localhost:{port}");
         for ip in net::lan_ips() {
             println!("  區網：   http://{ip}:{port}");

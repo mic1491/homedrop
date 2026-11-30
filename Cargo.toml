@@ -1,7 +1,9 @@
 [package]
 name = "homedrop"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
+authors = ["matt"]
+description = "HomeDrop 區網檔案分享"
 
 [dependencies]
 async-compression = { version = "0.4.54", features = ["tokio", "gzip"] }

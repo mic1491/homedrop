@@ -88,6 +88,19 @@ impl AppState {
     }
 }
 
+/// 電腦拒絕 HomeDrop 讀取時，告訴使用者怎麼修
+pub fn permission_hint() -> String {
+    if cfg!(target_os = "macos") {
+        "電腦拒絕 HomeDrop 讀取這個檔案。請在伺服器那台 Mac 打開「系統設定 → 隱私權與安全性 → 完整磁碟取用權」，把 HomeDrop 打開（分享桌面、文件、下載或外接硬碟的資料夾時需要），再重新開啟 HomeDrop。如果還是不行，檔案本身可能只允許其他帳號讀取：在 Finder 對檔案按「取得資訊」調整權限。"
+            .into()
+    } else if cfg!(windows) {
+        "Windows 拒絕 HomeDrop 讀取這個檔案（權限不足，或檔案正被其他程式鎖住）。請確認檔案沒有被其他程式開啟，或在檔案「內容 → 安全性」給目前的使用者讀取權限。"
+            .into()
+    } else {
+        "系統拒絕 HomeDrop 讀取這個檔案（權限不足）。".into()
+    }
+}
+
 #[derive(Debug)]
 pub struct ApiErr(pub StatusCode, pub String);
 
@@ -114,7 +127,7 @@ impl From<std::io::Error> for ApiErr {
         use std::io::ErrorKind::*;
         match e.kind() {
             NotFound => ApiErr::not_found(),
-            PermissionDenied => ApiErr(StatusCode::FORBIDDEN, "系統拒絕存取（權限不足）".into()),
+            PermissionDenied => ApiErr(StatusCode::FORBIDDEN, permission_hint()),
             AlreadyExists => ApiErr(StatusCode::CONFLICT, "名稱已存在".into()),
             _ => ApiErr::internal(e.to_string()),
         }

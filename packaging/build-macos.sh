@@ -25,6 +25,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleExecutable</key><string>homedrop</string>
   <key>CFBundleIconFile</key><string>HomeDrop</string>
   <key>CFBundlePackageType</key><string>APPL</string>
+  <key>NSHumanReadableCopyright</key><string>© matt</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <!-- 不出現在 Dock；再點一次 App 會打開控制頁 -->
   <key>LSUIElement</key><true/>

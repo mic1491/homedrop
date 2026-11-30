@@ -67,6 +67,8 @@ pub async fn me(State(st): St, Who(w): Who) -> Json<Value> {
         "guest_enabled": cfg.guest.enabled,
         "server_name": cfg.name,
         "os": std::env::consts::OS,
+        "version": env!("CARGO_PKG_VERSION"),
+        "developer": crate::DEVELOPER,
     }))
 }
 
@@ -178,6 +180,10 @@ pub async fn download(State(st): St, Who(w): Who, req: Request) -> R<Response> {
     };
     if !r.path.is_file() {
         return Err(ApiErr::not_found());
+    }
+    // 先試著打開：讀不到時（權限、macOS 隱私權）明確告訴使用者，而不是回「找不到」
+    if let Err(e) = std::fs::File::open(&r.path) {
+        return Err(e.into());
     }
     let fname = r.rel.last().cloned().unwrap_or_default();
     let mut resp = tower_http::services::ServeFile::new(&r.path)

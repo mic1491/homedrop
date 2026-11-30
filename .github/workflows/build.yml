@@ -11,6 +11,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo build --release
+      - name: 確認是單檔（不依賴 VC++ 執行階段）
+        shell: pwsh
+        run: |
+          $t = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("target\release\homedrop.exe"))
+          if ($t -match 'VCRUNTIME140') { Write-Error '仍依賴 VCRUNTIME140.dll'; exit 1 }
+          Write-Host 'OK：沒有 VC++ 執行階段依賴'
       - run: |
           mkdir dist
           copy target\release\homedrop.exe dist\HomeDrop.exe

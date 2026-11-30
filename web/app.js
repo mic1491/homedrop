@@ -310,6 +310,7 @@ function showLogin() {
       </div>
       <button class="btn" id="lb">登入</button>
       ${S.me?.guest_enabled ? '<p style="margin-top:16px"><button class="link" id="lg">以訪客身分瀏覽</button></p>' : ''}
+      <p style="margin-top:40px;font-size:13px">${about()}</p>
     </div>`;
   const submit = async () => {
     try {
@@ -543,7 +544,8 @@ async function zipDownload(dirParts, names) {
   } catch (e) { fail(e); }
 }
 
-function download(parts) {
+async function download(parts) {
+  if (!(await readable(parts))) return;
   const a = document.createElement('a');
   a.href = fileUrl(parts, true);
   a.download = parts[parts.length - 1];
@@ -656,9 +658,25 @@ function updateSelBar() {
 }
 
 // ── 預覽 ──
-function open(e, list) {
+async function readable(p) {
+  try {
+    const r = await fetch(fileUrl(p), { headers: { Range: 'bytes=0-0' } });
+    if (r.ok) return true;
+    const d = await r.json().catch(() => null);
+    alertSheet('無法開啟檔案', (d && d.error) || `錯誤 ${r.status}`);
+  } catch { goOffline(); }
+  return false;
+}
+
+function alertSheet(title, msg) {
+  const sh = openSheet(`<div class="acts"><div class="head" style="font-size:15px;line-height:1.5;text-align:left;padding:18px"><b style="display:block;font-size:17px;margin-bottom:6px;color:var(--text)">${esc(title)}</b>${esc(msg)}</div></div><button class="cancel">好</button>`);
+  $('.cancel', sh).onclick = closeSheet;
+}
+
+async function open(e, list) {
   const p = [...S.path, e.name];
   if (e.dir) return goPath(p);
+  if (!(await readable(p))) return;
   const k = kindOf(e);
   const previewable = k === 'image' || k === 'video' || k === 'audio' || k === 'pdf' || ['txt', 'md', 'json', 'csv', 'log'].includes(ext(e.name)) || k === 'code';
   if (!previewable) return itemSheet(e);
@@ -1171,7 +1189,7 @@ async function renderSettings() {
     <div class="section-foot">家人朋友用「可編輯」或「唯讀」帳號；這些帳號也能在 Finder / 檔案總管登入。</div>
 
     ${S.me.signed_in && !S.me.local ? `<div class="section-title">目前帳號</div><div class="group"><button class="row danger" id="logout">登出 ${esc(S.me.name)}</button></div>` : ''}
-    <div class="section-foot" style="margin-top:28px;text-align:center">HomeDrop・連接埠 ${A.port}<br><span class="mono" style="font-size:11px">${esc(A.config_path)}</span></div>
+    <div class="section-foot" style="margin-top:28px;text-align:center">${about()}・連接埠 ${A.port}<br><span class="mono" style="font-size:11px">${esc(A.config_path)}</span></div>
   `;
 
   const set = (body) => api('POST', '/api/admin/settings', body).then((r) => { toast('已儲存'); return r; }).catch((e) => { fail(e); renderSettings(); });
@@ -1194,6 +1212,8 @@ async function renderSettings() {
   $('#logout') && ($('#logout').onclick = logout);
 }
 
+const about = () => `HomeDrop v${esc(S.me?.version || '')}・開發者 ${esc(S.me?.developer || 'matt')}`;
+
 function renderAccountOnly() {
   view().innerHTML = `
     <div class="section-title">帳號</div>
@@ -1203,7 +1223,8 @@ function renderAccountOnly() {
     <div class="group" style="margin-top:22px">
       ${S.me.signed_in ? '<button class="row danger" id="logout">登出</button>' : '<button class="row action" id="login" style="justify-content:center">登入</button>'}
     </div>
-    <div class="section-foot">${S.me.signed_in ? ROLE_DESC[S.me.role] : '訪客只能瀏覽' + (S.me.can_upload ? '和上傳' : '和下載')}。需要更多權限請聯絡管理員。</div>`;
+    <div class="section-foot">${S.me.signed_in ? ROLE_DESC[S.me.role] : '訪客只能瀏覽' + (S.me.can_upload ? '和上傳' : '和下載')}。需要更多權限請聯絡管理員。</div>
+    <div class="section-foot" style="margin-top:28px;text-align:center">${about()}</div>`;
   $('#logout') && ($('#logout').onclick = logout);
   $('#login') && ($('#login').onclick = showLogin);
 }

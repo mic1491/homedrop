@@ -1,0 +1,6 @@
+# Windows：把 C 執行階段靜態連結進 exe，不需要另外安裝 VC++ 可轉散發套件（VCRUNTIME140.dll）
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
