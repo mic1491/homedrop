@@ -145,8 +145,13 @@ pub async fn handle(State(st): State<Arc<AppState>>, Who(w): Who, req: Request) 
         return StatusCode::NOT_FOUND.into_response();
     };
     let allow = if w.can_write() { DavMethodSet::WEBDAV_RW } else { DavMethodSet::WEBDAV_RO };
+    // 讀寫檔案時算「傳輸中」，避免電腦睡著
+    let guard = matches!(method.as_str(), "GET" | "PUT").then(|| st.activity());
     let resp = h.handle_with(DavConfig::new().methods(allow), req).await;
-    resp.map(Body::new)
+    match guard {
+        Some(g) => resp.map(|b| crate::api::with_activity(Body::new(b), g)),
+        None => resp.map(Body::new),
+    }
 }
 
 /// Windows 會先對伺服器根目錄 "/" 送 OPTIONS / PROPFIND 探測

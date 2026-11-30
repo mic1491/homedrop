@@ -3,7 +3,10 @@
 區網檔案分享，像 HFS 一樣簡單，但更現代：iOS 風格介面、手機友善、Finder / 檔案總管可直接掛載。
 
 - **單一執行檔**，約 3 MB；閒置記憶體約 **4 MB**（10 個 1 GB 同時下載時尖峰約 14 MB）
-- **拖拉上傳**：檔案、整個資料夾、貼上截圖；3 路並行、保留原始修改時間、中途失敗不留殘檔
+- **拖拉上傳**：檔案、整個資料夾、貼上截圖；3 路並行、保留原始修改時間
+- **斷點續傳**：每 8 MB 一段，Wi-Fi 斷線或伺服器重開都會自動重試並從中斷處接續（重新整理頁面再傳同一個檔案也會接續）
+- **不會睡著**：有檔案在傳時，伺服器電腦不會進入睡眠，傳完 1 分鐘後恢復
+- **斷線提示**：連不上時顯示橫幅，恢復後自動重新整理
 - **Finder / 檔案總管直連**：內建 WebDAV，連上後像隨身碟一樣使用
 - **手機**：掃 QR Code 就開；iPhone 可「加入主畫面」變成 App；影片可拖時間軸（HTTP Range）
 - **AirDrop**：在伺服器那台 Mac 上，每個檔案都能「用 AirDrop 傳送」；手機端下載後用系統分享 → AirDrop
@@ -52,7 +55,7 @@ homedrop [--background] [--port 8090]
 │ tokio（2 個工作執行緒）+ axum                         │
 │                                                        │
 │  /            iOS 風格網頁（內嵌，無框架）             │
-│  /api/*       JSON API：瀏覽、上傳（串流寫檔）、管理    │
+│  /api/*       JSON API：瀏覽、分段續傳上傳、管理        │
 │  /f/*         檔案下載（Range、ETag、sandbox CSP）      │
 │  /dav/*       WebDAV（dav-server）→ Finder / 檔案總管   │
 │                                                        │
@@ -95,6 +98,8 @@ src/
   auth.rs       帳號、登入、權限
   state.rs      共用狀態、安全路徑解析
   api.rs        網頁 API 與下載
+  upload.rs     分段續傳上傳、暫存檔清理
+  awake.rs      傳輸中防止睡眠
   dav.rs        WebDAV
   net.rs        IP / Wi-Fi / Bonjour
   desktop.rs    系統整合（AirDrop 等）
@@ -108,5 +113,6 @@ packaging/      打包腳本
 
 - 選單列 / 系統匣圖示（顯示狀態、快速開關）
 - HTTPS（自簽憑證）→ 手機瀏覽器可直接用系統分享表單 / AirDrop
+- 桌面 client：Bonjour 自動找伺服器、自動掛載與重連
 - 刪除改為移到垃圾桶、資料夾打包 ZIP 下載、影片縮圖
 - Windows 當機自動重啟（工作排程器）

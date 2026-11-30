@@ -69,6 +69,9 @@ pub struct Config {
     /// 隱藏 .DS_Store、._xxx、Thumbs.db 這類系統檔
     #[serde(default = "yes")]
     pub hide_system_files: bool,
+    /// 傳輸中防止電腦睡眠
+    #[serde(default = "yes")]
+    pub prevent_sleep: bool,
     /// 登入 cookie 的簽章金鑰（hex），首次啟動自動產生
     #[serde(default)]
     pub secret: String,

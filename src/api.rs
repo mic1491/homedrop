@@ -12,10 +12,9 @@ use futures_util::StreamExt;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::net::SocketAddr;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
-use tokio::io::AsyncWriteExt;
 use tower::ServiceExt;
 
 pub type St = State<Arc<AppState>>;
@@ -185,7 +184,7 @@ pub async fn download(State(st): St, Who(w): Who, req: Request) -> R<Response> {
         .oneshot(req)
         .await
         .unwrap_or_else(|e| match e {})
-        .map(Body::new);
+        .map(|b| with_activity(Body::new(b), st.activity()));
     let h = resp.headers_mut();
     // 使用者上傳的 HTML 不可在本站以同源身分執行腳本
     h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("sandbox"));
@@ -201,96 +200,15 @@ pub async fn download(State(st): St, Who(w): Who, req: Request) -> R<Response> {
     Ok(resp)
 }
 
+/// 回應本體傳完（或連線中斷）之前都算「傳輸中」
+pub fn with_activity(body: Body, guard: crate::state::Activity) -> Body {
+    Body::from_stream(body.into_data_stream().map(move |c| {
+        let _keep = &guard;
+        c
+    }))
+}
+
 // ───────── 修改 ─────────
-
-#[derive(Deserialize)]
-pub struct UploadQ {
-    /// 目標資料夾（虛擬路徑）
-    path: String,
-    /// 檔名，可含子資料夾（拖拉整個資料夾時）："照片/2024/a.jpg"
-    name: String,
-    #[serde(default)]
-    overwrite: bool,
-    /// 原始修改時間（毫秒）
-    mtime: Option<u64>,
-}
-
-pub async fn upload(State(st): St, Who(w): Who, Query(q): Query<UploadQ>, body: Body) -> R {
-    if !w.can_upload() {
-        return Err(if w.signed_in() || w.guest { ApiErr::forbidden() } else { ApiErr::unauthorized() });
-    }
-    let parts: Vec<&str> = q.name.split('/').filter(|s| !s.is_empty()).collect();
-    if parts.is_empty() || !parts.iter().all(|p| valid_name(p)) {
-        return Err(ApiErr::bad("檔名不合法"));
-    }
-    let full = format!("{}/{}", q.path.trim_end_matches('/'), parts.join("/"));
-    let r = {
-        let cfg = st.cfg.read().unwrap();
-        resolve(&cfg, &w, &full)?
-    };
-    if r.rel.is_empty() {
-        return Err(ApiErr::bad("不能覆蓋分享根目錄"));
-    }
-    let parent = r.path.parent().unwrap().to_path_buf();
-    tokio::fs::create_dir_all(&parent).await?;
-
-    let mut target = r.path.clone();
-    if tokio::fs::try_exists(&target).await.unwrap_or(false) {
-        if target.is_dir() {
-            return Err(ApiErr(StatusCode::CONFLICT, "已有同名資料夾".into()));
-        }
-        if !(q.overwrite && w.can_write()) {
-            target = unique_name(&target);
-        }
-    }
-    let tmp = parent.join(format!(".{}.{}.hdpart", parts.last().unwrap(), crate::config::random_hex(4)));
-
-    let res = async {
-        let file = tokio::fs::File::create(&tmp).await?;
-        let mut out = tokio::io::BufWriter::with_capacity(512 * 1024, file);
-        let mut stream = body.into_data_stream();
-        let mut total: u64 = 0;
-        while let Some(chunk) = stream.next().await {
-            let chunk = chunk.map_err(|e| std::io::Error::other(format!("上傳中斷：{e}")))?;
-            total += chunk.len() as u64;
-            out.write_all(&chunk).await?;
-        }
-        out.flush().await?;
-        let f = out.into_inner();
-        f.sync_all().await?;
-        if let Some(ms) = q.mtime {
-            let f = f.into_std().await;
-            let _ = f.set_modified(UNIX_EPOCH + Duration::from_millis(ms));
-        }
-        tokio::fs::rename(&tmp, &target).await?;
-        Ok::<u64, std::io::Error>(total)
-    }
-    .await;
-    match res {
-        Ok(size) => Ok(Json(json!({
-            "ok": true,
-            "name": target.file_name().unwrap().to_string_lossy(),
-            "size": size,
-        }))),
-        Err(e) => {
-            let _ = tokio::fs::remove_file(&tmp).await;
-            Err(e.into())
-        }
-    }
-}
-
-/// a.jpg → a (2).jpg → a (3).jpg …
-fn unique_name(p: &Path) -> PathBuf {
-    let stem = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    let ext = p.extension().map(|s| format!(".{}", s.to_string_lossy())).unwrap_or_default();
-    for i in 2.. {
-        let c = p.with_file_name(format!("{stem} ({i}){ext}"));
-        if !c.exists() {
-            return c;
-        }
-    }
-    unreachable!()
-}
 
 #[derive(Deserialize)]
 pub struct MkdirB {
@@ -442,6 +360,8 @@ pub async fn admin_get(State(st): St, Who(w): Who) -> R {
         "guest": c.guest,
         "local_admin": c.local_admin,
         "hide_system_files": c.hide_system_files,
+        "prevent_sleep": c.prevent_sleep,
+        "transferring": crate::awake::is_holding(&st),
         "name": c.name,
         "port": c.port,
         "autostart": crate::autostart::is_enabled(),
@@ -551,6 +471,7 @@ pub struct SettingsB {
     guest_upload: Option<bool>,
     local_admin: Option<bool>,
     hide_system_files: Option<bool>,
+    prevent_sleep: Option<bool>,
     name: Option<String>,
     port: Option<u16>,
 }
@@ -576,6 +497,9 @@ pub async fn admin_settings(State(st): St, Who(w): Who, Json(b): Json<SettingsB>
         }
         if let Some(v) = b.hide_system_files {
             c.hide_system_files = v;
+        }
+        if let Some(v) = b.prevent_sleep {
+            c.prevent_sleep = v;
         }
         if let Some(v) = &b.name {
             let v = v.trim();

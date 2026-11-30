@@ -5,7 +5,10 @@ use crate::config::{Config, Share};
 use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::SystemTime;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, RwLock};
 
@@ -16,6 +19,20 @@ pub struct AppState {
     /// Basic Auth 驗證結果快取：key → (使用者, gen)
     pub basic_cache: Mutex<HashMap<String, (String, u32)>>,
     pub port: u16,
+    /// 進行中的傳輸數（用來決定要不要防止電腦睡眠）
+    pub active: Arc<AtomicUsize>,
+    /// 續傳暫存檔 → 最後寫入時間（會存到 uploads.json，重開後仍能清理）
+    pub parts: Mutex<HashMap<PathBuf, SystemTime>>,
+    /// 正在寫入中的暫存檔
+    pub parts_busy: Mutex<HashSet<PathBuf>>,
+}
+
+/// 傳輸進行中的標記；drop 時自動減一
+pub struct Activity(Arc<AtomicUsize>);
+impl Drop for Activity {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
 }
 
 impl AppState {
@@ -26,6 +43,28 @@ impl AppState {
             dav: Mutex::new(HashMap::new()),
             basic_cache: Mutex::new(HashMap::new()),
             port,
+            active: Arc::new(AtomicUsize::new(0)),
+            parts: Mutex::new(crate::upload::load_registry()),
+            parts_busy: Mutex::new(HashSet::new()),
+        }
+    }
+
+    pub fn activity(&self) -> Activity {
+        self.active.fetch_add(1, Ordering::Relaxed);
+        Activity(self.active.clone())
+    }
+
+    pub fn track_part(&self, p: &Path) {
+        let mut m = self.parts.lock().unwrap();
+        if m.insert(p.to_path_buf(), SystemTime::now()).is_none() {
+            crate::upload::save_registry(&m);
+        }
+    }
+
+    pub fn untrack_part(&self, p: &Path) {
+        let mut m = self.parts.lock().unwrap();
+        if m.remove(p).is_some() {
+            crate::upload::save_registry(&m);
         }
     }
 

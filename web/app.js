@@ -116,7 +116,15 @@ async function api(method, url, body) {
     opt.headers['content-type'] = 'application/json';
     opt.body = JSON.stringify(body);
   }
-  const r = await fetch(url, opt);
+  let r;
+  try {
+    r = await fetch(url, opt);
+  } catch (e) {
+    goOffline();
+    const err = new Error('無法連線到伺服器');
+    err.offline = true;
+    throw err;
+  }
   let data = null;
   try { data = await r.json(); } catch { /* 非 JSON */ }
   if (!r.ok) {
@@ -135,7 +143,36 @@ function toast(msg, isErr) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (t.className = 'toast' + (isErr ? ' err' : '')), 2600);
 }
+// ── 斷線偵測：連不上時顯示橫幅，每 3 秒試一次，恢復後自動重新整理畫面 ──
+let offline = false;
+function goOffline() {
+  if (offline) return;
+  offline = true;
+  $('#offline').hidden = false;
+  (async function poll() {
+    while (offline) {
+      await waitRetry(3000);
+      try {
+        const r = await fetch('/api/ping', { cache: 'no-store' });
+        if (r.ok) {
+          offline = false;
+          $('#offline').hidden = true;
+          toast('已重新連線');
+          await loadMe().catch(() => {});
+          if (!S.selecting && !document.querySelector('.viewer') && !$('#sheet').classList.contains('on')) route();
+        }
+      } catch { /* 繼續等 */ }
+    }
+  })();
+}
+addEventListener('offline', goOffline);
+// 從背景切回來（手機鎖屏後）時確認一下連線
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && !offline) fetch('/api/ping', { cache: 'no-store' }).catch(goOffline);
+});
+
 const fail = (e) => {
+  if (e.offline) return; // 橫幅已經在提示了
   if (e.status === 401) return showLogin();
   toast(e.message || String(e), true);
 };
@@ -672,7 +709,7 @@ const MAX_PARALLEL = 3;
 
 function enqueue(files, destParts) {
   if (!files.length) return;
-  if (!UP.queue.length && !UP.active) Object.assign(UP, { done: 0, failed: 0, bytes: 0, total: 0, started: Date.now(), items: [] });
+  if (!UP.queue.length && !UP.active) Object.assign(UP, { done: 0, failed: 0, bytes: 0, total: 0, started: Date.now(), items: [], cancelled: false, skipped: 0 });
   for (const { file, rel } of files) {
     const it = { file, rel: rel || file.name, dest: vpath(destParts), loaded: 0, state: 'wait' };
     UP.items.push(it);
@@ -697,29 +734,120 @@ function pump() {
   }
 }
 
-function uploadOne(it) {
+const CHUNK = 8 * 1024 * 1024; // 每段 8 MB：斷線時最多重傳 8 MB
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** 由目的地、檔名、大小、修改時間算出固定 id，重新整理頁面後再傳同一個檔案也能接續 */
+function uploadId(it) {
+  const key = `${it.dest}|${it.rel}|${it.file.size}|${it.file.lastModified}`;
+  const fnv = (seed) => {
+    let h = seed >>> 0;
+    for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    return h.toString(16).padStart(8, '0');
+  };
+  return fnv(2166136261) + fnv(0x9747b28c) + fnv(0x1b873593);
+}
+
+function sendChunk(it, q, blob) {
   return new Promise((resolve) => {
     const x = new XMLHttpRequest();
     it.xhr = x;
-    it.state = 'up';
-    const q = new URLSearchParams({ path: it.dest, name: it.rel, mtime: String(it.file.lastModified || '') });
     x.open('PUT', '/api/upload?' + q);
     x.setRequestHeader('x-hd', '1');
     x.setRequestHeader('content-type', 'application/octet-stream');
-    x.upload.onprogress = (e) => { UP.bytes += e.loaded - it.loaded; it.loaded = e.loaded; throttleDraw(); };
+    const base = it.offset;
+    x.upload.onprogress = (e) => setLoaded(it, base + e.loaded);
     x.onload = () => {
-      if (x.status >= 200 && x.status < 300) { it.state = 'done'; UP.done++; }
-      else {
-        it.state = 'err';
-        UP.failed++;
-        try { it.err = JSON.parse(x.responseText).error; } catch { it.err = '錯誤 ' + x.status; }
-      }
-      resolve();
+      let data = null;
+      try { data = JSON.parse(x.responseText); } catch { /* 非 JSON */ }
+      resolve({ status: x.status, data });
     };
-    x.onerror = () => { it.state = 'err'; it.err = '連線中斷'; UP.failed++; resolve(); };
-    x.onabort = () => { it.state = 'err'; it.err = '已取消'; UP.failed++; resolve(); };
-    x.send(it.file);
+    x.onerror = () => resolve({ status: 0 });
+    x.ontimeout = () => resolve({ status: 0 });
+    x.onabort = () => resolve({ status: -1 });
+    x.timeout = 5 * 60 * 1000;
+    x.send(blob);
   });
+}
+
+function setLoaded(it, n) {
+  UP.bytes += n - it.loaded;
+  it.loaded = n;
+  throttleDraw();
+}
+
+async function uploadOne(it) {
+  it.state = 'up';
+  it.id = uploadId(it);
+  const size = it.file.size;
+  const base = { path: it.dest, name: it.rel, id: it.id };
+  // 先問伺服器已經收到多少（上次中斷的話從那裡接續）
+  it.offset = 0;
+  try {
+    const r = await fetch('/api/upload?' + new URLSearchParams(base));
+    if (r.ok) it.offset = Math.min((await r.json()).offset || 0, size);
+    else if (r.status === 401 || r.status === 403) {
+      const d = await r.json().catch(() => ({}));
+      return finish(it, 'err', d.error || '沒有權限');
+    }
+  } catch { /* 下面的重試會處理 */ }
+  if (it.offset) { it.resumed = true; UP.skipped += it.offset; setLoaded(it, it.offset); }
+
+  let tries = 0;
+  for (;;) {
+    if (UP.cancelled) return finish(it, 'err', '已取消');
+    const end = Math.min(it.offset + CHUNK, size);
+    const q = new URLSearchParams({ ...base, offset: it.offset, total: size, mtime: String(it.file.lastModified || '') });
+    const { status, data } = await sendChunk(it, q, it.file.slice(it.offset, end));
+    if (status === -1) return finish(it, 'err', '已取消');
+
+    if (status >= 200 && status < 300) {
+      tries = 0;
+      if (it.state === 'retry') { it.state = 'up'; it.note = ''; }
+      if (data?.done) { it.finalName = data.name; setLoaded(it, size); return finish(it, 'done'); }
+      it.offset = data.offset;
+      setLoaded(it, it.offset);
+      continue;
+    }
+    if (status === 409 && data?.error === 'offset') {
+      // 伺服器上的進度跟我們以為的不同，照伺服器的接續
+      it.offset = data.offset;
+      setLoaded(it, it.offset);
+      continue;
+    }
+    // 4xx（409 忙碌除外）是不會因重試而改善的錯誤
+    if (status >= 400 && status < 500 && status !== 409 && status !== 408 && status !== 429) {
+      return finish(it, 'err', data?.error || '錯誤 ' + status);
+    }
+    // 網路中斷 / 伺服器重啟 / 忙碌：等一下再試
+    if (status === 0) goOffline();
+    tries++;
+    if (tries > 40) return finish(it, 'err', '重試太多次，請稍後再傳一次（會從中斷處接續）');
+    it.state = 'retry';
+    it.note = navigator.onLine === false ? '等待網路…' : `重新連線中（第 ${tries} 次）`;
+    drawUploads();
+    await waitRetry(Math.min(30000, 1000 * 2 ** Math.min(tries - 1, 5)));
+    // 重新問一次進度（中斷那段可能有一部分已寫入）
+    try {
+      const r = await fetch('/api/upload?' + new URLSearchParams(base));
+      if (r.ok) { it.offset = (await r.json()).offset || 0; setLoaded(it, it.offset); }
+    } catch { /* 還沒恢復，下一輪再說 */ }
+  }
+}
+
+/** 等待指定時間；網路恢復（online 事件）時提早醒來 */
+function waitRetry(ms) {
+  return new Promise((res) => {
+    const done = () => { clearTimeout(t); removeEventListener('online', done); res(); };
+    const t = setTimeout(done, ms);
+    addEventListener('online', done);
+  });
+}
+
+function finish(it, state, err) {
+  it.state = state;
+  if (state === 'done') UP.done++;
+  else { UP.failed++; it.err = err; }
 }
 
 let drawPending = false;
@@ -733,14 +861,15 @@ function drawUploads() {
   const pct = UP.total ? Math.min(100, (UP.bytes / UP.total) * 100) : 100;
   $('#upBar').style.width = pct + '%';
   const secs = (Date.now() - UP.started) / 1000;
-  const speed = secs > 0.5 ? UP.bytes / secs : 0;
+  const speed = secs > 0.5 ? Math.max(0, UP.bytes - UP.skipped) / secs : 0;
   const busy = UP.active || UP.queue.length;
-  $('#upTitle').textContent = busy ? `上傳中 ${UP.done}/${UP.items.length}` : UP.failed ? `完成，${UP.failed} 個失敗` : `已上傳 ${UP.done} 個檔案`;
+  const retrying = UP.items.some((i) => i.state === 'retry');
+  $('#upTitle').textContent = busy ? (retrying ? '連線中斷，自動重試中…' : `上傳中 ${UP.done}/${UP.items.length}`) : UP.failed ? `完成，${UP.failed} 個失敗` : `已上傳 ${UP.done} 個檔案`;
   $('#upSub').textContent = busy ? `${fmtSize(UP.bytes)} / ${fmtSize(UP.total)}${speed ? `・${fmtSize(speed)}/s` : ''}` : '';
   const shown = UP.items.filter((i) => i.state !== 'done').slice(0, 50).concat(UP.items.filter((i) => i.state === 'done').slice(-5));
   $('#upList').innerHTML = shown
     .map((i) => `<li class="${i.state}"><span class="n">${esc(i.rel)}</span><span class="s">${
-      i.state === 'done' ? '✓' : i.state === 'err' ? esc(i.err || '失敗') : i.state === 'up' ? Math.round((i.loaded / (i.file.size || 1)) * 100) + '%' : '等待中'
+      i.state === 'done' ? (i.resumed ? '✓ 已續傳' : '✓') : i.state === 'err' ? esc(i.err || '失敗') : i.state === 'retry' ? esc(i.note) : i.state === 'up' ? Math.round((i.loaded / (i.file.size || 1)) * 100) + '%' : '等待中'
     }</span></li>`)
     .join('');
   $('#upToggle').textContent = busy ? '取消' : '關閉';
@@ -748,8 +877,9 @@ function drawUploads() {
 
 $('#upToggle').onclick = () => {
   if (UP.active || UP.queue.length) {
+    UP.cancelled = true;
     UP.queue.length = 0;
-    UP.items.forEach((i) => i.xhr && i.state === 'up' && i.xhr.abort());
+    UP.items.forEach((i) => i.xhr && (i.state === 'up' || i.state === 'retry') && i.xhr.abort());
   } else $('#uploads').hidden = true;
 };
 
@@ -898,6 +1028,7 @@ async function renderSettings() {
     <div class="group">
       <button class="row has-icon" id="sName"><span class="ic ic-blue">${I.tag}</span><div class="grow">名稱</div><span class="value">${esc(A.name)}</span>${I.chev}</button>
       <div class="row has-icon"><span class="ic ic-green">${I.power}</span><div class="grow">開機時自動啟動<div class="sub">${local ? '登入電腦後在背景執行' : '只能在伺服器那台電腦上設定'}</div></div>${sw('sAuto', A.autostart, !local)}</div>
+      <div class="row has-icon"><span class="ic ic-teal">${I.power}</span><div class="grow">傳輸中不睡眠<div class="sub">${A.transferring ? '目前有傳輸進行中' : '有檔案在傳時，電腦不會進入睡眠'}</div></div>${sw('sSleep', A.prevent_sleep)}</div>
       <div class="row has-icon"><span class="ic ic-gray">${I.eye}</span><div class="grow">隱藏系統檔<div class="sub">.DS_Store、Thumbs.db 等</div></div>${sw('sHide', A.hide_system_files)}</div>
       <div class="row has-icon"><span class="ic ic-indigo">${I.mac}</span><div class="grow">本機免登入<div class="sub">在這台電腦上開啟時自動是管理員</div></div>${sw('sLocal', A.local_admin)}</div>
     </div>
@@ -928,6 +1059,7 @@ async function renderSettings() {
 
   const set = (body) => api('POST', '/api/admin/settings', body).then((r) => { toast('已儲存'); return r; }).catch((e) => { fail(e); renderSettings(); });
   $('#sHide').onchange = (e) => set({ hide_system_files: e.target.checked });
+  $('#sSleep').onchange = (e) => set({ prevent_sleep: e.target.checked });
   $('#sLocal').onchange = (e) => set({ local_admin: e.target.checked });
   $('#gOn').onchange = async (e) => { await set({ guest_enabled: e.target.checked }); await loadMe(); renderSettings(); };
   $('#gUp').onchange = (e) => set({ guest_upload: e.target.checked });

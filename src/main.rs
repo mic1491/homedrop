@@ -9,13 +9,15 @@ mod dav;
 mod desktop;
 mod net;
 mod state;
+mod upload;
+mod awake;
 
 use axum::Router;
 use axum::extract::Request;
 use axum::http::{HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{any, get, post, put};
+use axum::routing::{any, get, post};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::sync::Arc;
@@ -113,7 +115,7 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/logout", post(api::logout))
         .route("/shares", get(api::shares))
         .route("/list", get(api::list))
-        .route("/upload", put(api::upload))
+        .route("/upload", get(upload::status).put(upload::put))
         .route("/mkdir", post(api::mkdir))
         .route("/delete", post(api::delete))
         .route("/rename", post(api::rename))
@@ -194,6 +196,8 @@ fn main() {
 
         let st = Arc::new(state::AppState::new(cfg));
         let _mdns = net::start_mdns(&name, port);
+        upload::spawn_cleanup(st.clone());
+        awake::spawn(st.clone());
 
         println!("HomeDrop {VERSION} 已啟動");
         println!("  本機：   http://localhost:{port}");
