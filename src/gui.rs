@@ -81,13 +81,14 @@ fn window_icon() -> Option<tao::window::Icon> {
 
 /// 給手機用的網址：設定了「用名稱」就用 名稱.local，否則用最佳網卡的 IP
 fn phone_url(st: &AppState, port: u16) -> String {
-    let (prefer, name) = {
+    let (prefer, name, https, hp) = {
         let c = st.cfg.read().unwrap();
-        (c.prefer_mdns, c.name.clone())
+        (c.prefer_mdns, c.name.clone(), c.https, c.https_port())
     };
-    let ip = crate::net::lan_ips().first().map(|ip| format!("http://{ip}:{port}"));
+    let (scheme, port) = if https { ("https", hp) } else { ("http", port) };
+    let ip = crate::net::lan_ips().first().map(|ip| format!("{scheme}://{ip}:{port}"));
     if prefer || ip.is_none() {
-        format!("http://{}.local:{port}", crate::net::mdns_host(&name))
+        format!("{scheme}://{}.local:{port}", crate::net::mdns_host(&name))
     } else {
         ip.unwrap()
     }
@@ -162,7 +163,7 @@ impl App {
         }
         match b.build() {
             Ok(t) => self.tray = Some(t),
-            Err(e) => eprintln!("無法建立選單列圖示：{e}"),
+            Err(e) => crate::diag::error(format!("無法建立選單列圖示：{e}")),
         }
         self.items = Some(items);
     }
@@ -221,7 +222,7 @@ impl App {
         match c.spawn() {
             Ok(child) => self.child = Some(child),
             Err(e) => {
-                eprintln!("無法開啟視窗：{e}");
+                crate::diag::error(format!("無法開啟視窗：{e}"));
                 desktop::open_url(&local);
             }
         }
@@ -430,7 +431,7 @@ pub fn run_window(port: u16) -> ! {
     {
         Ok(w) => w,
         Err(e) => {
-            eprintln!("無法開啟視窗：{e}");
+            crate::diag::error(format!("無法開啟視窗：{e}"));
             std::process::exit(NO_WEBVIEW_EXIT);
         }
     };
@@ -475,7 +476,7 @@ pub fn run_window(port: u16) -> ! {
         Ok(w) => w,
         Err(e) => {
             // 通常是 Windows 沒有 WebView2：主行程會改用瀏覽器
-            eprintln!("無法建立網頁元件（{e}）");
+            crate::diag::error(format!("無法建立網頁元件（{e}）"));
             std::process::exit(NO_WEBVIEW_EXIT);
         }
     };

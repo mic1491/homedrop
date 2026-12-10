@@ -170,10 +170,10 @@ pub fn start_mdns(name: &str, port: u16) -> Option<mdns_sd::ServiceDaemon> {
         match mdns_sd::ServiceInfo::new(ty, name, &host, &ips[..], port, &props[..]) {
             Ok(info) => {
                 if let Err(e) = daemon.register(info.enable_addr_auto()) {
-                    eprintln!("mDNS 註冊失敗 {ty}: {e}");
+                    crate::diag::error(format!("mDNS 註冊失敗 {ty}: {e}"));
                 }
             }
-            Err(e) => eprintln!("mDNS 設定錯誤 {ty}: {e}"),
+            Err(e) => crate::diag::error(format!("mDNS 設定錯誤 {ty}: {e}")),
         }
     }
     Some(daemon)

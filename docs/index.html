@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HomeDrop：家裡的檔案，手機電腦隨手拿</title>
+<meta name="description" content="HomeDrop 是給家庭與小辦公室用的區網檔案分享 App。拖拉上傳、手機掃 QR Code 就能用、Finder 與檔案總管直接連線。Mac 與 Windows，免費。">
+<meta property="og:title" content="HomeDrop：家裡的檔案，手機電腦隨手拿">
+<meta property="og:description" content="區網檔案分享：拖拉上傳、手機掃 QR Code、Finder / 檔案總管直連。Mac 與 Windows。">
+<meta property="og:image" content="img/desktop-files.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #fff; --text: #1d1d1f; --text2: #6e6e73; --blue: #0071e3; --sep: #d2d2d7;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #000; --card: #1c1c1e; --text: #f5f5f7; --text2: #a1a1a6; --blue: #2997ff; --sep: #38383a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.55 -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .nav { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 80%, transparent); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); border-bottom: .5px solid var(--sep); }
+  .nav-in { max-width: 1000px; margin: 0 auto; padding: 10px 22px; display: flex; align-items: center; gap: 22px; font-size: 14px; }
+  .nav-in .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 17px; color: var(--text); margin-right: auto; }
+  .nav-in .brand img { width: 26px; height: 26px; border-radius: 6px; }
+  .nav-in a:not(.brand) { color: var(--text2); }
+  .wrap { max-width: 1000px; margin: 0 auto; padding: 0 22px; }
+  .hero { text-align: center; padding: 70px 0 40px; }
+  .hero img.icon { width: 112px; height: 112px; border-radius: 25px; box-shadow: 0 10px 30px rgba(0,113,227,.28); }
+  .hero h1 { font-size: clamp(36px, 6vw, 60px); line-height: 1.08; margin: 24px 0 12px; letter-spacing: -.5px; }
+  .hero p.lead { font-size: clamp(19px, 2.4vw, 24px); color: var(--text2); margin: 0 auto; max-width: 720px; }
+  .dl { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin: 30px 0 10px; }
+  .btn { display: inline-flex; flex-direction: column; align-items: center; padding: 12px 26px; border-radius: 99px; background: var(--blue); color: #fff; font-weight: 600; min-width: 210px; }
+  .btn small { font-weight: 400; opacity: .85; font-size: 12px; }
+  .btn.gray { background: var(--card); color: var(--blue); border: 1px solid var(--sep); }
+  .btn:hover { text-decoration: none; filter: brightness(1.08); }
+  .ver { color: var(--text2); font-size: 14px; }
+  .shots { display: flex; gap: 26px; justify-content: center; align-items: flex-end; margin: 40px 0 10px; }
+  .shots .desk { flex: 1 1 640px; max-width: 680px; border-radius: 14px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,.15); border: .5px solid var(--sep); }
+  .shots .desk img { display: block; width: 100%; }
+  .phone { flex: 0 0 auto; width: 230px; border-radius: 36px; padding: 9px; background: #1d1d1f; box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+  .phone img { display: block; width: 100%; border-radius: 28px; }
+  section { padding: 70px 0 10px; }
+  h2 { font-size: clamp(28px, 4vw, 40px); margin: 0 0 8px; text-align: center; letter-spacing: -.3px; }
+  .sub { text-align: center; color: var(--text2); margin: 0 auto 34px; max-width: 640px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 18px; }
+  .card { background: var(--card); border-radius: 18px; padding: 24px; }
+  .card .ic { font-size: 30px; line-height: 1; }
+  .card h3 { margin: 12px 0 6px; font-size: 20px; }
+  .card p { margin: 0; color: var(--text2); font-size: 15px; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; align-items: center; margin-top: 26px; }
+  .row2 img { width: 100%; border-radius: 14px; box-shadow: 0 14px 40px rgba(0,0,0,.12); border: .5px solid var(--sep); }
+  .row2 h3 { font-size: 26px; margin: 0 0 8px; }
+  .row2 p, .row2 li { color: var(--text2); }
+  ol.steps { counter-reset: s; list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; }
+  ol.steps li { counter-increment: s; background: var(--card); border-radius: 18px; padding: 24px; }
+  ol.steps li::before { content: counter(s); display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--blue); color: #fff; font-weight: 700; margin-bottom: 12px; }
+  ol.steps b { display: block; font-size: 18px; margin-bottom: 4px; }
+  ol.steps span { color: var(--text2); font-size: 15px; }
+  details { background: var(--card); border-radius: 14px; padding: 4px 20px; margin-bottom: 10px; }
+  summary { cursor: pointer; padding: 14px 0; font-weight: 600; list-style: none; display: flex; justify-content: space-between; }
+  summary::after { content: "＋"; color: var(--text2); }
+  details[open] summary::after { content: "－"; }
+  details div { color: var(--text2); padding: 0 0 16px; font-size: 15px; }
+  details li { margin-bottom: 4px; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 14px; overflow: hidden; font-size: 15px; }
+  td, th { padding: 12px 16px; border-bottom: .5px solid var(--sep); text-align: left; }
+  tr:last-child td { border-bottom: 0; }
+  th { color: var(--text2); font-weight: 500; }
+  code { font: 14px ui-monospace, Menlo, monospace; background: color-mix(in srgb, var(--text2) 14%, transparent); padding: 1px 6px; border-radius: 5px; }
+  footer { text-align: center; color: var(--text2); font-size: 13px; padding: 70px 0 50px; }
+  @media (max-width: 760px) {
+    .shots { flex-direction: column; align-items: center; }
+    .phone { width: 210px; }
+    .row2 { grid-template-columns: 1fr; }
+    .nav-in a.hide-m { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="nav"><div class="nav-in">
+  <a class="brand" href="#"><img src="icon.svg" alt="">HomeDrop</a>
+  <a href="#features" class="hide-m">功能</a>
+  <a href="#start" class="hide-m">開始使用</a>
+  <a href="#faq">常見問題</a>
+  <a href="https://github.com/mic1491/homedrop">GitHub</a>
+</div></div>
+
+<div class="wrap">
+  <div class="hero">
+    <img class="icon" src="icon.svg" alt="HomeDrop 圖示">
+    <h1>家裡的檔案，<br>手機電腦隨手拿。</h1>
+    <p class="lead">把電腦上的資料夾分享給家人或同事。拖拉就能上傳，手機掃 QR Code 就能用，Finder 與檔案總管還能直接連線。</p>
+    <div class="dl">
+      <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest/download/HomeDrop-macOS.zip">下載 Mac 版<small>macOS 11 以上・Intel 與 Apple 晶片</small></a>
+      <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest/download/HomeDrop.exe">下載 Windows 版<small>Windows 10 / 11・單一檔案</small></a>
+    </div>
+    <div class="ver" id="ver">免費・不需要註冊・資料只在你的網路裡</div>
+    <div class="shots">
+      <div class="desk"><img src="img/desktop-files.png" alt="電腦上的 HomeDrop 視窗" loading="lazy"></div>
+      <div class="phone"><img src="img/phone-photos.png" alt="手機上瀏覽照片" loading="lazy"></div>
+    </div>
+  </div>
+
+  <section id="features">
+    <h2>簡單，但該有的都有。</h2>
+    <p class="sub">像 HFS 一樣好上手，介面是你熟悉的 iOS 風格。</p>
+    <div class="grid">
+      <div class="card"><div class="ic">📥</div><h3>拖拉上傳</h3><p>檔案、整個資料夾直接拖進視窗。斷線會自動從中斷處接續，單檔幾十 GB 也沒問題。</p></div>
+      <div class="card"><div class="ic">📱</div><h3>手機掃了就能用</h3><p>不用裝 App，手機相機掃 QR Code 就打開。iPhone 可「加入主畫面」變成 App 圖示。</p></div>
+      <div class="card"><div class="ic">🗂️</div><h3>Finder / 檔案總管直連</h3><p>像隨身碟一樣出現在電腦裡，直接拖拉、用任何程式開啟。</p></div>
+      <div class="card"><div class="ic">⚡</div><h3>聰明壓縮</h3><p>文字類檔案自動壓縮再傳，照片影片原樣傳不浪費電；幾百個小檔案合併傳送。</p></div>
+      <div class="card"><div class="ic">👨‍👩‍👧</div><h3>帳號與訪客</h3><p>管理員、可編輯、唯讀三種權限，加上訪客模式；可限制訪客人數與速度。</p></div>
+      <div class="card"><div class="ic">🛡️</div><h3>連線管理</h3><p>即時看到誰連進來、正在傳什麼，一鍵封鎖可疑裝置。</p></div>
+      <div class="card"><div class="ic">🗑️</div><h3>刪錯可以救</h3><p>所有刪除都先進垃圾桶，30 天內可以還原到原本的位置。</p></div>
+      <div class="card"><div class="ic">📋</div><h3>活動紀錄</h3><p>誰在什麼時候上傳、刪除、登入，全部記下來，可以搜尋。</p></div>
+      <div class="card"><div class="ic">🔒</div><h3>安全連線（可選）</h3><p>在公司或公共場所可開啟 HTTPS 加密，憑證只能用在家用網路，不能冒充其他網站。</p></div>
+      <div class="card"><div class="ic">🪶</div><h3>超省資源</h3><p>平常只佔約 7 MB 記憶體，關掉視窗就釋放；實測 100 台裝置同時使用 0 失敗。</p></div>
+      <div class="card"><div class="ic">📶</div><h3>網址不怕變</h3><p>自動挑對網卡、IP 變了會通知並更新 QR Code；也能用 homedrop.local 名稱連線。</p></div>
+      <div class="card"><div class="ic">🌙</div><h3>開機自動啟動</h3><p>登入電腦就在背景執行，傳輸中電腦不會睡著。</p></div>
+    </div>
+
+    <div class="row2">
+      <img src="img/desktop-devices.png" alt="連線中的裝置" loading="lazy">
+      <div><h3>誰連進來，一目瞭然。</h3><p>每台裝置的種類、帳號、正在上傳或下載的檔案與速度，每 2 秒更新。發現不認識的裝置，點一下就封鎖，傳輸立刻中斷。</p></div>
+    </div>
+    <div class="row2">
+      <div><h3>刪錯了？還原就好。</h3><p>從網頁、Finder 或檔案總管刪掉的東西都會先放進垃圾桶，點「還原」就回到原本的資料夾。</p></div>
+      <img src="img/desktop-trash.png" alt="垃圾桶" loading="lazy">
+    </div>
+  </section>
+
+  <section id="start">
+    <h2>三步驟開始用。</h2>
+    <p class="sub">第一次打開時，系統可能會跳出提醒（因為 HomeDrop 是免費軟體，沒有付費簽章）。</p>
+    <ol class="steps">
+      <li><b>下載並打開</b><span>Mac：解壓縮後把 HomeDrop 拖到「應用程式」，第一次請<strong>按右鍵 →「打開」</strong>。<br>Windows：雙擊 HomeDrop.exe，若出現 SmartScreen，點「其他資訊 → 仍要執行」；防火牆詢問時選「允許」。</span></li>
+      <li><b>選要分享的資料夾</b><span>在這台電腦上不用登入，到「設定 → 分享資料夾」新增；需要的話建立家人的帳號。</span></li>
+      <li><b>手機掃一下</b><span>到「連線」頁，手機連同一個 Wi-Fi，用相機掃 QR Code 就完成了。</span></li>
+    </ol>
+    <div class="row2" style="margin-top:34px">
+      <div style="display:flex;gap:18px;justify-content:center">
+        <div class="phone" style="width:200px"><img src="img/phone-connect.png" alt="連線頁" loading="lazy"></div>
+        <div class="phone" style="width:200px"><img src="img/phone-settings.png" alt="設定頁" loading="lazy"></div>
+      </div>
+      <div><h3>電腦直接連線</h3>
+        <p><b>Mac</b>：Finder 按 <code>⌘K</code>，輸入「連線」頁上的 <code>http://電腦IP:8090/dav</code>。</p>
+        <p><b>Windows</b>：本機 →「連線網路磁碟機」，輸入同樣的網址。用一般連線時請先匯入「連線」頁的相容性修正檔（開啟安全連線後就不需要）。</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <h2>常見問題</h2>
+    <p class="sub">App 裡的「設定 → 使用說明」也有同樣的內容，不用上網也看得到。</p>
+    <details><summary>手機連不上？</summary><div><ul>
+      <li>確認手機和電腦連的是<b>同一個 Wi-Fi</b>（「訪客網路」通常彼此不通）。</li>
+      <li>電腦防火牆要允許 HomeDrop。</li>
+      <li>電腦的 IP 可能變了：重新掃 QR Code，或在「連線」頁切到「用名稱 .local」。</li>
+      <li>仍然不行：「設定 → 診斷紀錄」裡紅色的訊息就是原因。</li>
+    </ul></div></details>
+    <details><summary>IP 一直變，可以固定嗎？</summary><div>可以。「連線 → 讓網址永遠不變」會顯示這台電腦的 MAC 位址與 IP，照著在路由器設定「DHCP 保留」一次就好，頁面上有各家路由器的設定位置。如果電腦使用「私人 Wi-Fi 位址」，請先改成「固定」。</div></details>
+    <details><summary>單一檔案最大可以多大？</summary><div><table>
+      <tr><th>方式</th><th>上限</th></tr>
+      <tr><td>網頁、手機上傳下載</td><td>沒有上限（實測 5 GB 正常）</td></tr>
+      <tr><td>Mac Finder 直連</td><td>沒有上限</td></tr>
+      <tr><td>Windows 檔案總管直連</td><td>4 GB（Windows 系統限制）</td></tr>
+      <tr><td>FAT32 格式的硬碟或隨身碟</td><td>4 GB（格式限制）</td></tr>
+    </table></div></details>
+    <details><summary>同時可以幾個人用？</summary><div>實測 100～150 台裝置同時瀏覽、看影片、上傳下載都 0 失敗。實際速度通常是 Wi-Fi 頻寬先到上限，建議執行 HomeDrop 的電腦接網路線。</div></details>
+    <details><summary>安全嗎？需要開 HTTPS 嗎？</summary><div><ul>
+      <li>HomeDrop 只在你的區網運作，資料不會上傳到任何雲端。</li>
+      <li>在家裡用一般連線即可；在公司或公共場所，建議到「設定」開啟安全連線（HTTPS）。</li>
+      <li>開啟後每台裝置要先安裝一次信任：掃「連線」頁上的設定 QR Code 照畫面操作。這個憑證只能用在家用網路位址，就算外洩也不能冒充其他網站。</li>
+      <li>已防範常見攻擊：路徑跳脫、跨站偽造（CSRF）、DNS rebinding；可封鎖裝置、查看活動紀錄。</li>
+    </ul></div></details>
+    <details><summary>刪錯檔案怎麼辦？</summary><div>管理員到「設定 → 垃圾桶」點檔案 →「還原」。預設保留 30 天，可以調整。</div></details>
+    <details><summary>怎麼完全關掉？</summary><div>關掉視窗後 HomeDrop 仍在背景執行（手機照樣能連）。要完全結束：點選單列（Mac）或系統匣（Windows）的 HomeDrop 圖示 →「結束 HomeDrop」，或在視窗按 ⌘Q。</div></details>
+    <details><summary>資料存在哪裡？</summary><div>檔案就在你選的分享資料夾裡，HomeDrop 不會另外複製。設定、紀錄存在：Mac <code>~/Library/Application Support/HomeDrop</code>、Windows <code>%APPDATA%\HomeDrop</code>。</div></details>
+  </section>
+</div>
+
+<footer>
+  HomeDrop・開發者 matt・<a href="https://github.com/mic1491/homedrop">原始碼</a>・<a href="https://github.com/mic1491/homedrop/releases">所有版本</a>
+</footer>
+
+<script>
+  // 顯示最新版本號
+  fetch('https://api.github.com/repos/mic1491/homedrop/releases/latest')
+    .then((r) => r.json())
+    .then((d) => { if (d.tag_name) document.getElementById('ver').textContent = `最新版 ${d.tag_name}・免費・不需要註冊・資料只在你的網路裡`; })
+    .catch(() => {});
+</script>
+</body>
+</html>

@@ -51,10 +51,11 @@ pub fn make_token(cfg: &Config, user: &User) -> String {
     format!("{b}.{}", sign(&cfg.secret, &payload))
 }
 
-pub fn session_cookie(token: &str) -> String {
+pub fn session_cookie(token: &str, secure: bool) -> String {
     format!(
-        "{COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={}",
-        SESSION_DAYS * 86400
+        "{COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={}{}",
+        SESSION_DAYS * 86400,
+        if secure { "; Secure" } else { "" }
     )
 }
 

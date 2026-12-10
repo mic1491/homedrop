@@ -72,6 +72,12 @@ pub struct Config {
     /// QR Code 與分享網址改用 名稱.local（IP 變了也能連）
     #[serde(default)]
     pub prefer_mdns: bool,
+    /// HTTPS（安全連線）
+    #[serde(default)]
+    pub https: bool,
+    /// HTTPS 連接埠（0 = 一般連接埠 + 1）
+    #[serde(default)]
+    pub https_port: u16,
     /// 封鎖的裝置
     #[serde(default)]
     pub blocked: Vec<Blocked>,
@@ -142,6 +148,10 @@ pub fn random_hex(n: usize) -> String {
 }
 
 impl Config {
+    pub fn https_port(&self) -> u16 {
+        if self.https_port != 0 { self.https_port } else { self.port.saturating_add(1) }
+    }
+
     pub fn load_or_create() -> std::io::Result<Config> {
         let path = config_path();
         let mut cfg: Config = match std::fs::read(&path) {

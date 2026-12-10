@@ -1,6 +1,6 @@
 [package]
 name = "homedrop"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 authors = ["matt"]
 description = "HomeDrop 區網檔案分享"
@@ -18,16 +18,22 @@ futures-util = "0.3.34"
 getrandom = "0.4.3"
 hex = "0.4.3"
 hmac = "0.13.0"
+hyper = { version = "1.13.1", features = ["server", "http1", "http2"] }
+hyper-util = { version = "0.1.22", features = ["server-auto", "tokio", "service"] }
 if-addrs = "0.15.0"
 mac_address = "1.2.2"
 mdns-sd = "0.22.0"
 pbkdf2 = "0.13.0"
 percent-encoding = "2.3.2"
 qrcode = "0.15.0"
+rcgen = { version = "0.14.12", default-features = false, features = ["ring", "pem", "crypto"] }
+rustls = { version = "0.23.48", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sha2 = "0.11.2"
+time = "0.3.55"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "fs", "io-util", "net", "signal", "sync", "time"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
 tokio-util = { version = "0.7.20", features = ["compat", "io"] }
 tower = { version = "0.5.3", features = ["util"] }
 tower-http = { version = "0.7.1", features = ["compression-br", "compression-gzip", "fs"] }

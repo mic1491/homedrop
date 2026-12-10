@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4FC3FF"/>
+      <stop offset="1" stop-color="#0A6CFF"/>
+    </linearGradient>
+    <linearGradient id="tray" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E3EEFF"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="228" fill="url(#bg)"/>
+  <!-- 下載箭頭（像一滴水落進盒子） -->
+  <path d="M512 176c22 0 40 18 40 40v270l86-86c16-16 41-16 57 0s16 41 0 57L540 612c-16 16-41 16-57 0L328 457c-16-16-16-41 0-57s41-16 57 0l87 86V216c0-22 18-40 40-40z" fill="#fff"/>
+  <!-- 收納盒 -->
+  <path d="M232 560c0-22 18-40 40-40h56c16 0 30 9 36 23l26 58c7 15 21 24 37 24h170c16 0 30-9 37-24l26-58c6-14 20-23 36-23h56c22 0 40 18 40 40v168c0 50-40 90-90 90H322c-50 0-90-40-90-90z" fill="url(#tray)"/>
+</svg>

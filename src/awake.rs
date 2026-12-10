@@ -66,7 +66,7 @@ impl Holder {
         cmd.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
         match cmd.spawn() {
             Ok(c) => self.child = Some(c),
-            Err(e) => eprintln!("無法防止睡眠：{e}"),
+            Err(e) => crate::diag::error(format!("無法防止睡眠：{e}")),
         }
     }
 }

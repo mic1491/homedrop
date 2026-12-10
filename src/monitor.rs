@@ -311,7 +311,11 @@ pub async fn track(State(st): State<Arc<AppState>>, mut req: Request, next: Next
     // 上傳的資料流：計數＋限速＋可中斷
     let (parts, body) = req.into_parts();
     let body = counted(body, dev_up, t_up, cut.clone(), limiter.clone(), None);
+    let (m, path) = (parts.method.clone(), parts.uri.path().to_string());
     let resp = next.run(Request::from_parts(parts, body)).await;
+    if resp.status().is_server_error() {
+        crate::diag::warn(format!("{m} {path} → {}（{} {}）", resp.status(), label, ip));
+    }
 
     // 下載的資料流；傳輸紀錄跟著它活到送完為止
     if let (Some(id), Some(len)) = (tid, resp.headers().get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok())) {

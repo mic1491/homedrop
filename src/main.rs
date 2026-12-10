@@ -7,9 +7,11 @@ mod autostart;
 mod config;
 mod dav;
 mod desktop;
+mod diag;
 mod net;
 mod state;
 mod upload;
+mod tls;
 mod monitor;
 mod trash;
 mod zip;
@@ -67,7 +69,7 @@ fn parse_args() -> Args {
             }
             // macOS 從 Finder 開 .app 時會帶 -psn_xxx
             s if s.starts_with("-psn") => {}
-            other => eprintln!("忽略未知參數：{other}"),
+            other => diag::warn(format!("忽略未知參數：{other}")),
         }
     }
     a
@@ -158,6 +160,13 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/admin/trash", get(api::admin_trash))
         .route("/admin/trash/restore", post(api::admin_trash_restore))
         .route("/admin/trash/purge", post(api::admin_trash_purge))
+        .route("/admin/diag", get(api::admin_diag))
+        .route("/admin/https", post(api::admin_https))
+        .route("/admin/https/trust-local", post(api::admin_https_trust_local))
+        .route("/ca-info", get(api::ca_info))
+        .route("/admin/diag/file", get(api::admin_diag_file))
+        .route("/admin/diag/clear", post(api::admin_diag_clear))
+        .route("/admin/diag/reveal", post(api::admin_diag_reveal))
         .layer(middleware::from_fn(csrf));
 
     Router::new()
@@ -168,11 +177,14 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/icon-180.png", asset!("icon-180.png", "image/png"))
         .route("/manifest.json", asset!("manifest.json", "application/manifest+json"))
         .route("/f/{*path}", get(api::download))
+        .route("/ca", asset!("ca.html", "text/html; charset=utf-8"))
+        .route("/ca/{name}", get(api::ca_file))
         .route("/dav", any(dav::handle))
         .route("/dav/", any(dav::handle))
         .route("/dav/{*rest}", any(dav::handle))
         .nest("/api", api)
         .layer(middleware::from_fn_with_state(st.clone(), monitor::track))
+        .layer(middleware::from_fn_with_state(st.clone(), api::https_policy))
         .layer(compression())
         .with_state(st)
 }
@@ -219,6 +231,7 @@ fn raise_fd_limit() {
 }
 
 fn main() {
+    diag::install_panic_hook();
     #[cfg(unix)]
     raise_fd_limit();
     let args = parse_args();
@@ -230,7 +243,7 @@ fn main() {
     let mut cfg = match config::Config::load_or_create() {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("無法讀取設定：{e}");
+            diag::error(format!("無法讀取設定：{e}"));
             std::process::exit(1);
         }
     };
@@ -251,17 +264,18 @@ fn main() {
                 }
                 std::process::exit(0); // 正常結束：LaunchAgent 不會重啟
             }
-            eprintln!("連接埠 {port} 被其他程式占用，請用 --port 換一個");
+            diag::error(format!("連接埠 {port} 被其他程式占用，請用 --port 換一個"));
             std::process::exit(2);
         }
         Err(e) => {
-            eprintln!("無法啟動伺服器：{e}");
+            diag::error(format!("無法啟動伺服器：{e}"));
             std::process::exit(2);
         }
     };
     let _ = listener.set_nonblocking(true);
 
     let st = Arc::new(state::AppState::new(cfg));
+    diag::startup_banner(port);
 
     println!("HomeDrop {VERSION}（開發者：{DEVELOPER}）已啟動");
     println!("  本機：   http://localhost:{port}");
@@ -305,14 +319,22 @@ fn run_server(listener: std::net::TcpListener, st: Arc<state::AppState>, name: &
         api::spawn_trash_cleanup(st.clone());
         st.monitor.load_recent();
         awake::spawn(st.clone());
-        let app = router(st).into_make_service_with_connect_info::<SocketAddr>();
+        let router = router(st.clone());
+        let _ = st.app.set(router.clone());
+        if st.cfg.read().unwrap().https {
+            if let Err(e) = api::set_https(&st, true) {
+                diag::error(format!("HTTPS 無法啟動：{e}"));
+            }
+        }
+        let app = router.into_make_service_with_connect_info::<SocketAddr>();
         let server = axum::serve(listener, app).with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
         });
         if let Err(e) = server.await {
-            eprintln!("伺服器錯誤：{e}");
+            diag::error(format!("伺服器錯誤：{e}"));
             std::process::exit(1);
         }
+        diag::info("伺服器正常結束");
         std::process::exit(0);
     });
 }

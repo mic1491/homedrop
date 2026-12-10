@@ -33,7 +33,7 @@ mod imp {
             }
             return Ok(());
         }
-        let log = crate::config::config_dir().join("homedrop.log");
+        let log = crate::config::config_dir().join("homedrop-stderr.log");
         let body = format!(
             r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

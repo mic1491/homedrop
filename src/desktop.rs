@@ -21,7 +21,7 @@ fn spawn(cmd: &str, args: &[&str]) {
         Ok(mut child) => {
             std::thread::spawn(move || child.wait());
         }
-        Err(e) => eprintln!("無法執行 {cmd}: {e}"),
+        Err(e) => crate::diag::error(format!("無法執行 {cmd}: {e}")),
     }
 }
 

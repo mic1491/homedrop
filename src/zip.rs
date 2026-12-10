@@ -101,7 +101,7 @@ pub async fn download(State(st): St, AxPath((token, name)): AxPath<(String, Stri
     let (w, r) = tokio::io::duplex(256 * 1024);
     tokio::spawn(async move {
         if let Err(e) = write_zip(w, job).await {
-            eprintln!("ZIP 打包中斷：{e}");
+            crate::diag::error(format!("ZIP 打包中斷：{e}"));
         }
     });
     let body = crate::api::with_activity(
@@ -409,7 +409,7 @@ async fn write_zip(w: tokio::io::DuplexStream, job: ZipJob) -> std::io::Result<(
         let file = match tokio::fs::File::open(&path).await {
             Ok(f) => f,
             Err(e) => {
-                eprintln!("ZIP 略過 {}: {e}", path.display());
+                crate::diag::error(format!("ZIP 略過 {}: {e}", path.display()));
                 continue;
             }
         };

@@ -8,7 +8,7 @@ cargo build --release --target x86_64-apple-darwin
 cargo build --release --target aarch64-apple-darwin
 
 APP=dist/HomeDrop.app
-rm -rf "$APP" dist/HomeDrop-*-macOS.zip && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+rm -rf "$APP" dist/HomeDrop*-macOS.zip && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 lipo -create -output "$APP/Contents/MacOS/homedrop" \
   target/x86_64-apple-darwin/release/homedrop target/aarch64-apple-darwin/release/homedrop
 cp assets/HomeDrop.icns "$APP/Contents/Resources/"
@@ -36,6 +36,6 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 # 未簽章的 App 用 ad-hoc 簽章，避免 Apple Silicon 拒絕執行
 codesign --force --deep --sign - "$APP" 2>/dev/null || true
-(cd dist && ditto -c -k --keepParent HomeDrop.app "HomeDrop-$VER-macOS.zip")
-echo "完成：dist/HomeDrop.app、dist/HomeDrop-$VER-macOS.zip"
+(cd dist && ditto -c -k --keepParent HomeDrop.app "HomeDrop-macOS.zip")
+echo "完成：dist/HomeDrop.app、dist/HomeDrop-macOS.zip（v$VER）"
 du -sh "$APP"

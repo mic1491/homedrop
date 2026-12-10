@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HomeDrop 安全連線設定</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css">
+<style>
+  .wrap { max-width: 620px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 20px) 16px 60px; }
+  .hero { text-align: center; margin: 10px 0 22px; }
+  .hero img { width: 72px; height: 72px; border-radius: 17px; }
+  .hero h1 { font-size: 26px; margin: 12px 0 6px; }
+  .hero p { color: var(--text2); margin: 0; line-height: 1.5; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin: 0 0 14px; }
+  .tabs button { padding: 7px 14px; border-radius: 99px; background: var(--fill); font-size: 15px; }
+  .tabs button.on { background: var(--blue); color: #fff; }
+  .steps li { margin-bottom: 8px; }
+  .steps b { color: var(--text); }
+  .note { font-size: 14px; color: var(--text2); line-height: 1.55; margin: 10px 4px 0; }
+  .ok { background: color-mix(in srgb, var(--green) 16%, var(--card)); border-radius: 12px; padding: 14px 16px; margin-top: 14px; font-size: 15px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <img src="/icon.svg" alt="">
+    <h1>設定安全連線</h1>
+    <p>每台裝置只要設定一次，之後連 HomeDrop 都會加密、不會出現警告。<br>這個憑證只能用在家用網路位址，不會影響其他網站。</p>
+  </div>
+
+  <div class="tabs" id="tabs">
+    <button data-os="ios">iPhone / iPad</button>
+    <button data-os="android">Android</button>
+    <button data-os="mac">Mac</button>
+    <button data-os="win">Windows</button>
+  </div>
+
+  <div id="body"></div>
+
+  <div class="group" style="margin-top:22px">
+    <a class="row action" id="test" href="#" style="text-decoration:none;justify-content:center">設定好了，用安全連線開啟 HomeDrop</a>
+  </div>
+  <div class="note" id="status"></div>
+</div>
+
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+const ua = navigator.userAgent;
+const isIPadOS = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+let os = /iPhone|iPad|iPod/.test(ua) || isIPadOS ? 'ios' : /Android/.test(ua) ? 'android' : /Windows/.test(ua) ? 'win' : /Mac/.test(ua) ? 'mac' : 'win';
+
+const dl = (href, label) => `<a class="row action" href="${href}" style="text-decoration:none">⬇︎ ${label}</a>`;
+const STEPS = {
+  ios: `
+    <div class="group">${dl('/ca/HomeDrop.mobileconfig', '下載描述檔')}</div>
+    <div class="section-title">步驟（請用 Safari）</div>
+    <div class="group"><ol class="steps">
+      <li>點上面的「下載描述檔」，跳出提示時選<b>「允許」</b></li>
+      <li>打開<b>「設定」</b>App，最上方點<b>「已下載描述檔」</b>→ 右上角<b>「安裝」</b>（會要求輸入手機密碼）</li>
+      <li>到<b>「設定 → 一般 → 關於本機 → 憑證信任設定」</b>，把<b>「HomeDrop 本機憑證」</b>的開關打開</li>
+      <li>回到這頁，按最下面的按鈕測試</li>
+    </ol></div>
+    <div class="note">之後不想用了：設定 → 一般 → VPN 與裝置管理 → HomeDrop 安全連線 → 移除描述檔。</div>`,
+  android: `
+    <div class="group">${dl('/ca/HomeDrop-CA.crt', '下載憑證')}</div>
+    <div class="section-title">步驟（各品牌名稱可能略有不同）</div>
+    <div class="group"><ol class="steps">
+      <li>點上面的「下載憑證」，存到手機</li>
+      <li>打開<b>「設定 → 安全性與隱私權 → 更多安全性設定 → 加密與憑證 → 安裝憑證 → CA 憑證」</b></li>
+      <li>出現警告時選<b>「仍要安裝」</b>，選剛剛下載的 <b>HomeDrop-CA.crt</b></li>
+      <li>回到這頁，按最下面的按鈕測試（請用 Chrome）</li>
+    </ol></div>
+    <div class="note">找不到選單時，在「設定」上方的搜尋輸入「憑證」或「CA」。</div>`,
+  mac: `
+    <div class="group">${dl('/ca/HomeDrop-CA.crt', '下載憑證')}</div>
+    <div class="section-title">步驟</div>
+    <div class="group"><ol class="steps">
+      <li>雙擊下載的 <b>HomeDrop-CA.crt</b>，選加入<b>「登入」</b>鑰匙圈</li>
+      <li>在「鑰匙圈存取」找到<b>「HomeDrop 本機憑證」</b>並雙擊</li>
+      <li>展開<b>「信任」</b>，「使用此憑證時」選<b>「永遠信任」</b>，關閉視窗並輸入密碼</li>
+      <li>回到這頁，按最下面的按鈕測試</li>
+    </ol></div>
+    <div class="note">在執行 HomeDrop 的那台 Mac 上，直接到 HomeDrop「設定 → 安全連線」按「讓這台電腦信任」即可。<br>Firefox 有自己的憑證清單：設定 → 隱私權與安全性 → 憑證 → 檢視憑證 → 憑證機構 → 匯入。</div>`,
+  win: `
+    <div class="group">${dl('/ca/HomeDrop-CA.crt', '下載憑證')}</div>
+    <div class="section-title">步驟</div>
+    <div class="group"><ol class="steps">
+      <li>雙擊下載的 <b>HomeDrop-CA.crt</b> →<b>「安裝憑證」</b></li>
+      <li>選<b>「目前使用者」</b>→ 下一步</li>
+      <li>選<b>「將所有憑證放入以下的存放區」</b>→ 瀏覽 →<b>「受信任的根憑證授權單位」</b>→ 下一步 → 完成</li>
+      <li>出現安全性警告時按<b>「是」</b>，回到這頁按最下面的按鈕測試</li>
+    </ol></div>
+    <div class="note">在執行 HomeDrop 的那台電腦上，直接到 HomeDrop「設定 → 安全連線」按「讓這台電腦信任」即可。<br>開啟安全連線後，Windows 檔案總管直連就不需要再匯入相容性修正檔。</div>`,
+};
+
+function draw() {
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.os === os));
+  $('#body').innerHTML = STEPS[os];
+}
+document.querySelectorAll('#tabs button').forEach((b) => (b.onclick = () => { os = b.dataset.os; draw(); }));
+draw();
+
+fetch('/api/ca-info').then((r) => r.json()).then((i) => {
+  $('#test').href = i.https_url;
+  if (!i.https) $('#status').textContent = '提醒：伺服器目前還沒開啟安全連線（HTTPS），請管理員到「設定 → 安全連線」打開。';
+  // 已經用 https 打開這頁 = 設定成功
+  if (location.protocol === 'https:') {
+    $('#status').outerHTML = '<div class="ok">✅ 這台裝置已經信任 HomeDrop，安全連線設定完成！</div>';
+  }
+}).catch(() => {});
+</script>
+</body>
+</html>

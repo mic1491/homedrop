@@ -293,6 +293,8 @@ function route() {
   else if (rest[0] === 'devices') renderDevices();
   else if (rest[0] === 'activity') renderActivity();
   else if (rest[0] === 'trash') renderTrash();
+  else if (rest[0] === 'diag') renderDiag();
+  else if (rest[0] === 'help') renderHelp();
   else renderSettings();
 }
 
@@ -1141,6 +1143,12 @@ async function renderConnect(silent) {
       ${S.me.admin ? `<div class="hint" style="margin-top:8px;font-size:13px">${info.prefer_mdns ? '用名稱：IP 變了也能連。iPhone、Mac、Windows 都支援；少數 Android 手機不支援，連不上請改用 IP。' : '用 IP：所有手機都能連，但電腦 IP 變了要重新掃描。'}</div>` : ''}
     </div>
 
+    ${info.https && info.ca_url ? `
+    <div class="section-title">第一次用的裝置：先設定安全連線</div>
+    <div class="group" style="padding:14px 16px;display:flex;gap:16px;align-items:center">
+      <img src="/api/qr?text=${encodeURIComponent(info.ca_url)}" alt="" style="width:110px;height:110px;border-radius:8px;background:#fff;padding:3px;flex:none">
+      <div style="font-size:15px;line-height:1.55">已開啟安全連線（HTTPS）。新的手機或電腦請<b>先掃這個 QR Code</b>，照畫面安裝一次信任，再掃上面的 QR Code。<div class="sub" style="margin-top:4px;word-break:break-all">${esc(info.ca_url)}</div></div>
+    </div>` : ''}
     <div class="section-title">這台電腦的網址</div>
     <div class="group">
       ${info.nics.map((n) => `<button class="row has-icon" data-copy="${esc(n.url)}"><span class="ic ${n.kind === 'Wi-Fi' ? 'ic-blue' : n.kind === '有線網路' ? 'ic-green' : 'ic-gray'}">${n.kind === 'Wi-Fi' ? I.wifi : I.globe}</span><div class="grow"><div class="name mono" style="background:none;padding:0">${esc(n.url)}</div><div class="sub">${esc(n.kind)}${n.default_route ? '・目前上網用這個' : ''}</div></div><span class="value">${copyIc(18)}</span></button>`).join('')}
@@ -1274,10 +1282,19 @@ async function renderSettings() {
     </div>
     <div class="section-foot">每個分享資料夾可個別設定訪客看不看得到。限制只套用在訪客，登入的帳號不受影響。</div>
 
+    <div class="section-title">安全連線（HTTPS）</div>
+    <div class="group">
+      <div class="row has-icon"><span class="ic ic-green">${I.lock}</span><div class="grow">開啟安全連線<div class="sub">${A.https ? (A.https_running ? `已開啟・連接埠 ${A.https_port}` : '⚠ 無法啟動，請看診斷紀錄') : '傳輸加密；每台裝置要先安裝一次信任'}</div></div>${sw('sHttps', A.https)}</div>
+      ${A.https && S.me.local ? `<button class="row action" id="trustHere">${I.lock.replace('<svg', '<svg width="20" height="20"')} 讓這台電腦信任</button>` : ''}
+      ${A.https ? `<button class="row action" data-go="#/connect">${I.phone.replace('<svg', '<svg width="20" height="20"')} 其他裝置怎麼設定（到「連線」頁掃 QR Code）</button>` : ''}
+    </div>
+    <div class="section-foot">${A.https ? '開啟後，區網用 http 連進來會自動轉到 https。這台電腦上的 App 視窗不受影響。' : '在家用網路用一般連線就可以；在公司或公共場所建議開啟。'}</div>
+
     <div class="section-title">管理</div>
     <div class="group">
       <button class="row has-icon" data-go="#/settings/devices"><span class="ic ic-green">${I.phone}</span><div class="grow">連線中的裝置<div class="sub">誰連進來、正在傳什麼、封鎖</div></div>${I.chev}</button>
       <button class="row has-icon" data-go="#/settings/activity"><span class="ic ic-blue">${I.list}</span><div class="grow">活動紀錄<div class="sub">上傳、刪除、還原、登入…</div></div>${I.chev}</button>
+      <button class="row has-icon" data-go="#/settings/diag"><span class="ic ic-indigo">${I.code}</span><div class="grow">診斷紀錄<div class="sub">程式的錯誤與狀態，查問題用</div></div>${I.chev}</button>
       <button class="row has-icon" data-go="#/settings/trash"><span class="ic ic-gray">${I.trash}</span><div class="grow">垃圾桶<div class="sub">刪掉的檔案保留 ${A.trash_days ? A.trash_days + ' 天' : '到手動清空'}</div></div>${I.chev}</button>
     </div>
 
@@ -1295,6 +1312,7 @@ async function renderSettings() {
     <div class="section-foot">家人朋友用「可編輯」或「唯讀」帳號；這些帳號也能在 Finder / 檔案總管登入。</div>
 
     ${S.me.signed_in && !S.me.local ? `<div class="section-title">目前帳號</div><div class="group"><button class="row danger" id="logout">登出 ${esc(S.me.name)}</button></div>` : ''}
+    <div class="group" style="margin-top:22px"><button class="row has-icon" data-go="#/settings/help"><span class="ic ic-blue">${I.select}</span><div class="grow">使用說明</div>${I.chev}</button></div>
     <div class="section-foot" style="margin-top:28px;text-align:center">${about()}・連接埠 ${A.port}<br><span class="mono" style="font-size:11px">${esc(A.config_path)}</span></div>
   `;
 
@@ -1305,6 +1323,20 @@ async function renderSettings() {
   $('#gOn').onchange = async (e) => { await set({ guest_enabled: e.target.checked }); await loadMe(); renderSettings(); };
   $('#gUp').onchange = (e) => set({ guest_upload: e.target.checked });
   view().querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => go(b.dataset.go)));
+  $('#sHttps').onchange = async (e) => {
+    const on = e.target.checked;
+    try {
+      toast(on ? '正在開啟安全連線…' : '正在關閉…');
+      await api('POST', '/api/admin/https', { enabled: on });
+      toast(on ? '已開啟安全連線' : '已關閉安全連線');
+    } catch (err) { fail(err); }
+    renderSettings();
+  };
+  const th = $('#trustHere');
+  if (th) th.onclick = async () => {
+    toast('請在跳出的系統視窗確認');
+    try { await api('POST', '/api/admin/https/trust-local'); toast('這台電腦已信任 HomeDrop'); } catch (e) { fail(e); }
+  };
   $('#gMax').onclick = () => prompt2('訪客同時裝置上限', '台數，0 = 不限', String(A.guest_max_devices || 0), async (v) => {
     const n = parseInt(v, 10);
     if (!(n >= 0)) throw new Error('請輸入數字');
@@ -1462,6 +1494,87 @@ async function renderTrash() {
   });
 }
 
+// ───────── 診斷紀錄 ─────────
+async function renderDiag() {
+  setNav({ title: '診斷紀錄', back: { label: '設定', run: () => go('#/settings') } });
+  view().innerHTML = '<div class="spinner"></div>';
+  let d;
+  try { d = await api('GET', '/api/admin/diag'); } catch (e) { return fail(e); }
+  const color = (l) => (/\[錯誤\]|\[當機\]/.test(l) ? 'var(--red)' : /\[警告\]/.test(l) ? 'var(--orange)' : 'var(--text)');
+  view().innerHTML = `
+    <div class="group">
+      <a class="row action" href="/api/admin/diag/file" download style="text-decoration:none">${I.download.replace('<svg', '<svg width="20" height="20"')} 匯出紀錄檔</a>
+      ${S.me.local ? `<button class="row action" id="dReveal">${I.finder.replace('<svg', '<svg width="20" height="20"')} ${S.me.os === 'windows' ? '在檔案總管中顯示' : '在 Finder 中顯示'}</button>` : ''}
+      <button class="row danger" id="dClear">清除紀錄</button>
+    </div>
+    <div class="section-foot">記錄程式啟動、錯誤、當機、HTTPS 與網路狀態。不含密碼與檔案內容。紅色是錯誤、橘色是警告。</div>
+    <div class="section-title">最近 ${d.lines.length} 筆（新的在上）</div>
+    <div class="group" style="padding:10px 14px;font:12px/1.6 ui-monospace,Menlo,monospace;overflow-x:auto">
+      ${d.lines.length ? d.lines.map((l) => `<div style="color:${color(l)};white-space:pre-wrap;word-break:break-all">${esc(l)}</div>`).join('') : '<div class="sub">目前沒有紀錄</div>'}
+    </div>`;
+  const r = $('#dReveal');
+  if (r) r.onclick = () => api('POST', '/api/admin/diag/reveal').catch(fail);
+  $('#dClear').onclick = () => confirmSheet('清除後無法復原', '清除診斷紀錄', async () => {
+    try { await api('POST', '/api/admin/diag/clear'); toast('已清除'); renderDiag(); } catch (e) { fail(e); }
+  });
+}
+
+// ───────── 使用說明 ─────────
+const HELP = [
+  ['快速上手', `<ol class="steps">
+    <li><b>開啟 HomeDrop</b>：在這台電腦上不用登入，自動是管理員</li>
+    <li><b>設定</b> → 新增「分享資料夾」，需要的話建立家人的帳號</li>
+    <li><b>連線</b> → 手機掃 QR Code 就能用；電腦可用 Finder / 檔案總管直接連</li>
+  </ol>`],
+  ['上傳與下載', `<ul class="steps">
+    <li>把檔案或<b>整個資料夾</b>拖進視窗就會上傳；也可以貼上截圖（⌘V / Ctrl+V）</li>
+    <li>手機點右上角 ⊕ 選照片、影片或檔案</li>
+    <li>斷線不用怕：上傳會<b>自動重試、從中斷處接續</b></li>
+    <li>多選後按「下載」，多個檔案或資料夾會打包成一個 ZIP</li>
+    <li>單一檔案沒有大小限制（Windows 檔案總管直連除外，見下方）</li>
+  </ul>`],
+  ['連不上怎麼辦', `<ul class="steps">
+    <li>確認手機和電腦連的是<b>同一個 Wi-Fi</b>（訪客網路通常彼此不通）</li>
+    <li>電腦的防火牆要允許 HomeDrop（第一次開啟時系統會詢問，請按「允許」）</li>
+    <li>電腦的 IP 可能變了：重新掃「連線」頁的 QR Code，或改用「用名稱」</li>
+    <li>想讓網址永遠不變：「連線」→「讓網址永遠不變」照著設定路由器</li>
+    <li>仍然不行：「設定 → 診斷紀錄」裡的紅色訊息就是原因</li>
+  </ul>`],
+  ['Finder / 檔案總管直連', `<ul class="steps">
+    <li><b>Mac</b>：Finder 按 ⌘K，輸入「連線」頁上的 /dav 網址</li>
+    <li><b>Windows</b>：本機 →「連線網路磁碟機」，輸入 /dav 網址</li>
+    <li>Windows 用一般連線（http）時，要先匯入「連線」頁的相容性修正檔；開啟安全連線後就不需要</li>
+    <li>Windows 檔案總管單檔上限 <b>4 GB</b>（系統限制），更大的檔案請用網頁上傳</li>
+  </ul>`],
+  ['刪錯了怎麼辦', `<ul class="steps">
+    <li>從網頁、Finder、檔案總管刪除的檔案都會先進<b>垃圾桶</b></li>
+    <li>管理員到「設定 → 垃圾桶」點檔案 →「還原」，會回到原本的位置</li>
+    <li>預設 30 天後自動永久刪除，可以調整</li>
+  </ul>`],
+  ['帳號與權限', `<ul class="steps">
+    <li><b>管理員</b>：所有功能；<b>可編輯</b>：上傳、改名、刪除；<b>唯讀</b>：只能瀏覽下載</li>
+    <li><b>訪客</b>：不用帳號，可設定能不能上傳、哪些資料夾看得到、同時幾台、速度上限</li>
+    <li>「設定 → 連線中的裝置」可以看到誰連進來、封鎖可疑的裝置</li>
+    <li>「設定 → 活動紀錄」可以查誰在什麼時候上傳、刪除了什麼</li>
+  </ul>`],
+  ['安全連線（HTTPS）', `<ul class="steps">
+    <li>家用網路用一般連線即可；在公司或公共場所建議到「設定」開啟安全連線</li>
+    <li>開啟後，每台裝置要<b>先安裝一次信任</b>：掃「連線」頁的設定 QR Code，照畫面操作</li>
+    <li>這個憑證只能用在家用網路位址，不能拿來冒充其他網站</li>
+  </ul>`],
+  ['關閉與開機啟動', `<ul class="steps">
+    <li>關掉視窗後 HomeDrop 仍在背景執行，手機照樣能連</li>
+    <li>完全結束：選單列 / 系統匣的 HomeDrop 圖示 →「結束 HomeDrop」，或在視窗按 ⌘Q</li>
+    <li>「設定 → 開機時自動啟動」打開後，登入電腦就會在背景執行</li>
+  </ul>`],
+];
+
+function renderHelp() {
+  setNav({ title: '使用說明', back: { label: '設定', run: () => go('#/settings') } });
+  view().innerHTML = HELP.map(([t, body]) => `<div class="section-title">${t}</div><div class="group">${body}</div>`).join('') +
+    `<div class="section-foot" style="text-align:center;margin-top:26px">完整說明與下載：<a class="link" href="https://mic1491.github.io/homedrop/" target="_blank" rel="noopener">mic1491.github.io/homedrop</a><br>${about()}</div>`;
+}
+
 function renderAccountOnly() {
   view().innerHTML = `
     <div class="section-title">帳號</div>
@@ -1472,7 +1585,9 @@ function renderAccountOnly() {
       ${S.me.signed_in ? '<button class="row danger" id="logout">登出</button>' : '<button class="row action" id="login" style="justify-content:center">登入</button>'}
     </div>
     <div class="section-foot">${S.me.signed_in ? ROLE_DESC[S.me.role] : '訪客只能瀏覽' + (S.me.can_upload ? '和上傳' : '和下載')}。需要更多權限請聯絡管理員。</div>
+    <div class="group" style="margin-top:22px"><button class="row has-icon" data-go="#/settings/help"><span class="ic ic-blue">${I.select}</span><div class="grow">使用說明</div>${I.chev}</button></div>
     <div class="section-foot" style="margin-top:28px;text-align:center">${about()}</div>`;
+  view().querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => go(b.dataset.go)));
   $('#logout') && ($('#logout').onclick = logout);
   $('#login') && ($('#login').onclick = showLogin);
 }

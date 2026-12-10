@@ -1,6 +1,8 @@
 # HomeDrop
 
-版本 0.5.0・開發者 matt
+**官方網站與下載：https://mic1491.github.io/homedrop/**
+
+版本 0.6.0・開發者 matt
 
 區網檔案分享，像 HFS 一樣簡單，但更現代：iOS 風格介面、手機友善、Finder / 檔案總管可直接掛載。
 
@@ -30,6 +32,9 @@
 - **垃圾桶**：網頁、Finder、檔案總管刪除都先進垃圾桶，可還原到原位置；預設 30 天後自動清除
 - **活動紀錄**：上傳、下載、刪除、還原、改名、登入（含失敗）、設定變更都有紀錄，可搜尋
 - **撐得住**：實測 100～150 台裝置同時瀏覽、看影片、上傳下載，0 失敗
+- **安全連線（可選）**：開啟 HTTPS 後，每台裝置安裝一次信任即可（`/ca` 引導頁，iPhone / Android / Mac / Windows 步驟）；自建憑證機構帶「名稱限制」，只能簽家用網段與 .local，外洩也無法冒充其他網站；IP 變了自動換憑證
+- **診斷紀錄**：程式的錯誤、當機、啟動與網路狀態寫進 homedrop.log，可在設定頁查看、匯出
+- **內建使用說明**：設定 → 使用說明，離線也能看
 - **開機啟動**：macOS LaunchAgent（當機自動重啟）、Windows 登錄「執行」
 - **macOS / Windows / Linux**
 
@@ -102,7 +107,7 @@ homedrop [--background] [--port 8090]
 - 使用者上傳的 HTML 以 `Content-Security-Policy: sandbox` 提供，不能在本站執行腳本
 - 登入失敗延遲回應；設定檔權限 600
 
-> HomeDrop 是給**家用 / 辦公室區網**用的。它走 http，不建議直接開放到網際網路。
+> HomeDrop 是給**家用 / 辦公室區網**用的，不建議直接開放到網際網路。在公司或公共場所請開啟「安全連線（HTTPS）」。
 
 ## 開發
 
@@ -125,6 +130,8 @@ src/
   zip.rs        串流 ZIP 打包下載（含 Zip64）
   monitor.rs    連線管理（裝置、傳輸、封鎖、限速）與活動紀錄
   trash.rs      垃圾桶
+  tls.rs        HTTPS：本機憑證機構、自動換憑證
+  diag.rs       診斷紀錄
   awake.rs      傳輸中防止睡眠
   dav.rs        WebDAV
   net.rs        IP / Wi-Fi / Bonjour
@@ -132,13 +139,13 @@ src/
   gui.rs        視窗（子行程）與選單列 / 系統匣圖示
   autostart.rs  開機啟動
 web/            前端（HTML/CSS/JS，編譯時內嵌）
+docs/           官方網站（GitHub Pages）
 assets/         圖示、AirDrop 腳本
 packaging/      打包腳本
 ```
 
 ## 之後可以做
 
-- HTTPS（自簽憑證）→ 手機瀏覽器可直接用系統分享表單 / AirDrop
 - 桌面 client：Bonjour 自動找伺服器、自動掛載與重連
 - 照片縮圖由伺服器產生、影片縮圖、磁碟空間警告、跨資料夾搜尋
 - Windows 當機自動重啟（工作排程器）

@@ -81,7 +81,12 @@ pub struct Login {
     pass: String,
 }
 
-pub async fn login(State(st): St, Who(w): Who, Json(b): Json<Login>) -> R<Response> {
+pub async fn login(
+    State(st): St,
+    Who(w): Who,
+    tls: Option<axum::Extension<crate::tls::Tls>>,
+    Json(b): Json<Login>,
+) -> R<Response> {
     let b_name = b.name.clone();
     let st2 = st.clone();
     // 雜湊比較耗 CPU，放到 blocking 執行緒
@@ -96,7 +101,7 @@ pub async fn login(State(st): St, Who(w): Who, Json(b): Json<Login>) -> R<Respon
         Some((tok, u)) => {
             st.monitor.log(&Ident { name: u.name.clone(), ..w.clone() }, "登入", "");
             let mut r = Json(json!({ "ok": true, "name": u.name, "role": u.role })).into_response();
-            r.headers_mut().insert(header::SET_COOKIE, HeaderValue::from_str(&auth::session_cookie(&tok)).unwrap());
+            r.headers_mut().insert(header::SET_COOKIE, HeaderValue::from_str(&auth::session_cookie(&tok, tls.is_some())).unwrap());
             Ok(r)
         }
         None => {
@@ -313,19 +318,21 @@ pub async fn info(State(st): St, Who(w): Who) -> R {
     if !w.signed_in() && !w.guest {
         return Err(ApiErr::unauthorized());
     }
-    let (name, port, prefer_mdns) = {
+    let (name, http_port, prefer_mdns, https, https_port) = {
         let c = st.cfg.read().unwrap();
-        (c.name.clone(), st.port, c.prefer_mdns)
+        (c.name.clone(), st.port, c.prefer_mdns, c.https && st.https_task.lock().unwrap().is_some(), c.https_port())
     };
+    let (scheme, port) = if https { ("https", https_port) } else { ("http", http_port) };
     let nics = tokio::task::spawn_blocking(crate::net::lan_nics).await.unwrap_or_default();
-    let urls: Vec<String> = nics.iter().map(|n| format!("http://{}:{port}", n.ip)).collect();
-    let mdns = format!("http://{}.local:{port}", crate::net::mdns_host(&name));
+    let urls: Vec<String> = nics.iter().map(|n| format!("{scheme}://{}:{port}", n.ip)).collect();
+    let mdns = format!("{scheme}://{}.local:{port}", crate::net::mdns_host(&name));
+    let ca_url = nics.first().map(|n| format!("http://{}:{http_port}/ca", n.ip));
     // MAC 只給管理員看（設定路由器用）
     let nic_list: Vec<Value> = nics
         .iter()
         .map(|n| {
             json!({
-                "name": n.name, "kind": n.kind, "ip": n.ip, "url": format!("http://{}:{port}", n.ip),
+                "name": n.name, "kind": n.kind, "ip": n.ip, "url": format!("{scheme}://{}:{port}", n.ip),
                 "default_route": n.default_route,
                 "mac": if w.is_admin() { n.mac.clone() } else { None },
                 "private_mac": n.private_mac,
@@ -341,6 +348,8 @@ pub async fn info(State(st): St, Who(w): Who) -> R {
         "mdns": mdns,
         "prefer_mdns": prefer_mdns,
         "primary": primary,
+        "https": https,
+        "ca_url": ca_url,
         "wifi": crate::net::wifi_name(),
         "os": std::env::consts::OS,
     })))
@@ -399,6 +408,9 @@ pub async fn admin_get(State(st): St, Who(w): Who) -> R {
         "guest_max_devices": c.guest_max_devices,
         "guest_speed_mbps": c.guest_speed_mbps,
         "trash_days": c.trash_days,
+        "https": c.https,
+        "https_running": st.https_task.lock().unwrap().is_some(),
+        "https_port": c.https_port(),
         "blocked": c.blocked,
         "transferring": crate::awake::is_holding(&st),
         "name": c.name,
@@ -800,4 +812,156 @@ pub fn spawn_trash_cleanup(st: Arc<AppState>) {
             tokio::time::sleep(Duration::from_secs(24 * 3600)).await;
         }
     });
+}
+
+// ───────── 診斷紀錄 ─────────
+
+pub async fn admin_diag(State(_st): St, Who(w): Who) -> R {
+    need_admin(&w)?;
+    let lines = tokio::task::spawn_blocking(|| crate::diag::tail(600)).await.unwrap_or_default();
+    Ok(Json(json!({ "lines": lines, "path": crate::diag::path() })))
+}
+
+pub async fn admin_diag_file(Who(w): Who) -> R<Response> {
+    need_admin(&w)?;
+    let mut text = String::new();
+    for p in [crate::diag::path().with_extension("1.log"), crate::diag::path()] {
+        text.push_str(&tokio::fs::read_to_string(&p).await.unwrap_or_default());
+    }
+    let name = format!("HomeDrop-診斷紀錄-{}.txt", chrono::Local::now().format("%Y%m%d-%H%M"));
+    let enc = percent_encoding::utf8_percent_encode(&name, percent_encoding::NON_ALPHANUMERIC);
+    Ok((
+        [
+            (header::CONTENT_TYPE, "text/plain; charset=utf-8".to_string()),
+            (header::CONTENT_DISPOSITION, format!("attachment; filename*=UTF-8''{enc}")),
+        ],
+        text,
+    )
+        .into_response())
+}
+
+pub async fn admin_diag_clear(Who(w): Who) -> R {
+    need_admin(&w)?;
+    tokio::task::spawn_blocking(crate::diag::clear).await.ok();
+    crate::diag::info(format!("診斷紀錄已由「{}」清除", w.name));
+    Ok(Json(json!({ "ok": true })))
+}
+
+pub async fn admin_diag_reveal(Who(w): Who) -> R {
+    need_local(&w)?;
+    crate::desktop::reveal(&crate::diag::path());
+    Ok(Json(json!({ "ok": true })))
+}
+
+// ───────── HTTPS ─────────
+
+/// 開 / 關 HTTPS（不用重開 HomeDrop）
+pub fn set_https(st: &Arc<AppState>, on: bool) -> Result<(), String> {
+    let mut task = st.https_task.lock().unwrap();
+    if let Some(t) = task.take() {
+        t.abort();
+        crate::diag::info("HTTPS 已關閉");
+    }
+    if on {
+        let app = st.app.get().cloned().ok_or("伺服器尚未就緒")?;
+        let port = st.cfg.read().unwrap().https_port();
+        *task = Some(crate::tls::spawn(st.clone(), app, port)?);
+    }
+    Ok(())
+}
+
+#[derive(Deserialize)]
+pub struct HttpsB {
+    enabled: bool,
+}
+
+pub async fn admin_https(State(st): St, Who(w): Who, Json(b): Json<HttpsB>) -> R {
+    need_admin(&w)?;
+    let st2 = st.clone();
+    tokio::task::spawn_blocking(move || set_https(&st2, b.enabled))
+        .await
+        .map_err(|e| ApiErr::internal(e.to_string()))?
+        .map_err(ApiErr::bad)?;
+    st.update(|c| {
+        c.https = b.enabled;
+        Ok(())
+    })?;
+    st.monitor.log(&w, "設定", if b.enabled { "開啟 HTTPS" } else { "關閉 HTTPS" });
+    Ok(Json(json!({ "ok": true })))
+}
+
+pub async fn admin_https_trust_local(Who(w): Who) -> R {
+    need_local(&w)?;
+    tokio::task::spawn_blocking(crate::tls::trust_on_this_computer)
+        .await
+        .map_err(|e| ApiErr::internal(e.to_string()))?
+        .map_err(ApiErr::bad)?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// 下載 CA（不需登入：裝置要先信任才能用 HTTPS）
+pub async fn ca_file(axum::extract::Path(name): axum::extract::Path<String>) -> R<Response> {
+    let ca = tokio::task::spawn_blocking(crate::tls::load_or_create_ca)
+        .await
+        .map_err(|e| ApiErr::internal(e.to_string()))??;
+    let (ct, file, body): (&str, &str, Vec<u8>) = match name.as_str() {
+        "HomeDrop.mobileconfig" => ("application/x-apple-aspen-config", "HomeDrop.mobileconfig", crate::tls::mobileconfig(&ca).into_bytes()),
+        "HomeDrop-CA.crt" => ("application/x-x509-ca-cert", "HomeDrop-CA.crt", ca.der()),
+        "HomeDrop-CA.pem" => ("application/x-pem-file", "HomeDrop-CA.pem", ca.pem.into_bytes()),
+        _ => return Err(ApiErr::not_found()),
+    };
+    Ok((
+        [(header::CONTENT_TYPE, ct.to_string()), (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{file}\""))],
+        body,
+    )
+        .into_response())
+}
+
+/// 安裝引導頁要的資訊（不需登入）
+pub async fn ca_info(State(st): St) -> Json<Value> {
+    let (on, hp, name) = {
+        let c = st.cfg.read().unwrap();
+        (c.https && st.https_task.lock().unwrap().is_some(), c.https_port(), c.name.clone())
+    };
+    let ip = crate::net::lan_ips().first().map(|i| i.to_string()).unwrap_or_else(|| "localhost".into());
+    Json(json!({
+        "https": on,
+        "https_url": format!("https://{ip}:{hp}"),
+        "mdns_url": format!("https://{}.local:{hp}", crate::net::mdns_host(&name)),
+        "name": name,
+    }))
+}
+
+/// 開了 HTTPS 時：區網用 http 進來的請求導向 https（本機與安裝憑證用的頁面例外）
+pub async fn https_policy(State(st): St, req: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    let via_tls = req.extensions().get::<crate::tls::Tls>().is_some();
+    let peer_local = req
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .is_some_and(|c| c.0.ip().is_loopback());
+    let (on, hp) = {
+        let c = st.cfg.read().unwrap();
+        (c.https && st.https_task.lock().unwrap().is_some(), c.https_port())
+    };
+    if !on || via_tls || peer_local {
+        return next.run(req).await;
+    }
+    let path = req.uri().path();
+    let open = path == "/ca"
+        || path.starts_with("/ca/")
+        || path == "/api/ca-info"
+        || path == "/api/ping"
+        || path == "/app.css"
+        || path.starts_with("/icon")
+        || path == "/manifest.json";
+    if open {
+        return next.run(req).await;
+    }
+    let host = req.headers().get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("localhost");
+    let host = host.rsplit_once(':').map_or(host, |(h, p)| if p.chars().all(|c| c.is_ascii_digit()) { h } else { host });
+    let target = format!("https://{host}:{hp}{}", req.uri().path_and_query().map(|p| p.as_str()).unwrap_or("/"));
+    if req.method() == axum::http::Method::GET && req.headers().get(header::ACCEPT).and_then(|v| v.to_str().ok()).is_some_and(|a| a.contains("text/html")) {
+        return axum::response::Redirect::temporary(&target).into_response();
+    }
+    (StatusCode::FORBIDDEN, Json(json!({ "error": format!("已開啟安全連線，請改用 {target}"), "https": target }))).into_response()
 }

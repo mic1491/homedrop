@@ -29,6 +29,10 @@ pub struct AppState {
     pub batches: Mutex<HashMap<String, (std::time::Instant, HashMap<String, String>)>>,
     /// ZIP 下載工作
     pub zip_jobs: Mutex<HashMap<String, crate::zip::ZipJob>>,
+    /// HTTPS 伺服器（開著時才有）
+    pub https_task: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    /// 路由（開啟 HTTPS 時要用同一份）
+    pub app: std::sync::OnceLock<axum::Router>,
     /// 連線管理與活動紀錄
     pub monitor: crate::monitor::Monitor,
     /// 有視窗時：叫出視窗的函式（由 GUI 設定）
@@ -58,6 +62,8 @@ impl AppState {
             zip_jobs: Mutex::new(HashMap::new()),
             ui: Mutex::new(None),
             monitor: Default::default(),
+            https_task: Mutex::new(None),
+            app: std::sync::OnceLock::new(),
         }
     }
 
