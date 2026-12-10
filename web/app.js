@@ -1095,29 +1095,55 @@ addEventListener('paste', (e) => {
 addEventListener('beforeunload', (e) => { if (UP.active || UP.queue.length) { e.preventDefault(); e.returnValue = ''; } });
 
 // ───────── 連線頁 ─────────
-async function renderConnect() {
-  setNav({ title: '連線' });
-  if (!S.me.signed_in && !S.me.guest) return showLogin();
-  view().innerHTML = '<div class="spinner"></div>';
+let connectTimer = null;
+let connectSig = '';
+
+async function renderConnect(silent) {
+  if (!silent) {
+    setNav({ title: '連線' });
+    if (!S.me.signed_in && !S.me.guest) return showLogin();
+    view().innerHTML = '<div class="spinner"></div>';
+  }
   let info;
-  try { info = await api('GET', '/api/info'); } catch (e) { return fail(e); }
-  const main = info.urls[0] || location.origin;
+  try { info = await api('GET', '/api/info'); } catch (e) { return silent ? undefined : fail(e); }
+  if (S.tab !== 'connect') return;
+  const sig = info.primary + '|' + info.urls.join(',');
+  if (silent) {
+    if (sig === connectSig) return;
+    toast('網址已變更，QR Code 已更新');
+  }
+  connectSig = sig;
+  // 每 10 秒檢查一次：IP 變了就自動更新 QR Code
+  clearInterval(connectTimer);
+  connectTimer = setInterval(() => (S.tab === 'connect' ? renderConnect(true) : clearInterval(connectTimer)), 10000);
+
+  const scroll = scrollY;
+  const main = info.primary || info.urls[0] || location.origin;
   const dav = (u) => u + '/dav';
   const isMac = /Mac/.test(navigator.platform) && !isMobile();
+  const best = info.nics[0];
+  const copyIc = (n) => I.copy.replace('<svg', `<svg width="${n}" height="${n}"`);
   view().innerHTML = `
     <div class="qr-card">
       ${info.wifi ? `<div class="wifi-badge">${I.wifi}${esc(info.wifi)}</div>` : ''}
       <div><img src="/api/qr?text=${encodeURIComponent(main)}" alt="QR Code"></div>
       <div class="url">${esc(main)}</div>
       <div class="hint">${info.wifi ? `手機連上「${esc(info.wifi)}」Wi-Fi 後，` : '手機連上同一個 Wi-Fi 後，'}<br>用相機掃描 QR Code 即可開啟</div>
+      ${S.me.admin ? `
+        <div class="segmented" id="qrMode" style="max-width:300px;margin:16px auto 0">
+          <button data-m="ip" class="${info.prefer_mdns ? '' : 'on'}">用 IP</button>
+          <button data-m="mdns" class="${info.prefer_mdns ? 'on' : ''}">用名稱 .local</button>
+        </div>` : ''}
+      ${S.me.admin ? `<div class="hint" style="margin-top:8px;font-size:13px">${info.prefer_mdns ? '用名稱：IP 變了也能連。iPhone、Mac、Windows 都支援；少數 Android 手機不支援，連不上請改用 IP。' : '用 IP：所有手機都能連，但電腦 IP 變了要重新掃描。'}</div>` : ''}
     </div>
 
-    <div class="section-title">網址</div>
+    <div class="section-title">這台電腦的網址</div>
     <div class="group">
-      ${info.urls.map((u) => `<button class="row has-icon" data-copy="${esc(u)}"><span class="ic ic-blue">${I.globe}</span><div class="grow"><div class="name mono" style="background:none;padding:0">${esc(u)}</div></div><span class="value">${I.copy.replace('<svg', '<svg width="18" height="18"')}</span></button>`).join('')}
-      <button class="row has-icon" data-copy="${esc(info.mdns)}"><span class="ic ic-teal">${I.tag}</span><div class="grow"><div class="name">${esc(info.mdns)}</div><div class="sub">Bonjour 名稱，IP 變了也能用（Mac/iPhone）</div></div></button>
+      ${info.nics.map((n) => `<button class="row has-icon" data-copy="${esc(n.url)}"><span class="ic ${n.kind === 'Wi-Fi' ? 'ic-blue' : n.kind === '有線網路' ? 'ic-green' : 'ic-gray'}">${n.kind === 'Wi-Fi' ? I.wifi : I.globe}</span><div class="grow"><div class="name mono" style="background:none;padding:0">${esc(n.url)}</div><div class="sub">${esc(n.kind)}${n.default_route ? '・目前上網用這個' : ''}</div></div><span class="value">${copyIc(18)}</span></button>`).join('')}
+      <button class="row has-icon" data-copy="${esc(info.mdns)}"><span class="ic ic-teal">${I.tag}</span><div class="grow"><div class="name">${esc(info.mdns)}</div><div class="sub">名稱網址：IP 變了也能用</div></div><span class="value">${copyIc(18)}</span></button>
+      ${S.me.admin && best ? `<button class="row has-icon" id="fixAddr"><span class="ic ic-orange">${I.lock}</span><div class="grow"><div class="name">讓網址永遠不變（建議）</div><div class="sub">在路由器幫這台電腦保留 ${esc(best.ip)}</div></div>${I.chev}</button>` : ''}
     </div>
-    <div class="section-foot">連不上？確認兩台裝置在同一個 Wi-Fi，並且電腦的防火牆允許 HomeDrop。</div>
+    <div class="section-foot">連不上？確認兩台裝置在同一個 Wi-Fi，並且電腦的防火牆允許 HomeDrop。已自動略過 VPN 與虛擬網卡。</div>
 
     <div class="section-title">用 Finder 直接開啟（Mac）</div>
     <div class="group">
@@ -1153,6 +1179,63 @@ async function renderConnect() {
     ${isMac || S.me.os === 'macos' ? `<div class="section-foot">在伺服器這台 Mac 上開啟時，每個檔案的選單都有「用 AirDrop 傳送」。</div>` : ''}
   `;
   view().querySelectorAll('[data-copy]').forEach((b) => (b.onclick = () => copyText(b.dataset.copy)));
+  view().querySelectorAll('#qrMode button').forEach((b) => (b.onclick = async () => {
+    try {
+      await api('POST', '/api/admin/settings', { prefer_mdns: b.dataset.m === 'mdns' });
+      connectSig = '';
+      renderConnect();
+    } catch (e) { fail(e); }
+  }));
+  const fx = $('#fixAddr');
+  if (fx) fx.onclick = () => fixedAddressSheet(info);
+  if (silent) scrollTo(0, scroll);
+}
+
+/** 教學：在路由器保留 IP（DHCP 保留），讓網址永遠不變 */
+function fixedAddressSheet(info) {
+  const n = info.nics[0];
+  const mac = n.mac || '（讀不到，請到路由器的「已連線裝置」清單找這台電腦）';
+  const isWin = info.os === 'windows';
+  const privHint = n.private_mac ? `
+    <div class="group" style="margin-top:14px;padding:12px 16px;background:color-mix(in srgb, var(--orange) 14%, var(--card));font-size:14px;line-height:1.55">
+      <b>⚠ 這台電腦正在用「隨機（私人）MAC 位址」</b><br>
+      ${isWin
+        ? '請到「設定 → 網路和網際網路 → Wi-Fi → 這個網路的內容」，把「隨機硬體位址」設為<b>關閉</b>，否則位址會變，路由器保留會失效。'
+        : '請到「系統設定 → Wi-Fi → 目前網路旁的 (i) → 私人 Wi-Fi 位址」選<b>「固定」</b>（不要選「輪換」），否則位址會變，路由器保留會失效。'}
+      改完後回到這頁，MAC 位址可能會不一樣，請以這頁顯示的為準。
+    </div>` : '';
+  const sh = openSheet(`
+    <div class="grabber"></div>
+    <div class="form-head"><span></span><b>讓網址永遠不變</b><button class="x">完成</button></div>
+    <div class="form-body">
+      <div class="section-foot" style="margin:4px 4px 12px;font-size:14px">在路由器裡把目前的 IP「保留」給這台電腦，之後重開機、換時間連線，IP 都不會變。只要設定一次。</div>
+      <div class="group">
+        <button class="row" data-copy="${esc(n.mac || '')}"><div class="grow">MAC 位址<div class="sub mono" style="background:none;padding:0">${esc(mac)}</div></div><span class="value">${I.copy.replace('<svg', '<svg width="18" height="18"')}</span></button>
+        <button class="row" data-copy="${esc(n.ip)}"><div class="grow">要保留的 IP<div class="sub mono" style="background:none;padding:0">${esc(n.ip)}</div></div><span class="value">${I.copy.replace('<svg', '<svg width="18" height="18"')}</span></button>
+        <div class="row"><div class="grow">網卡</div><span class="value">${esc(n.kind)}（${esc(n.name)}）</span></div>
+      </div>
+      ${privHint}
+      <div class="section-title">步驟</div>
+      <div class="group">
+        <ol class="steps">
+          <li>用瀏覽器打開路由器後台（通常是 ${[...new Set([n.ip.split('.').slice(0, 3).join('.') + '.1', '192.168.1.1', '192.168.0.1'])].map((a) => `<code>${esc(a)}</code>`).join('、')}，帳密常印在路由器底部）</li>
+          <li>找到 <b>DHCP</b> 設定裡的「保留 / 靜態分配 / 手動指定 IP」</li>
+          <li>新增一筆：貼上上面的 <b>MAC 位址</b> 和 <b>IP</b>，儲存</li>
+          <li>完成！之後這台電腦每次都會拿到 ${esc(n.ip)}</li>
+        </ol>
+      </div>
+      <div class="section-title">常見路由器的位置（名稱可能略有不同）</div>
+      <div class="group" style="font-size:14px">
+        <div class="row"><div class="grow">華碩 ASUS<div class="sub">區域網路（LAN）→ DHCP 伺服器 → 手動指定 IP</div></div></div>
+        <div class="row"><div class="grow">TP-Link<div class="sub">進階 → 網路 → DHCP 伺服器 → 位址保留</div></div></div>
+        <div class="row"><div class="grow">TP-Link Deco / 小米 / Google 等 App 管理的路由器<div class="sub">在 App 裡點這台電腦 → 保留 IP / 固定 IP</div></div></div>
+        <div class="row"><div class="grow">D-Link / Netgear<div class="sub">網路設定（LAN Setup）→ DHCP 保留（Address Reservation）</div></div></div>
+        <div class="row"><div class="grow">中華電信 / 第四台數據機<div class="sub">進階設定 → 區域網路 → DHCP → 靜態分配</div></div></div>
+      </div>
+      <div class="section-foot">找不到這個設定也沒關係：把上方 QR Code 切到「用名稱」，iPhone、Mac、Windows 一樣不怕 IP 變動。</div>
+    </div>`, 'form');
+  $('.x', sh).onclick = closeSheet;
+  sh.querySelectorAll('[data-copy]').forEach((b) => (b.onclick = () => b.dataset.copy && copyText(b.dataset.copy)));
 }
 
 // ───────── 設定頁 ─────────

@@ -302,18 +302,36 @@ pub async fn info(State(st): St, Who(w): Who) -> R {
     if !w.signed_in() && !w.guest {
         return Err(ApiErr::unauthorized());
     }
-    let (name, port) = {
+    let (name, port, prefer_mdns) = {
         let c = st.cfg.read().unwrap();
-        (c.name.clone(), st.port)
+        (c.name.clone(), st.port, c.prefer_mdns)
     };
-    let ips = crate::net::lan_ips();
-    let urls: Vec<String> = ips.iter().map(|ip| format!("http://{ip}:{port}")).collect();
+    let nics = tokio::task::spawn_blocking(crate::net::lan_nics).await.unwrap_or_default();
+    let urls: Vec<String> = nics.iter().map(|n| format!("http://{}:{port}", n.ip)).collect();
+    let mdns = format!("http://{}.local:{port}", crate::net::mdns_host(&name));
+    // MAC 只給管理員看（設定路由器用）
+    let nic_list: Vec<Value> = nics
+        .iter()
+        .map(|n| {
+            json!({
+                "name": n.name, "kind": n.kind, "ip": n.ip, "url": format!("http://{}:{port}", n.ip),
+                "default_route": n.default_route,
+                "mac": if w.is_admin() { n.mac.clone() } else { None },
+                "private_mac": n.private_mac,
+            })
+        })
+        .collect();
+    let primary = if prefer_mdns { mdns.clone() } else { urls.first().cloned().unwrap_or_else(|| mdns.clone()) };
     Ok(Json(json!({
         "name": name,
         "port": port,
         "urls": urls,
-        "mdns": format!("http://{}.local:{port}", crate::net::mdns_host(&name)),
+        "nics": nic_list,
+        "mdns": mdns,
+        "prefer_mdns": prefer_mdns,
+        "primary": primary,
         "wifi": crate::net::wifi_name(),
+        "os": std::env::consts::OS,
     })))
 }
 
@@ -478,6 +496,7 @@ pub struct SettingsB {
     local_admin: Option<bool>,
     hide_system_files: Option<bool>,
     prevent_sleep: Option<bool>,
+    prefer_mdns: Option<bool>,
     name: Option<String>,
     port: Option<u16>,
 }
@@ -506,6 +525,9 @@ pub async fn admin_settings(State(st): St, Who(w): Who, Json(b): Json<SettingsB>
         }
         if let Some(v) = b.prevent_sleep {
             c.prevent_sleep = v;
+        }
+        if let Some(v) = b.prefer_mdns {
+            c.prefer_mdns = v;
         }
         if let Some(v) = &b.name {
             let v = v.trim();

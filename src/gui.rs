@@ -47,6 +47,8 @@ struct App {
     port: u16,
     /// 視窗子行程
     child: Option<std::process::Child>,
+    ticks: u32,
+    last_ip: Option<std::net::Ipv4Addr>,
     tray: Option<TrayIcon>,
     items: Option<Items>,
     /// 建立網頁元件失敗過（沒有 WebView2）：之後一律用瀏覽器
@@ -77,11 +79,18 @@ fn window_icon() -> Option<tao::window::Icon> {
     tao::window::Icon::from_rgba(rgba, w, h).ok()
 }
 
-fn phone_url(port: u16) -> String {
-    crate::net::lan_ips()
-        .first()
-        .map(|ip| format!("http://{ip}:{port}"))
-        .unwrap_or_else(|| format!("http://localhost:{port}"))
+/// 給手機用的網址：設定了「用名稱」就用 名稱.local，否則用最佳網卡的 IP
+fn phone_url(st: &AppState, port: u16) -> String {
+    let (prefer, name) = {
+        let c = st.cfg.read().unwrap();
+        (c.prefer_mdns, c.name.clone())
+    };
+    let ip = crate::net::lan_ips().first().map(|ip| format!("http://{ip}:{port}"));
+    if prefer || ip.is_none() {
+        format!("http://{}.local:{port}", crate::net::mdns_host(&name))
+    } else {
+        ip.unwrap()
+    }
 }
 
 fn copy_to_clipboard(text: &str) {
@@ -118,7 +127,7 @@ impl App {
     fn build_tray(&mut self) {
         let items = Items {
             status: MenuItem::new("● HomeDrop 執行中", false, None),
-            url: MenuItem::new(phone_url(self.port), false, None),
+            url: MenuItem::new(phone_url(&self.st, self.port), false, None),
             open: MenuItem::new("打開 HomeDrop", true, None),
             copy: MenuItem::new("複製手機連線網址", true, None),
             browser: MenuItem::new("用瀏覽器開啟", true, None),
@@ -158,11 +167,28 @@ impl App {
         self.items = Some(items);
     }
 
-    fn refresh_status(&self) {
+    fn refresh_status(&mut self) {
         let Some(items) = &self.items else { return };
         let n = self.st.active.load(Ordering::Relaxed);
         items.status.set_text(if n > 0 { format!("⇅ 傳輸中（{n}）") } else { "● HomeDrop 執行中".into() });
-        items.url.set_text(phone_url(self.port));
+        // 每 4 次（約 12 秒）檢查一次 IP 有沒有變
+        self.ticks = self.ticks.wrapping_add(1);
+        if self.ticks % 4 == 1 {
+            let ip = crate::net::lan_ips().first().copied();
+            if let (Some(old), Some(new)) = (self.last_ip, ip) {
+                if old != new {
+                    let url = format!("http://{new}:{}", self.port);
+                    desktop::notify(
+                        "HomeDrop 網址已變更",
+                        &format!("手機請改連 {url}（或重新掃描連線頁的 QR Code）"),
+                    );
+                }
+            }
+            if ip.is_some() {
+                self.last_ip = ip;
+            }
+            items.url.set_text(phone_url(&self.st, self.port));
+        }
         if let Some(t) = &self.tray {
             let _ = t.set_tooltip(Some(if n > 0 { format!("HomeDrop：傳輸中（{n}）") } else { "HomeDrop".into() }));
         }
@@ -219,7 +245,7 @@ impl App {
         if id == items.open.id() {
             self.open(target);
         } else if id == items.copy.id() {
-            copy_to_clipboard(&phone_url(self.port));
+            copy_to_clipboard(&phone_url(&self.st, self.port));
         } else if id == items.browser.id() {
             desktop::open_url(&format!("http://localhost:{}", self.port));
         } else if id == items.quit.id() {
@@ -259,7 +285,7 @@ pub fn run(st: Arc<AppState>, port: u16, background: bool) -> ! {
         }));
     }
 
-    let mut app = App { st, port, child: None, tray: None, items: None, no_webview: false };
+    let mut app = App { st, port, child: None, ticks: 0, last_ip: None, tray: None, items: None, no_webview: false };
 
     event_loop.run(move |event, target, cf| {
         // 每 3 秒醒來更新一次選單狀態；其餘時間完全睡著，不吃 CPU

@@ -1,6 +1,6 @@
 # HomeDrop
 
-版本 0.3.0・開發者 matt
+版本 0.4.0・開發者 matt
 
 區網檔案分享，像 HFS 一樣簡單，但更現代：iOS 風格介面、手機友善、Finder / 檔案總管可直接掛載。
 
@@ -20,6 +20,11 @@
 - **手機**：掃 QR Code 就開；iPhone 可「加入主畫面」變成 App；影片可拖時間軸（HTTP Range）
 - **AirDrop**：在伺服器那台 Mac 上，每個檔案都能「用 AirDrop 傳送」；手機端下載後用系統分享 → AirDrop
 - **Wi-Fi 好懂**：連線頁顯示 Wi-Fi 名稱、網址、QR Code；Bonjour 廣播 `http://名稱.local:8090`
+- **網址不怕變**：
+  - QR Code 可切換成「用名稱」（`homedrop.local`），IP 變了照樣能連
+  - 「讓網址永遠不變」教學：顯示 MAC 位址與 IP 一鍵複製，附各家路由器的 DHCP 保留位置；偵測到隨機（私人）MAC 會提醒改成固定
+  - IP 變了會跳系統通知，連線頁的 QR Code 自動更新
+  - 自動挑手機連得到的網卡（預設路由優先，略過 VPN、Docker、虛擬機網卡）
 - **帳號**：管理員 / 可編輯 / 唯讀 + 訪客（可個別設定每個分享訪客看不看得到、訪客能否上傳）
 - **開機啟動**：macOS LaunchAgent（當機自動重啟）、Windows 登錄「執行」
 - **macOS / Windows / Linux**

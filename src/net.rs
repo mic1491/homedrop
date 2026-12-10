@@ -7,31 +7,145 @@ fn is_private(ip: &Ipv4Addr) -> bool {
     ip.is_private() && !ip.is_link_local()
 }
 
-/// 區網 IPv4，192.168.x 優先（家用 Wi-Fi 最常見）
-pub fn lan_ips() -> Vec<Ipv4Addr> {
-    let mut v: Vec<(u8, Ipv4Addr)> = if_addrs::get_if_addrs()
+/// 一張可以讓手機連進來的網卡
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct Nic {
+    /// 系統裡的名稱（en0、Wi-Fi、乙太網路…）
+    pub name: String,
+    /// 給人看的種類：Wi-Fi / 有線網路 / 其他
+    pub kind: String,
+    pub ip: Ipv4Addr,
+    /// 路由器看到的 MAC 位址（Mac 的「私人 Wi-Fi 位址」也會正確顯示）
+    pub mac: Option<String>,
+    /// MAC 是隨機產生的私人位址（設定路由器保留 IP 時要改成「固定」）
+    pub private_mac: bool,
+    /// 這張網卡是預設路由（上網走的那張）
+    pub default_route: bool,
+}
+
+/// 虛擬網卡與 VPN：手機連不到，不顯示
+fn is_virtual(name: &str) -> bool {
+    let n = name.to_lowercase();
+    const PREFIX: &[&str] = &[
+        "docker", "veth", "vmnet", "vboxnet", "utun", "tun", "tap", "ppp", "ipsec", "gif", "stf", "bridge", "virbr",
+        "llw", "awdl", "anpi", "ap1", "wg", "zt", "tailscale",
+    ];
+    // lo / lo0 是本機回環；不能用前綴比對，否則會誤殺 Windows 的「Local Area Connection」
+    if n == "lo" || (n.starts_with("lo") && n[2..].chars().all(|c| c.is_ascii_digit())) {
+        return true;
+    }
+    const CONTAINS: &[&str] = &[
+        "vethernet", "vmware", "virtualbox", "hyper-v", "tailscale", "zerotier", "wireguard", "vpn", "loopback",
+        "bluetooth", "藍牙", "npcap", "teredo", "isatap", "openvpn", "fortinet", "cisco", "parallels",
+    ];
+    PREFIX.iter().any(|p| n.starts_with(p)) || CONTAINS.iter().any(|c| n.contains(c))
+}
+
+/// 上網走的那個 IP（不會真的送出封包，只是問系統路由表）
+fn default_route_ip() -> Option<Ipv4Addr> {
+    let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    s.connect("8.8.8.8:80").ok()?;
+    match s.local_addr().ok()?.ip() {
+        IpAddr::V4(ip) => Some(ip),
+        _ => None,
+    }
+}
+
+/// macOS：裝置名稱 → 「Wi-Fi」「Ethernet」這類硬體埠名稱（快取 5 分鐘，避免一直執行系統指令）
+#[cfg(target_os = "macos")]
+fn port_names() -> std::collections::HashMap<String, String> {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    static CACHE: Mutex<Option<(Instant, std::collections::HashMap<String, String>)>> = Mutex::new(None);
+    if let Some((t, m)) = CACHE.lock().unwrap().as_ref() {
+        if t.elapsed() < Duration::from_secs(300) {
+            return m.clone();
+        }
+    }
+    let m = read_port_names();
+    *CACHE.lock().unwrap() = Some((Instant::now(), m.clone()));
+    m
+}
+
+#[cfg(target_os = "macos")]
+fn read_port_names() -> std::collections::HashMap<String, String> {
+    let mut m = std::collections::HashMap::new();
+    if let Some(out) = run("/usr/sbin/networksetup", &["-listallhardwareports"]) {
+        let mut port = None;
+        for l in out.lines() {
+            if let Some(p) = l.strip_prefix("Hardware Port: ") {
+                port = Some(p.trim().to_string());
+            } else if let Some(d) = l.strip_prefix("Device: ") {
+                if let Some(p) = port.take() {
+                    m.insert(d.trim().to_string(), p);
+                }
+            }
+        }
+    }
+    m
+}
+#[cfg(not(target_os = "macos"))]
+fn port_names() -> std::collections::HashMap<String, String> {
+    Default::default()
+}
+
+fn kind_of(name: &str, port: Option<&String>) -> String {
+    let s = port.map(|p| p.to_lowercase()).unwrap_or_else(|| name.to_lowercase());
+    if s.contains("wi-fi") || s.contains("wifi") || s.contains("wlan") || s.contains("wireless") || s.contains("無線") {
+        "Wi-Fi".into()
+    } else if s.contains("ethernet") || s.contains("乙太") || s.contains("thunderbolt") || s.contains("usb") || s.starts_with("eth") || s.starts_with("en") {
+        "有線網路".into()
+    } else {
+        port.cloned().unwrap_or_else(|| name.to_string())
+    }
+}
+
+/// 手機可能連得到的網卡，最佳的排第一：
+/// 預設路由 > Wi-Fi / 有線網路 > 其他；192.168.x 優先；排除 VPN 與虛擬網卡
+pub fn lan_nics() -> Vec<Nic> {
+    let def = default_route_ip();
+    let ports = port_names();
+    let mut v: Vec<Nic> = if_addrs::get_if_addrs()
         .unwrap_or_default()
         .into_iter()
-        .filter(|i| !i.is_loopback())
-        .filter(|i| {
-            let n = i.name.to_lowercase();
-            // 略過虛擬網卡（Docker、VM、VPN）
-            !["docker", "veth", "vmnet", "vbox", "utun", "bridge", "virbr", "vethernet", "llw", "awdl"]
-                .iter()
-                .any(|p| n.starts_with(p))
-        })
+        .filter(|i| !i.is_loopback() && !is_virtual(&i.name))
         .filter_map(|i| match i.ip() {
-            IpAddr::V4(ip) if is_private(&ip) => {
-                let o = ip.octets();
-                let rank = if o[0] == 192 { 0 } else if o[0] == 10 { 1 } else { 2 };
-                Some((rank, ip))
-            }
+            IpAddr::V4(ip) if is_private(&ip) => Some((i.name, ip)),
             _ => None,
         })
+        .map(|(name, ip)| {
+            let port = ports.get(&name);
+            if port.is_some_and(|p| is_virtual(p)) {
+                return None;
+            }
+            let mac = mac_address::mac_address_by_name(&name).ok().flatten().map(|m| m.bytes());
+            Some(Nic {
+                kind: kind_of(&name, port),
+                private_mac: mac.is_some_and(|b| b[0] & 0x02 != 0),
+                mac: mac.map(|b| b.iter().map(|x| format!("{x:02X}")).collect::<Vec<_>>().join(":")),
+                default_route: Some(ip) == def,
+                name,
+                ip,
+            })
+        })
+        .flatten()
         .collect();
-    v.sort();
-    v.dedup_by_key(|x| x.1);
-    v.into_iter().map(|x| x.1).collect()
+    let rank = |n: &Nic| {
+        let o = n.ip.octets();
+        (
+            !n.default_route,
+            !(n.kind == "Wi-Fi" || n.kind == "有線網路"),
+            if o[0] == 192 { 0 } else if o[0] == 10 { 1 } else { 2 },
+        )
+    };
+    v.sort_by_key(|n| rank(n));
+    v.dedup_by_key(|n| n.ip);
+    v
+}
+
+/// 區網 IPv4，最可能讓手機連得到的排第一
+pub fn lan_ips() -> Vec<Ipv4Addr> {
+    lan_nics().into_iter().map(|n| n.ip).collect()
 }
 
 pub fn mdns_host(name: &str) -> String {

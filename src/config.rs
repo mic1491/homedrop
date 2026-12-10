@@ -69,6 +69,9 @@ pub struct Config {
     /// 隱藏 .DS_Store、._xxx、Thumbs.db 這類系統檔
     #[serde(default = "yes")]
     pub hide_system_files: bool,
+    /// QR Code 與分享網址改用 名稱.local（IP 變了也能連）
+    #[serde(default)]
+    pub prefer_mdns: bool,
     /// 傳輸中防止電腦睡眠
     #[serde(default = "yes")]
     pub prevent_sleep: bool,

@@ -1,6 +1,6 @@
 [package]
 name = "homedrop"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 authors = ["matt"]
 description = "HomeDrop 區網檔案分享"
@@ -19,6 +19,7 @@ getrandom = "0.4.3"
 hex = "0.4.3"
 hmac = "0.13.0"
 if-addrs = "0.15.0"
+mac_address = "1.2.2"
 mdns-sd = "0.22.0"
 pbkdf2 = "0.13.0"
 percent-encoding = "2.3.2"

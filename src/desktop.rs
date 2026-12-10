@@ -25,6 +25,24 @@ fn spawn(cmd: &str, args: &[&str]) {
     }
 }
 
+/// 系統通知（右上角 / 右下角跳出）
+pub fn notify(title: &str, body: &str) {
+    let clean = |t: &str| t.replace(['"', '\'', '\\', '\n'], " ");
+    let (title, body) = (clean(title), clean(body));
+    if cfg!(target_os = "macos") {
+        spawn("osascript", &["-e", &format!("display notification \"{body}\" with title \"{title}\"")]);
+    } else if cfg!(windows) {
+        let ps = format!(
+            "Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing; \
+             $n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Information; \
+             $n.Visible = $true; $n.ShowBalloonTip(10000, '{title}', '{body}', 'Info'); Start-Sleep -Seconds 11; $n.Dispose()"
+        );
+        spawn("powershell", &["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps]);
+    } else {
+        spawn("notify-send", &[&title, &body]);
+    }
+}
+
 pub fn open_url(url: &str) {
     if cfg!(target_os = "macos") {
         spawn("open", &[url]);
