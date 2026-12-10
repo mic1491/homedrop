@@ -1269,6 +1269,7 @@ dependencies = [
  "hex",
  "hmac",
  "if-addrs",
+ "libc",
  "mac_address",
  "mdns-sd",
  "pbkdf2",

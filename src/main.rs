@@ -190,7 +190,27 @@ fn compression() -> tower_http::compression::CompressionLayer<impl tower_http::c
         .compress_when(SizeAbove::new(1024).and(textual))
 }
 
+/// macOS 從 Finder 開啟的 App 預設只能同時開 256 個檔案 / 連線，
+/// 幾十台裝置同時連線就會用完（實測 100 台時出現 Too many open files），啟動時調高
+#[cfg(unix)]
+fn raise_fd_limit() {
+    unsafe {
+        let mut r = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+        if libc::getrlimit(libc::RLIMIT_NOFILE, &mut r) == 0 {
+            // macOS 的單一行程上限是 OPEN_MAX（10240），超過會設定失敗
+            let want: libc::rlim_t = 10240;
+            let target = if r.rlim_max == libc::RLIM_INFINITY { want } else { want.min(r.rlim_max) };
+            if r.rlim_cur < target {
+                r.rlim_cur = target;
+                let _ = libc::setrlimit(libc::RLIMIT_NOFILE, &r);
+            }
+        }
+    }
+}
+
 fn main() {
+    #[cfg(unix)]
+    raise_fd_limit();
     let args = parse_args();
     #[cfg(any(target_os = "macos", windows))]
     if args.window {

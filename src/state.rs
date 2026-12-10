@@ -128,6 +128,11 @@ impl ApiErr {
 impl From<std::io::Error> for ApiErr {
     fn from(e: std::io::Error) -> Self {
         use std::io::ErrorKind::*;
+        // 同時開的檔案 / 連線太多（EMFILE / ENFILE）：請用戶端稍後重試
+        #[cfg(unix)]
+        if matches!(e.raw_os_error(), Some(libc::EMFILE) | Some(libc::ENFILE)) {
+            return ApiErr(StatusCode::SERVICE_UNAVAILABLE, "伺服器忙碌，請稍後再試".into());
+        }
         match e.kind() {
             NotFound => ApiErr::not_found(),
             PermissionDenied => ApiErr(StatusCode::FORBIDDEN, permission_hint()),
