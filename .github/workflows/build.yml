@@ -39,10 +39,10 @@ jobs:
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
-      - uses: actions/download-artifact@v4
-        with: { path: out, merge-multiple: true }
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
       - name: 用這個版本的 commit 說明當作更新內容
         run: |
           git log -1 --format=%B "${GITHUB_REF_NAME}" | sed '/^Co-Authored-By/d' > notes.md
