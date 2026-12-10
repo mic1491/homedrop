@@ -8,7 +8,7 @@ cargo build --release --target x86_64-apple-darwin
 cargo build --release --target aarch64-apple-darwin
 
 APP=dist/HomeDrop.app
-rm -rf dist && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+rm -rf "$APP" dist/HomeDrop-*-macOS.zip && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 lipo -create -output "$APP/Contents/MacOS/homedrop" \
   target/x86_64-apple-darwin/release/homedrop target/aarch64-apple-darwin/release/homedrop
 cp assets/HomeDrop.icns "$APP/Contents/Resources/"
