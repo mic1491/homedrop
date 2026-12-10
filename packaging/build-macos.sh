@@ -37,5 +37,5 @@ PLIST
 # 未簽章的 App 用 ad-hoc 簽章，避免 Apple Silicon 拒絕執行
 codesign --force --deep --sign - "$APP" 2>/dev/null || true
 (cd dist && ditto -c -k --keepParent HomeDrop.app "HomeDrop-macOS.zip")
-echo "完成：dist/HomeDrop.app、dist/HomeDrop-macOS.zip（v$VER）"
+echo "完成：dist/HomeDrop.app、dist/HomeDrop-macOS.zip（v${VER}）"
 du -sh "$APP"

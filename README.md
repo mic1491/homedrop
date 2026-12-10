@@ -2,7 +2,7 @@
 
 **官方網站與下載：https://mic1491.github.io/homedrop/**
 
-版本 0.6.0・開發者 matt
+版本 0.6.1・開發者 matt
 
 區網檔案分享，像 HFS 一樣簡單，但更現代：iOS 風格介面、手機友善、Finder / 檔案總管可直接掛載。
 

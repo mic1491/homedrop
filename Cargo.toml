@@ -1,6 +1,6 @@
 [package]
 name = "homedrop"
-version = "0.6.0"
+version = "0.6.1"
 edition = "2024"
 authors = ["matt"]
 description = "HomeDrop 區網檔案分享"
