@@ -25,6 +25,9 @@ pub struct Who(pub Ident);
 impl FromRequestParts<Arc<AppState>> for Who {
     type Rejection = ApiErr;
     async fn from_request_parts(parts: &mut Parts, state: &Arc<AppState>) -> Result<Self, ApiErr> {
+        if let Some(w) = parts.extensions.get::<Ident>() {
+            return Ok(Who(w.clone()));
+        }
         let peer = parts
             .extensions
             .get::<ConnectInfo<SocketAddr>>()
@@ -78,7 +81,8 @@ pub struct Login {
     pass: String,
 }
 
-pub async fn login(State(st): St, Json(b): Json<Login>) -> R<Response> {
+pub async fn login(State(st): St, Who(w): Who, Json(b): Json<Login>) -> R<Response> {
+    let b_name = b.name.clone();
     let st2 = st.clone();
     // 雜湊比較耗 CPU，放到 blocking 執行緒
     let res = tokio::task::spawn_blocking(move || {
@@ -90,11 +94,13 @@ pub async fn login(State(st): St, Json(b): Json<Login>) -> R<Response> {
     .map_err(|e| ApiErr::internal(e.to_string()))?;
     match res {
         Some((tok, u)) => {
+            st.monitor.log(&Ident { name: u.name.clone(), ..w.clone() }, "登入", "");
             let mut r = Json(json!({ "ok": true, "name": u.name, "role": u.role })).into_response();
             r.headers_mut().insert(header::SET_COOKIE, HeaderValue::from_str(&auth::session_cookie(&tok)).unwrap());
             Ok(r)
         }
         None => {
+            st.monitor.log(&w, "登入失敗", format!("帳號：{}", b_name));
             tokio::time::sleep(Duration::from_millis(700)).await; // 降低暴力猜測速度
             Err(ApiErr(StatusCode::UNAUTHORIZED, "帳號或密碼錯誤".into()))
         }
@@ -186,6 +192,9 @@ pub async fn download(State(st): St, Who(w): Who, req: Request) -> R<Response> {
         return Err(e.into());
     }
     let fname = r.rel.last().cloned().unwrap_or_default();
+    if as_attachment {
+        st.monitor.log(&w, "下載", format!("/{}/{}", r.share.name, r.rel.join("/")));
+    }
     let mut resp = tower_http::services::ServeFile::new(&r.path)
         .oneshot(req)
         .await
@@ -234,6 +243,7 @@ pub async fn mkdir(State(st): St, Who(w): Who, Json(b): Json<MkdirB>) -> R {
         resolve(&cfg, &w, &format!("{}/{}", b.path, b.name))?
     };
     tokio::fs::create_dir(&r.path).await?;
+    st.monitor.log(&w, "新增資料夾", format!("/{}/{}", r.share.name, r.rel.join("/")));
     Ok(Json(json!({ "ok": true })))
 }
 
@@ -255,15 +265,15 @@ pub async fn delete(State(st): St, Who(w): Who, Json(b): Json<DeleteB>) -> R {
         if r.rel.is_empty() {
             return Err(ApiErr::bad("不能刪除分享根目錄"));
         }
-        let md = tokio::fs::symlink_metadata(&r.path).await?;
-        if md.is_dir() {
-            tokio::fs::remove_dir_all(&r.path).await?;
-        } else {
-            tokio::fs::remove_file(&r.path).await?;
-        }
+        tokio::fs::symlink_metadata(&r.path).await?;
+        let (share, root, rel, path, by) = (r.share.name.clone(), r.share.path.clone(), r.rel.clone(), r.path.clone(), w.name.clone());
+        tokio::task::spawn_blocking(move || crate::trash::move_to_trash(&share, &root, &rel, &path, &by))
+            .await
+            .map_err(|e| ApiErr::internal(e.to_string()))??;
+        st.monitor.log(&w, "刪除", format!("/{}/{}（移到垃圾桶）", r.share.name, r.rel.join("/")));
         n += 1;
     }
-    Ok(Json(json!({ "ok": true, "deleted": n })))
+    Ok(Json(json!({ "ok": true, "deleted": n, "trash": true })))
 }
 
 #[derive(Deserialize)]
@@ -293,6 +303,7 @@ pub async fn rename(State(st): St, Who(w): Who, Json(b): Json<RenameB>) -> R {
         return Err(ApiErr(StatusCode::CONFLICT, "已有同名檔案".into()));
     }
     tokio::fs::rename(&r.path, &dest).await?;
+    st.monitor.log(&w, "重新命名", format!("/{}/{} → {}", r.share.name, r.rel.join("/"), b.name));
     Ok(Json(json!({ "ok": true })))
 }
 
@@ -385,6 +396,10 @@ pub async fn admin_get(State(st): St, Who(w): Who) -> R {
         "local_admin": c.local_admin,
         "hide_system_files": c.hide_system_files,
         "prevent_sleep": c.prevent_sleep,
+        "guest_max_devices": c.guest_max_devices,
+        "guest_speed_mbps": c.guest_speed_mbps,
+        "trash_days": c.trash_days,
+        "blocked": c.blocked,
         "transferring": crate::awake::is_holding(&st),
         "name": c.name,
         "port": c.port,
@@ -424,6 +439,7 @@ pub async fn admin_user(State(st): St, Who(w): Who, Json(b): Json<UserB>) -> R {
         }
         Ok(())
     })?;
+    st.monitor.log(&w, "帳號", format!("新增 / 修改帳號「{}」", b.name));
     Ok(Json(json!({ "ok": true })))
 }
 
@@ -441,6 +457,7 @@ pub async fn admin_user_delete(State(st): St, Who(w): Who, Json(b): Json<NameB>)
         }
         Ok(())
     })?;
+    st.monitor.log(&w, "帳號", format!("刪除帳號「{}」", b.name));
     Ok(Json(json!({ "ok": true })))
 }
 
@@ -477,6 +494,7 @@ pub async fn admin_share(State(st): St, Who(w): Who, Json(b): Json<ShareB>) -> R
         }
         Ok(())
     })?;
+    st.monitor.log(&w, "分享", format!("設定分享「{}」→ {}", b.name, b.path.display()));
     Ok(Json(json!({ "ok": true })))
 }
 
@@ -486,6 +504,7 @@ pub async fn admin_share_delete(State(st): St, Who(w): Who, Json(b): Json<NameB>
         c.shares.retain(|s| s.name != b.name);
         Ok(())
     })?;
+    st.monitor.log(&w, "分享", format!("移除分享「{}」", b.name));
     Ok(Json(json!({ "ok": true })))
 }
 
@@ -497,6 +516,9 @@ pub struct SettingsB {
     hide_system_files: Option<bool>,
     prevent_sleep: Option<bool>,
     prefer_mdns: Option<bool>,
+    guest_max_devices: Option<u32>,
+    guest_speed_mbps: Option<f64>,
+    trash_days: Option<u32>,
     name: Option<String>,
     port: Option<u16>,
 }
@@ -529,6 +551,15 @@ pub async fn admin_settings(State(st): St, Who(w): Who, Json(b): Json<SettingsB>
         if let Some(v) = b.prefer_mdns {
             c.prefer_mdns = v;
         }
+        if let Some(v) = b.guest_max_devices {
+            c.guest_max_devices = v.min(1000);
+        }
+        if let Some(v) = b.guest_speed_mbps {
+            c.guest_speed_mbps = v.clamp(0.0, 10_000.0);
+        }
+        if let Some(v) = b.trash_days {
+            c.trash_days = v.min(3650);
+        }
         if let Some(v) = &b.name {
             let v = v.trim();
             if v.is_empty() || v.len() > 40 {
@@ -544,6 +575,7 @@ pub async fn admin_settings(State(st): St, Who(w): Who, Json(b): Json<SettingsB>
         }
         Ok(())
     })?;
+    st.monitor.log(&w, "設定", "修改設定");
     Ok(Json(json!({ "ok": true, "restart_needed": b.port.is_some() || b.name.is_some() })))
 }
 
@@ -610,4 +642,162 @@ pub async fn airdrop(State(st): St, Who(w): Who, Json(b): Json<DeleteB>) -> R {
     };
     crate::desktop::airdrop(&files).map_err(ApiErr::bad)?;
     Ok(Json(json!({ "ok": true })))
+}
+
+// ───────── 連線管理 ─────────
+
+pub async fn admin_devices(State(st): St, Who(w): Who) -> R {
+    need_admin(&w)?;
+    let mut snap = st.monitor.snapshot();
+    let c = st.cfg.read().unwrap();
+    snap["blocked"] = json!(c.blocked);
+    snap["guest_max_devices"] = json!(c.guest_max_devices);
+    snap["guest_speed_mbps"] = json!(c.guest_speed_mbps);
+    snap["me"] = json!(w.ip.map(|i| i.to_string()));
+    Ok(Json(snap))
+}
+
+#[derive(Deserialize)]
+pub struct BlockB {
+    ip: String,
+    block: bool,
+    #[serde(default)]
+    label: String,
+}
+
+pub async fn admin_block(State(st): St, Who(w): Who, Json(b): Json<BlockB>) -> R {
+    need_admin(&w)?;
+    let ip: std::net::IpAddr = b.ip.parse().map_err(|_| ApiErr::bad("IP 不合法"))?;
+    if ip.is_loopback() {
+        return Err(ApiErr::bad("不能封鎖本機"));
+    }
+    if b.block && w.ip == Some(ip) {
+        return Err(ApiErr::bad("不能封鎖你自己正在用的裝置"));
+    }
+    st.update(|c| {
+        c.blocked.retain(|x| x.ip != b.ip);
+        if b.block {
+            c.blocked.push(crate::config::Blocked { ip: b.ip.clone(), label: b.label.clone(), since: crate::monitor::now_secs() });
+        }
+        Ok(())
+    })?;
+    if b.block {
+        st.monitor.cut_ip(&b.ip); // 立刻中斷它正在進行的傳輸
+    }
+    st.monitor.log(&w, if b.block { "封鎖裝置" } else { "解除封鎖" }, format!("{} {}", b.ip, b.label));
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// 讓某個帳號在所有裝置上登出（之後要重新輸入密碼）
+pub async fn admin_logout_user(State(st): St, Who(w): Who, Json(b): Json<NameB>) -> R {
+    need_admin(&w)?;
+    st.update(|c| {
+        let u = c.users.iter_mut().find(|u| u.name == b.name).ok_or_else(|| ApiErr::bad("找不到這個帳號"))?;
+        u.ver += 1;
+        Ok(())
+    })?;
+    st.monitor.log(&w, "強制登出", format!("帳號「{}」所有裝置", b.name));
+    Ok(Json(json!({ "ok": true })))
+}
+
+// ───────── 活動紀錄 ─────────
+
+#[derive(Deserialize)]
+pub struct ActivityQ {
+    #[serde(default)]
+    q: String,
+    #[serde(default = "default_limit")]
+    limit: usize,
+}
+fn default_limit() -> usize {
+    300
+}
+
+pub async fn admin_activity(State(st): St, Who(w): Who, Query(q): Query<ActivityQ>) -> R {
+    need_admin(&w)?;
+    let needle = q.q.to_lowercase();
+    let r = st.monitor.recent.lock().unwrap();
+    let items: Vec<&crate::monitor::Activity> = r
+        .iter()
+        .rev()
+        .filter(|a| {
+            needle.is_empty()
+                || format!("{} {} {} {} {}", a.user, a.ip, a.device, a.action, a.detail).to_lowercase().contains(&needle)
+        })
+        .take(q.limit.min(2000))
+        .collect();
+    Ok(Json(json!({ "items": items })))
+}
+
+// ───────── 垃圾桶 ─────────
+
+pub async fn admin_trash(State(st): St, Who(w): Who) -> R {
+    need_admin(&w)?;
+    let shares: Vec<(String, PathBuf)> = st.cfg.read().unwrap().shares.iter().map(|s| (s.name.clone(), s.path.clone())).collect();
+    let (items, days) = tokio::task::spawn_blocking(move || shares.iter().flat_map(|(_, p)| crate::trash::list(p)).collect::<Vec<_>>())
+        .await
+        .map(|v| (v, st.cfg.read().unwrap().trash_days))
+        .map_err(|e| ApiErr::internal(e.to_string()))?;
+    let mut items = items;
+    items.sort_by(|a, b| b.deleted_at.cmp(&a.deleted_at));
+    Ok(Json(json!({ "items": items, "days": days })))
+}
+
+#[derive(Deserialize)]
+pub struct TrashB {
+    share: String,
+    /// 省略 = 這個分享的全部（清空）
+    id: Option<String>,
+}
+
+fn share_root(st: &AppState, name: &str) -> Result<PathBuf, ApiErr> {
+    st.cfg.read().unwrap().share(name).map(|s| s.path.clone()).ok_or_else(ApiErr::not_found)
+}
+
+pub async fn admin_trash_restore(State(st): St, Who(w): Who, Json(b): Json<TrashB>) -> R {
+    need_admin(&w)?;
+    let root = share_root(&st, &b.share)?;
+    let id = b.id.clone().ok_or_else(|| ApiErr::bad("缺少 id"))?;
+    let rel = tokio::task::spawn_blocking(move || crate::trash::restore(&root, &id))
+        .await
+        .map_err(|e| ApiErr::internal(e.to_string()))??;
+    st.monitor.log(&w, "還原", format!("/{}/{}", b.share, rel));
+    Ok(Json(json!({ "ok": true, "path": format!("/{}/{}", b.share, rel) })))
+}
+
+pub async fn admin_trash_purge(State(st): St, Who(w): Who, Json(b): Json<TrashB>) -> R {
+    need_admin(&w)?;
+    let root = share_root(&st, &b.share)?;
+    let id = b.id.clone();
+    let n = tokio::task::spawn_blocking(move || match id {
+        Some(id) => crate::trash::purge(&root, &id).map(|_| 1),
+        None => {
+            let all = crate::trash::list(&root);
+            Ok(all.iter().filter(|m| crate::trash::purge(&root, &m.id).is_ok()).count())
+        }
+    })
+    .await
+    .map_err(|e| ApiErr::internal(e.to_string()))??;
+    st.monitor.log(&w, "永久刪除", format!("垃圾桶（{}）{} 項", b.share, n));
+    Ok(Json(json!({ "ok": true, "purged": n })))
+}
+
+/// 每天清一次超過保留天數的垃圾
+pub fn spawn_trash_cleanup(st: Arc<AppState>) {
+    tokio::spawn(async move {
+        loop {
+            let (roots, days): (Vec<PathBuf>, u32) = {
+                let c = st.cfg.read().unwrap();
+                (c.shares.iter().map(|s| s.path.clone()).collect(), c.trash_days)
+            };
+            let n = tokio::task::spawn_blocking(move || roots.iter().map(|r| crate::trash::purge_older(r, days)).sum::<usize>())
+                .await
+                .unwrap_or(0);
+            if n > 0 {
+                let sys = Ident { name: "系統".into(), ..Ident::anonymous() };
+                st.monitor.log(&sys, "自動清理", format!("垃圾桶超過 {days} 天的 {n} 項"));
+            }
+            tokio::time::sleep(Duration::from_secs(24 * 3600)).await;
+        }
+    });
 }

@@ -100,11 +100,22 @@ pub struct Ident {
     pub guest: bool,
     pub guest_upload: bool,
     pub local: bool,
+    pub ip: Option<std::net::IpAddr>,
+    /// iPhone / Windows / Mac（Finder）…
+    pub device: String,
 }
 
 impl Ident {
     pub fn anonymous() -> Ident {
-        Ident { name: String::new(), role: None, guest: false, guest_upload: false, local: false }
+        Ident {
+            name: String::new(),
+            role: None,
+            guest: false,
+            guest_upload: false,
+            local: false,
+            ip: None,
+            device: String::new(),
+        }
     }
     pub fn is_admin(&self) -> bool {
         self.role == Some(Role::Admin)
@@ -126,11 +137,28 @@ impl Ident {
 }
 
 fn ident_for(u: &User, local: bool) -> Ident {
-    Ident { name: u.name.clone(), role: Some(u.role), guest: false, guest_upload: false, local }
+    Ident {
+        name: u.name.clone(),
+        role: Some(u.role),
+        guest: false,
+        guest_upload: false,
+        local,
+        ip: None,
+        device: String::new(),
+    }
 }
 
 /// 解析順序：登入 cookie → Basic Auth → 本機管理員 → 訪客
 pub fn identify(state: &AppState, headers: &HeaderMap, peer: SocketAddr) -> Ident {
+    let mut w = identify_inner(state, headers, peer);
+    w.ip = Some(peer.ip());
+    w.device = crate::monitor::device_label(
+        headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).unwrap_or(""),
+    );
+    w
+}
+
+fn identify_inner(state: &AppState, headers: &HeaderMap, peer: SocketAddr) -> Ident {
     let local = peer.ip().is_loopback();
     let cfg = state.cfg.read().unwrap();
 
@@ -151,6 +179,8 @@ pub fn identify(state: &AppState, headers: &HeaderMap, peer: SocketAddr) -> Iden
             guest: false,
             guest_upload: false,
             local,
+            ip: None,
+            device: String::new(),
         };
     }
 
@@ -161,6 +191,8 @@ pub fn identify(state: &AppState, headers: &HeaderMap, peer: SocketAddr) -> Iden
             guest: true,
             guest_upload: cfg.guest.upload,
             local,
+            ip: None,
+            device: String::new(),
         };
     }
     Ident { local, ..Ident::anonymous() }

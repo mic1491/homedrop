@@ -194,6 +194,7 @@ pub async fn put(
     }
     tokio::fs::rename(&t.part, &target).await?;
     st.untrack_part(&t.part);
+    st.monitor.log(&w, "上傳", format!("{}/{}（{}）", q.path.trim_end_matches('/'), q.name, human(size)));
     Ok(Json(json!({
         "done": true,
         "name": target.file_name().unwrap().to_string_lossy(),
@@ -433,6 +434,7 @@ pub async fn batch(
         }
         tokio::fs::rename(&t.part, &target).await?;
         let saved = target.file_name().unwrap().to_string_lossy().into_owned();
+        st.monitor.log(&w, "上傳", format!("{}/{}（{}）", q.path.trim_end_matches('/'), head.name, human(head.size)));
         st.batches
             .lock()
             .unwrap()
@@ -451,4 +453,15 @@ async fn discard<R: AsyncRead + Unpin + ?Sized>(r: &mut R, n: u64) -> std::io::R
         return Err(std::io::Error::other("上傳中斷"));
     }
     Ok(())
+}
+
+pub fn human(b: u64) -> String {
+    let u = ["B", "KB", "MB", "GB", "TB"];
+    let mut v = b as f64;
+    let mut i = 0;
+    while v >= 1024.0 && i < u.len() - 1 {
+        v /= 1024.0;
+        i += 1;
+    }
+    if i == 0 { format!("{b} B") } else { format!("{v:.1} {}", u[i]) }
 }

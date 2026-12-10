@@ -141,13 +141,59 @@ pub async fn handle(State(st): State<Arc<AppState>>, Who(w): Who, req: Request) 
         }
     }
 
+    // Finder / 檔案總管按刪除：一樣移到垃圾桶（系統自己產生的 ._ 與 .DS_Store 直接刪）
+    if method == Method::DELETE {
+        let segs: Vec<String> = rel.split('/').filter(|x| !x.is_empty()).map(String::from).collect();
+        let last = segs.last().cloned().unwrap_or_default();
+        if !segs.is_empty() && !last.starts_with("._") && last != ".DS_Store" {
+            let mut path = share.path.clone();
+            segs.iter().for_each(|x| path.push(x));
+            if !path.exists() {
+                return StatusCode::NOT_FOUND.into_response();
+            }
+            let (sn, root, by) = (share.name.clone(), share.path.clone(), w.name.clone());
+            let segs2 = segs.clone();
+            let r = tokio::task::spawn_blocking(move || crate::trash::move_to_trash(&sn, &root, &segs2, &path, &by)).await;
+            return match r {
+                Ok(Ok(_)) => {
+                    st.monitor.log(&w, "刪除", format!("/{}/{}（Finder / 檔案總管，移到垃圾桶）", share.name, segs.join("/")));
+                    StatusCode::NO_CONTENT.into_response()
+                }
+                _ => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+            };
+        }
+    }
+
     let Some(h) = handler_for(&st, share_name) else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let allow = if w.can_write() { DavMethodSet::WEBDAV_RW } else { DavMethodSet::WEBDAV_RO };
     // 讀寫檔案時算「傳輸中」，避免電腦睡著
     let guard = matches!(method.as_str(), "GET" | "PUT").then(|| st.activity());
+    let dest = req.headers().get("Destination").and_then(|v| v.to_str().ok()).map(|d| {
+        let p = d.split_once("://").map_or(d, |(_, r)| r.find('/').map_or("", |i| &r[i..]));
+        percent_encoding::percent_decode_str(p).decode_utf8_lossy().trim_start_matches("/dav").to_string()
+    });
     let resp = h.handle_with(DavConfig::new().methods(allow), req).await;
+    // 紀錄 Finder / 檔案總管的修改（略過 ._ 等系統檔）
+    let shown = format!("/{share_name}{rel}");
+    let hidden = shown.rsplit('/').next().is_some_and(|n| n.starts_with("._") || n == ".DS_Store");
+    if resp.status().is_success() && !hidden {
+        let action = match method.as_str() {
+            "PUT" => Some("上傳"),
+            "MKCOL" => Some("新增資料夾"),
+            "MOVE" => Some("搬移 / 改名"),
+            "COPY" => Some("複製"),
+            _ => None,
+        };
+        if let Some(a) = action {
+            let detail = match &dest {
+                Some(d) => format!("{shown} → {d}（Finder / 檔案總管）"),
+                None => format!("{shown}（Finder / 檔案總管）"),
+            };
+            st.monitor.log(&w, a, detail);
+        }
+    }
     match guard {
         Some(g) => resp.map(|b| crate::api::with_activity(Body::new(b), g)),
         None => resp.map(Body::new),

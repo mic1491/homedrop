@@ -79,6 +79,7 @@ pub async fn create(State(st): St, Who(w): Who, Json(b): Json<ZipReq>) -> Result
             (vec![(dir.path.clone(), name.clone())], name)
         }
     };
+    st.monitor.log(&w, "打包下載", format!("{}/{}.zip", b.path.trim_end_matches('/'), zip_name));
     let token = crate::config::random_hex(16);
     {
         let mut jobs = st.zip_jobs.lock().unwrap();

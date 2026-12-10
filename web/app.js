@@ -281,6 +281,7 @@ function route() {
   S.tab = ['files', 'connect', 'settings'].includes(tab) ? tab : 'files';
   document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.tab === S.tab));
   exitSelect(false);
+  clearInterval(devicesTimer);
   scrollTo(0, 0);
   if (S.tab === 'files') {
     const np = rest.filter(Boolean);
@@ -289,6 +290,9 @@ function route() {
     $('#search').value = S.search;
     renderFiles();
   } else if (S.tab === 'connect') renderConnect();
+  else if (rest[0] === 'devices') renderDevices();
+  else if (rest[0] === 'activity') renderActivity();
+  else if (rest[0] === 'trash') renderTrash();
   else renderSettings();
 }
 
@@ -594,10 +598,10 @@ function rename(e) {
 
 function del(names) {
   const label = names.length === 1 ? `刪除「${names[0]}」` : `刪除 ${names.length} 個項目`;
-  confirmSheet('刪除後無法復原', label, async () => {
+  confirmSheet(`會移到垃圾桶，${S.me.admin ? '可在「設定 → 垃圾桶」還原' : '管理員可以還原'}`, label, async () => {
     try {
       await api('POST', '/api/delete', { paths: names.map((n) => vpath([...S.path, n])) });
-      toast('已刪除');
+      toast('已移到垃圾桶');
       exitSelect(false);
       renderFiles();
     } catch (e) { fail(e); }
@@ -1265,8 +1269,17 @@ async function renderSettings() {
     <div class="group">
       <div class="row has-icon"><span class="ic ic-orange">${I.users}</span><div class="grow">允許訪客<div class="sub">不用帳號就能瀏覽、下載</div></div>${sw('gOn', A.guest.enabled)}</div>
       <div class="row has-icon"><span class="ic ic-pink">${I.upload}</span><div class="grow">訪客可以上傳<div class="sub">只能新增，不能刪除或改名</div></div>${sw('gUp', A.guest.upload, !A.guest.enabled)}</div>
+      <button class="row has-icon" id="gMax"><span class="ic ic-indigo">${I.phone}</span><div class="grow">訪客同時裝置上限</div><span class="value">${A.guest_max_devices ? A.guest_max_devices + ' 台' : '不限'}</span>${I.chev}</button>
+      <button class="row has-icon" id="gSpeed"><span class="ic ic-teal">${I.download}</span><div class="grow">訪客速度上限<div class="sub">每台裝置，上傳下載共用</div></div><span class="value">${A.guest_speed_mbps ? A.guest_speed_mbps + ' MB/s' : '不限'}</span>${I.chev}</button>
     </div>
-    <div class="section-foot">每個分享資料夾可個別設定訪客看不看得到。</div>
+    <div class="section-foot">每個分享資料夾可個別設定訪客看不看得到。限制只套用在訪客，登入的帳號不受影響。</div>
+
+    <div class="section-title">管理</div>
+    <div class="group">
+      <button class="row has-icon" data-go="#/settings/devices"><span class="ic ic-green">${I.phone}</span><div class="grow">連線中的裝置<div class="sub">誰連進來、正在傳什麼、封鎖</div></div>${I.chev}</button>
+      <button class="row has-icon" data-go="#/settings/activity"><span class="ic ic-blue">${I.list}</span><div class="grow">活動紀錄<div class="sub">上傳、刪除、還原、登入…</div></div>${I.chev}</button>
+      <button class="row has-icon" data-go="#/settings/trash"><span class="ic ic-gray">${I.trash}</span><div class="grow">垃圾桶<div class="sub">刪掉的檔案保留 ${A.trash_days ? A.trash_days + ' 天' : '到手動清空'}</div></div>${I.chev}</button>
+    </div>
 
     <div class="section-title">分享資料夾</div>
     <div class="group">
@@ -1291,6 +1304,19 @@ async function renderSettings() {
   $('#sLocal').onchange = (e) => set({ local_admin: e.target.checked });
   $('#gOn').onchange = async (e) => { await set({ guest_enabled: e.target.checked }); await loadMe(); renderSettings(); };
   $('#gUp').onchange = (e) => set({ guest_upload: e.target.checked });
+  view().querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => go(b.dataset.go)));
+  $('#gMax').onclick = () => prompt2('訪客同時裝置上限', '台數，0 = 不限', String(A.guest_max_devices || 0), async (v) => {
+    const n = parseInt(v, 10);
+    if (!(n >= 0)) throw new Error('請輸入數字');
+    await api('POST', '/api/admin/settings', { guest_max_devices: n });
+    toast('已儲存'); renderSettings();
+  });
+  $('#gSpeed').onclick = () => prompt2('訪客速度上限', 'MB/s，0 = 不限（例：5）', String(A.guest_speed_mbps || 0), async (v) => {
+    const n = parseFloat(v);
+    if (!(n >= 0)) throw new Error('請輸入數字');
+    await api('POST', '/api/admin/settings', { guest_speed_mbps: n });
+    toast('已儲存'); renderSettings();
+  });
   $('#sAuto').onchange = (e) => api('POST', '/api/admin/autostart', { enabled: e.target.checked }).then((r) => toast(r.enabled ? '已開啟開機啟動' : '已關閉開機啟動')).catch((er) => { fail(er); renderSettings(); });
   $('#sName').onclick = () => prompt2('名稱', '例如：客廳電腦', A.name, async (name) => {
     await api('POST', '/api/admin/settings', { name });
@@ -1306,6 +1332,135 @@ async function renderSettings() {
 }
 
 const about = () => `HomeDrop v${esc(S.me?.version || '')}・開發者 ${esc(S.me?.developer || 'matt')}`;
+
+// ───────── 連線中的裝置 ─────────
+let devicesTimer = null;
+const prevBytes = new Map();
+const ago = (s) => (s < 60 ? '剛剛' : s < 3600 ? `${Math.floor(s / 60)} 分鐘前` : `${Math.floor(s / 3600)} 小時前`);
+const deviceIcon = (label) => (/iPhone|Android/.test(label) ? I.phone : /iPad/.test(label) ? I.phone : /Finder|檔案總管/.test(label) ? I.folder : I.mac);
+
+async function renderDevices(silent) {
+  if (!silent) {
+    setNav({ title: '連線中的裝置', back: { label: '設定', run: () => go('#/settings') } });
+    view().innerHTML = '<div class="spinner"></div>';
+  }
+  let d;
+  try { d = await api('GET', '/api/admin/devices'); } catch (e) { return silent ? undefined : fail(e); }
+  if (!location.hash.startsWith('#/settings/devices')) return;
+  clearInterval(devicesTimer);
+  devicesTimer = setInterval(() => renderDevices(true), 2000);
+
+  // 用前後兩次的差算即時速度
+  const now = Date.now();
+  const speed = (key, bytes) => {
+    const p = prevBytes.get(key);
+    prevBytes.set(key, { b: bytes, t: now });
+    return p && now > p.t ? Math.max(0, (bytes - p.b) / ((now - p.t) / 1000)) : 0;
+  };
+  const online = d.devices.filter((x) => x.online);
+  const offline = d.devices.filter((x) => !x.online);
+  const row = (x) => {
+    const up = speed(x.id + 'u', x.up), down = speed(x.id + 'd', x.down);
+    const who = x.local ? '這台電腦' : x.user ? x.user : '未登入';
+    const rate = up + down > 2048 ? `・⇅ ${fmtSize(up + down)}/s` : '';
+    const trans = x.transfers.map((t) => {
+      const pct = t.total ? Math.min(100, Math.round((t.done / t.total) * 100)) : null;
+      return `<div class="sub" style="color:var(--blue)">${t.dir === 'up' ? '↑ 上傳' : '↓ 下載'} ${esc(t.name)}　${fmtSize(t.done)}${t.total ? ' / ' + fmtSize(t.total) + `（${pct}%）` : ''}</div>`;
+    }).join('');
+    return `<button class="row has-icon" data-dev="${esc(x.id)}"><span class="ic ${x.online ? (x.guest ? 'ic-orange' : 'ic-green') : 'ic-gray'}">${deviceIcon(x.label)}</span><div class="grow"><div class="name">${esc(x.label)}　<span style="color:var(--text2);font-weight:400">${x.guest ? '訪客' : esc(who)}</span></div><div class="sub">${esc(x.ip)}・${x.online ? (x.idle_secs < 5 ? '使用中' : '在線') : ago(x.idle_secs)}${rate}${x.limited ? '・已限速' : ''}</div>${trans}</div>${x.local ? '' : I.chev}</button>`;
+  };
+  const scroll = scrollY;
+  view().innerHTML = `
+    <div class="section-title">在線（${online.length}）</div>
+    <div class="group">${online.map(row).join('') || '<div class="row"><div class="grow sub">目前沒有裝置</div></div>'}</div>
+    <div class="section-foot">每 2 秒自動更新。點一台裝置可以封鎖它，或讓那個帳號在所有裝置登出。</div>
+    ${offline.length ? `<div class="section-title">最近 1 小時連過</div><div class="group">${offline.map(row).join('')}</div>` : ''}
+    ${d.blocked.length ? `<div class="section-title">已封鎖（${d.blocked.length}）</div><div class="group">${d.blocked.map((b) => `<button class="row has-icon" data-unblock="${esc(b.ip)}"><span class="ic ic-red">${I.lock}</span><div class="grow"><div class="name">${esc(b.ip)}</div><div class="sub">${esc(b.label || '')}</div></div><span class="value" style="color:var(--blue)">解除</span></button>`).join('')}</div>` : ''}
+  `;
+  if (silent) scrollTo(0, scroll);
+  view().querySelectorAll('[data-dev]').forEach((b) => (b.onclick = () => {
+    const x = d.devices.find((v) => v.id === b.dataset.dev);
+    if (!x || x.local) return;
+    const acts = [];
+    if (x.ip !== d.me) acts.push({ label: `封鎖 ${x.ip}`, icon: I.lock, danger: true, run: () => confirmSheet(`封鎖後這台裝置（${x.label}・${x.ip}）會立刻斷線，之後無法再連進來，直到你解除。`, '封鎖', async () => {
+      try { await api('POST', '/api/admin/block', { ip: x.ip, block: true, label: `${x.label} ${x.user || ''}`.trim() }); toast('已封鎖'); renderDevices(true); } catch (e) { fail(e); }
+    }) });
+    if (x.user && !x.guest) acts.push({ label: `讓「${x.user}」在所有裝置登出`, icon: I.logout, run: async () => {
+      try { await api('POST', '/api/admin/logout-user', { name: x.user }); toast('已登出，需要重新輸入密碼'); } catch (e) { fail(e); }
+    } });
+    actionSheet(`${x.label}・${x.ip}・${x.user || '未登入'}・已傳輸 ↑${fmtSize(x.up)} ↓${fmtSize(x.down)}`, acts);
+  }));
+  view().querySelectorAll('[data-unblock]').forEach((b) => (b.onclick = async () => {
+    try { await api('POST', '/api/admin/block', { ip: b.dataset.unblock, block: false }); toast('已解除封鎖'); renderDevices(true); } catch (e) { fail(e); }
+  }));
+}
+
+// ───────── 活動紀錄 ─────────
+const ACTION_ICON = { 上傳: ['ic-blue', 'upload'], 下載: ['ic-teal', 'download'], 打包下載: ['ic-teal', 'zip'], 刪除: ['ic-red', 'trash'], 永久刪除: ['ic-red', 'trash'], 還原: ['ic-green', 'upload'], 重新命名: ['ic-orange', 'pencil'], '搬移 / 改名': ['ic-orange', 'pencil'], 新增資料夾: ['ic-blue', 'newFolder'], 登入: ['ic-green', 'user'], 登入失敗: ['ic-red', 'lock'], 封鎖裝置: ['ic-red', 'lock'], 解除封鎖: ['ic-green', 'lock'], 強制登出: ['ic-orange', 'logout'] };
+
+async function renderActivity() {
+  setNav({ title: '活動紀錄', back: { label: '設定', run: () => go('#/settings') }, search: true });
+  $('#search').value = '';
+  const draw = async () => {
+    let d;
+    try { d = await api('GET', '/api/admin/activity?limit=500&q=' + encodeURIComponent($('#search').value.trim())); } catch (e) { return fail(e); }
+    const fmt = (t) => { const x = new Date(t * 1000); return `${fmtDate(t)}${fmtDate(t).includes(':') ? '' : ' ' + x.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false })}`; };
+    view().innerHTML = d.items.length ? `<div class="group">${d.items.map((a) => {
+      const [c, ic] = ACTION_ICON[a.action] || ['ic-gray', 'file'];
+      return `<div class="row has-icon"><span class="ic ${c}">${I[ic] || I.file}</span><div class="grow"><div class="name"><b>${esc(a.action)}</b>　${esc(a.detail)}</div><div class="sub">${esc(a.user)}・${esc(a.device || '')}${a.ip ? '・' + esc(a.ip) : ''}・${fmt(a.t)}</div></div></div>`;
+    }).join('')}</div><div class="section-foot" style="text-align:center">顯示最近 ${d.items.length} 筆。完整紀錄存在設定資料夾的 activity.log。</div>`
+      : `<div class="empty">${I.emptyBox}<b>沒有紀錄</b>${$('#search').value ? '換個關鍵字試試' : '有人上傳、刪除或登入時會記在這裡'}</div>`;
+  };
+  view().innerHTML = '<div class="spinner"></div>';
+  let t;
+  $('#search').oninput = () => { clearTimeout(t); t = setTimeout(draw, 250); };
+  draw();
+}
+
+// ───────── 垃圾桶 ─────────
+async function renderTrash() {
+  setNav({ title: '垃圾桶', back: { label: '設定', run: () => go('#/settings') } });
+  view().innerHTML = '<div class="spinner"></div>';
+  let d;
+  try { d = await api('GET', '/api/admin/trash'); } catch (e) { return fail(e); }
+  const total = d.items.reduce((n, x) => n + x.size, 0);
+  const left = (x) => (d.days ? Math.max(0, d.days - Math.floor((Date.now() / 1000 - x.deleted_at) / 86400)) : null);
+  view().innerHTML = `
+    ${d.items.length ? `<div class="group">${d.items.map((x, i) => {
+      const k = kindOf({ name: x.name, dir: x.dir });
+      const l = left(x);
+      return `<button class="row file tap" data-i="${i}"><span class="ic ic-${k}">${I[k]}</span><div class="grow"><div class="name">${esc(x.name)}</div><div class="sub">/${esc(x.share)}/${esc(x.rel)}</div><div class="sub">${fmtSize(x.size)}・${esc(x.deleted_by)} 刪除於 ${fmtDate(x.deleted_at)}${l !== null ? `・${l} 天後永久刪除` : ''}</div></div>${I.chev}</button>`;
+    }).join('')}</div>` : `<div class="empty">${I.trash.replace('<svg', '<svg width="64" height="64" style="stroke-width:1.5"')}<b>垃圾桶是空的</b>刪掉的檔案會先放在這裡</div>`}
+    <div class="group" style="margin-top:22px">
+      <button class="row has-icon" id="tDays"><span class="ic ic-gray">${I.power}</span><div class="grow">自動永久刪除</div><span class="value">${d.days ? d.days + ' 天後' : '不自動刪除'}</span>${I.chev}</button>
+      ${d.items.length ? `<button class="row danger" id="tEmpty">清空垃圾桶（${d.items.length} 項・${fmtSize(total)}）</button>` : ''}
+    </div>
+    <div class="section-foot">垃圾桶放在每個分享資料夾裡的隱藏資料夾 .homedrop-trash，還原時會回到原本的位置。</div>`;
+  view().querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => {
+    const x = d.items[+b.dataset.i];
+    actionSheet(`${x.name}（${fmtSize(x.size)}）`, [
+      { label: '還原', icon: I.upload, run: async () => {
+        try { const r = await api('POST', '/api/admin/trash/restore', { share: x.share, id: x.id }); toast('已還原到 ' + r.path); renderTrash(); } catch (e) { fail(e); }
+      } },
+      { label: '永久刪除', icon: I.trash, danger: true, run: () => confirmSheet('永久刪除後無法復原', '永久刪除', async () => {
+        try { await api('POST', '/api/admin/trash/purge', { share: x.share, id: x.id }); toast('已永久刪除'); renderTrash(); } catch (e) { fail(e); }
+      }) },
+    ]);
+  }));
+  $('#tDays').onclick = () => prompt2('自動永久刪除', '天數，0 = 不自動刪除', String(d.days || 0), async (v) => {
+    const n = parseInt(v, 10);
+    if (!(n >= 0)) throw new Error('請輸入數字');
+    await api('POST', '/api/admin/settings', { trash_days: n });
+    toast('已儲存'); renderTrash();
+  });
+  const e = $('#tEmpty');
+  if (e) e.onclick = () => confirmSheet(`清空後 ${d.items.length} 個項目都無法復原`, '清空垃圾桶', async () => {
+    try {
+      for (const sh of [...new Set(d.items.map((x) => x.share))]) await api('POST', '/api/admin/trash/purge', { share: sh });
+      toast('已清空'); renderTrash();
+    } catch (err) { fail(err); }
+  });
+}
 
 function renderAccountOnly() {
   view().innerHTML = `

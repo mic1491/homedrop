@@ -10,6 +10,8 @@ mod desktop;
 mod net;
 mod state;
 mod upload;
+mod monitor;
+mod trash;
 mod zip;
 mod awake;
 #[cfg(any(target_os = "macos", windows))]
@@ -149,6 +151,13 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/ping", get(|| async { "homedrop" }))
         .route("/show-window", post(api::show_window))
         .route("/quit", post(api::quit))
+        .route("/admin/devices", get(api::admin_devices))
+        .route("/admin/block", post(api::admin_block))
+        .route("/admin/logout-user", post(api::admin_logout_user))
+        .route("/admin/activity", get(api::admin_activity))
+        .route("/admin/trash", get(api::admin_trash))
+        .route("/admin/trash/restore", post(api::admin_trash_restore))
+        .route("/admin/trash/purge", post(api::admin_trash_purge))
         .layer(middleware::from_fn(csrf));
 
     Router::new()
@@ -163,6 +172,7 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/dav/", any(dav::handle))
         .route("/dav/{*rest}", any(dav::handle))
         .nest("/api", api)
+        .layer(middleware::from_fn_with_state(st.clone(), monitor::track))
         .layer(compression())
         .with_state(st)
 }
@@ -292,6 +302,8 @@ fn run_server(listener: std::net::TcpListener, st: Arc<state::AppState>, name: &
         let listener = tokio::net::TcpListener::from_std(listener).expect("listener");
         let _mdns = net::start_mdns(name, port);
         upload::spawn_cleanup(st.clone());
+        api::spawn_trash_cleanup(st.clone());
+        st.monitor.load_recent();
         awake::spawn(st.clone());
         let app = router(st).into_make_service_with_connect_info::<SocketAddr>();
         let server = axum::serve(listener, app).with_graceful_shutdown(async {

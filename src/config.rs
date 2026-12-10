@@ -72,12 +72,37 @@ pub struct Config {
     /// QR Code 與分享網址改用 名稱.local（IP 變了也能連）
     #[serde(default)]
     pub prefer_mdns: bool,
+    /// 封鎖的裝置
+    #[serde(default)]
+    pub blocked: Vec<Blocked>,
+    /// 訪客最多同時幾台裝置（0 = 不限）
+    #[serde(default)]
+    pub guest_max_devices: u32,
+    /// 訪客每台裝置速度上限 MB/s（0 = 不限）
+    #[serde(default)]
+    pub guest_speed_mbps: f64,
+    /// 垃圾桶保留天數（0 = 不自動清）
+    #[serde(default = "default_trash_days")]
+    pub trash_days: u32,
     /// 傳輸中防止電腦睡眠
     #[serde(default = "yes")]
     pub prevent_sleep: bool,
     /// 登入 cookie 的簽章金鑰（hex），首次啟動自動產生
     #[serde(default)]
     pub secret: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Blocked {
+    pub ip: String,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub since: u64,
+}
+
+fn default_trash_days() -> u32 {
+    30
 }
 
 fn yes() -> bool {

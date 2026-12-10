@@ -29,6 +29,8 @@ pub struct AppState {
     pub batches: Mutex<HashMap<String, (std::time::Instant, HashMap<String, String>)>>,
     /// ZIP 下載工作
     pub zip_jobs: Mutex<HashMap<String, crate::zip::ZipJob>>,
+    /// 連線管理與活動紀錄
+    pub monitor: crate::monitor::Monitor,
     /// 有視窗時：叫出視窗的函式（由 GUI 設定）
     pub ui: Mutex<Option<Box<dyn Fn() + Send>>>,
 }
@@ -55,6 +57,7 @@ impl AppState {
             batches: Mutex::new(HashMap::new()),
             zip_jobs: Mutex::new(HashMap::new()),
             ui: Mutex::new(None),
+            monitor: Default::default(),
         }
     }
 
@@ -177,6 +180,9 @@ pub fn resolve(cfg: &Config, who: &Ident, vpath: &str) -> Result<Resolved, ApiEr
     let mut rel = Vec::new();
     let mut path = share.path.clone();
     for p in parts {
+        if rel.is_empty() && p == crate::trash::DIR {
+            return Err(ApiErr::forbidden()); // 垃圾桶只能從管理頁面操作
+        }
         if !valid_name(p) {
             return Err(ApiErr::bad(format!("不合法的名稱：{p}")));
         }
@@ -195,7 +201,10 @@ pub fn resolve(cfg: &Config, who: &Ident, vpath: &str) -> Result<Resolved, ApiEr
 /// 並確認符號連結沒有跳出分享資料夾。rel 是分享內的相對路徑（已解碼）。
 pub fn check_dav_path(root: &Path, rel: &str) -> Result<(), ApiErr> {
     let mut p = root.to_path_buf();
-    for seg in rel.split('/').filter(|s| !s.is_empty()) {
+ for seg in rel.split('/').filter(|s| !s.is_empty()) {
+        if seg == crate::trash::DIR {
+            return Err(ApiErr::forbidden());
+        }
         if seg == "." || seg == ".." || seg.contains('\\') || seg.chars().any(|c| c.is_control()) {
             return Err(ApiErr::bad("不合法的路徑"));
         }
@@ -228,4 +237,5 @@ pub fn is_system_file(name: &str) -> bool {
         || name.eq_ignore_ascii_case("Thumbs.db")
         || name.eq_ignore_ascii_case("desktop.ini")
         || name.ends_with(".hdpart")
+        || name == crate::trash::DIR
 }
