@@ -41,5 +41,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: { path: out, merge-multiple: true }
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: 用這個版本的 commit 說明當作更新內容
+        run: |
+          git log -1 --format=%B "${GITHUB_REF_NAME}" | sed '/^Co-Authored-By/d' > notes.md
+          printf '\n---\n**下載**：Windows 請下載 `HomeDrop.exe`；Mac 請下載 `HomeDrop-*-macOS.zip`。\n' >> notes.md
       - uses: softprops/action-gh-release@v2
-        with: { files: "out/*" }
+        with:
+          name: HomeDrop ${{ github.ref_name }}（最新版）
+          body_path: notes.md
+          make_latest: true
+          files: "out/*"
