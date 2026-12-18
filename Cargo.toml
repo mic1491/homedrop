@@ -4,6 +4,7 @@ version = "0.7.0"
 edition = "2024"
 authors = ["matt"]
 description = "HomeDrop 區網檔案分享"
+license = "Elastic-2.0"
 
 [dependencies]
 async-compression = { version = "0.4.54", features = ["tokio", "gzip"] }
