@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HomeDrop — Grab computer files straight from your phone</title>
+<meta name="description" content="Skip messaging apps, cloud storage, and USB drives. Transfer original-quality photos, videos, and files directly over your own Wi-Fi — way faster than the cloud. Free & open source for Mac and Windows.">
+<meta property="og:title" content="HomeDrop — Grab computer files straight from your phone">
+<meta property="og:description" content="Scan a QR code on the same Wi-Fi to browse, download, and upload files in original quality. No mobile app, no cloud, free & open source.">
+<meta property="og:image" content="https://mic1491.github.io/homedrop/img/desktop-files.png">
+<meta property="og:type" content="website">
+<link rel="alternate" hreflang="zh-Hant" href="https://mic1491.github.io/homedrop/">
+<link rel="alternate" hreflang="en" href="https://mic1491.github.io/homedrop/en/">
+<link rel="alternate" hreflang="x-default" href="https://mic1491.github.io/homedrop/">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../icon-180.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="nav"><div class="nav-in">
+  <a class="brand" href="#"><img src="../icon.svg" alt="">HomeDrop</a>
+  <a href="#speed" class="hide-m">Speed</a>
+  <a href="#how" class="hide-m">How it works</a>
+  <a href="#compare" class="hide-m">Compare</a>
+  <a href="#it" class="hide-m">For IT</a>
+  <a href="#faq" class="hide-m">FAQ</a>
+  <a class="lang-btn" href="../" lang="zh-Hant" hreflang="zh-Hant">中文</a>
+  <a class="pill" href="#download">Download</a>
+</div></div>
+
+<div class="wrap">
+
+  <!-- Hero -->
+  <div class="hero" id="download">
+    <img class="icon" src="../icon.svg" alt="HomeDrop icon">
+    <div><span class="hero-kicker">Zero cloud · Full local Wi-Fi speed</span></div>
+    <h1>Files on your computer,<br>ready on your phone.</h1>
+    <p class="lead">No chat apps, no cloud storage, no USB sticks, and no cables.<br>On the same Wi-Fi, scan a QR code to browse and transfer photos, 4K videos, and docs — much faster than uploading to the cloud and downloading back.</p>
+    <div class="dl">
+      <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest/download/HomeDrop-macOS.zip">Download for Mac<small>macOS 11+ · Universal</small></a>
+      <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest/download/HomeDrop.exe">Download for Windows<small>Windows 10 / 11 · Single exe</small></a>
+    </div>
+    <div class="trust">
+      <span>100% Free</span>
+      <span>Open Source</span>
+      <span>No Account</span>
+      <span>No Mobile App</span>
+      <span>Never Touches the Cloud</span>
+    </div>
+    <div class="hero-links">
+      <span>Setting this up for an office, family, or client? <a href="#it">Jump to IT overview ↓</a></span>
+      <a href="#speed">Estimate transfer time ↓</a>
+    </div>
+    <details class="hero-reassure">
+      <summary>Will Mac or Windows show an “unknown developer” warning?</summary>
+      <div class="a">
+        Likely yes, on first launch. HomeDrop is a free, indie open-source tool without paid Apple/Microsoft code-signing certificates — <strong>it is not malware</strong>. The full source code is public on <a href="https://github.com/mic1491/homedrop">GitHub</a> and never contacts any cloud server. See the <a href="#setup">setup steps below</a> for one-time open instructions.
+      </div>
+    </details>
+    <div class="showcase">
+      <div class="desk"><img src="../img/desktop-files.png" alt="HomeDrop on desktop" loading="lazy"></div>
+      <div class="phone"><img src="../img/phone-photos.png" alt="Browsing computer photos on phone" loading="lazy"></div>
+    </div>
+  </div>
+
+  <!-- Pain Points -->
+  <section>
+    <h2>Why is moving a file still so annoying?</h2>
+    <p class="sub">You’ve probably run into at least one of these.</p>
+    <div class="pains">
+      <div class="pain"><div class="ic">💬</div><h3>Messaging apps</h3><p>Photos get compressed by default, large videos won’t send, and older files quietly expire.</p></div>
+      <div class="pain"><div class="ic">☁️</div><h3>Cloud drives</h3><p>Free storage fills up fast. Multi-gigabyte videos must upload first, then download again — two slow trips.</p></div>
+      <div class="pain"><div class="ic">💾</div><h3>USB sticks &amp; cables</h3><p>Hunting for the right cable, plugging and unplugging, and fighting phone-to-PC photo imports.</p></div>
+    </div>
+  </section>
+
+  <!-- Speed & Estimator -->
+  <section id="speed">
+    <h2>How fast is it? See for yourself.</h2>
+    <p class="sub">People often ask: “I already have cloud storage — why use this?” Simple: <strong>no detour</strong>.</p>
+
+    <div class="speed-flow">
+      <div class="flow-card bad">
+        <span class="flow-label">Cloud drive (2 slow trips)</span>
+        <div class="flow-path">
+          <span class="flow-node">Phone</span><span class="flow-arrow">→</span>
+          <span class="flow-node">Slow ISP upload</span><span class="flow-arrow">→</span>
+          <span class="flow-node">Remote server</span><span class="flow-arrow">→</span>
+          <span class="flow-node">ISP download</span><span class="flow-arrow">→</span>
+          <span class="flow-node">Computer</span>
+        </div>
+        <p>Even when your phone and PC sit inches apart, files travel out to the internet and back — bottlenecked by your slower upload speed.</p>
+      </div>
+      <div class="flow-card good">
+        <span class="flow-label">HomeDrop (1 direct hop)</span>
+        <div class="flow-path">
+          <span class="flow-node hi">Phone</span><span class="flow-arrow">→</span>
+          <span class="flow-node hi">Your Wi-Fi router</span><span class="flow-arrow">→</span>
+          <span class="flow-node hi">Computer</span>
+        </div>
+        <p>Stays strictly inside your home or office network at full local Wi-Fi/LAN speed. Even if your internet goes down, transfers keep flying.</p>
+      </div>
+    </div>
+
+    <div class="estimator" id="estimator">
+      <div class="est-head">
+        <h3>Transfer time estimator</h3>
+        <span class="est-badge" id="est-badge">Typical estimate · pending real benchmark</span>
+      </div>
+
+      <div class="est-controls">
+        <div class="est-group">
+          <label>1. Pick a scenario (or drag the slider)</label>
+          <div class="chip-row">
+            <button type="button" class="chip" data-size="400" aria-pressed="false">100 photos · 400 MB</button>
+            <button type="button" class="chip" data-size="2048" aria-pressed="true">500 photos · 2 GB</button>
+            <button type="button" class="chip" data-size="4096" aria-pressed="false">10-min 4K video · 4 GB</button>
+            <button type="button" class="chip" data-size="10240" aria-pressed="false">Trip backup · 10 GB</button>
+          </div>
+          <div class="slider-row">
+            <span>Custom size</span>
+            <input type="range" id="size-slider" min="100" max="20480" step="100" value="2048" aria-label="Custom file size in MB">
+            <span class="slider-val" id="size-val">2 GB</span>
+          </div>
+        </div>
+        <div class="est-group">
+          <label>2. Your local network</label>
+          <div class="chip-row">
+            <button type="button" class="chip" data-net="wifi5" aria-pressed="false">Wi-Fi 5 <small>~45 MB/s</small></button>
+            <button type="button" class="chip" data-net="wifi6" aria-pressed="true">Wi-Fi 6 <small>~85 MB/s</small></button>
+            <button type="button" class="chip" data-net="lan" aria-pressed="false">1G Ethernet <small>~110 MB/s</small></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="est-bars" aria-live="polite">
+        <div class="bar-item us">
+          <div class="bar-meta">
+            <span class="bar-name">HomeDrop (local direct)<small id="hd-speed">~85 MB/s</small></span>
+            <span class="bar-time" id="hd-time">24 sec</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill" id="hd-bar"></div></div>
+        </div>
+        <div class="bar-item">
+          <div class="bar-meta">
+            <span class="bar-name">Cloud drive (fast fiber)<small>100M up + 300M down round-trip</small></span>
+            <span class="bar-time" id="cf-time">4 min 33 sec</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill" id="cf-bar"></div></div>
+        </div>
+        <div class="bar-item warn">
+          <div class="bar-meta">
+            <span class="bar-name">Cloud drive (typical broadband)<small>40M up + 100M down round-trip</small></span>
+            <span class="bar-time" id="cs-time">11 min 57 sec</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill" id="cs-bar"></div></div>
+        </div>
+      </div>
+
+      <div class="est-summary" id="est-summary"></div>
+      <p class="est-footnote" id="est-footnote">Note: HomeDrop figures currently show conservative typical-network estimates (actual speed varies by router, walls, device, and disk). Cloud times include both upload and download legs. These will be replaced with measured benchmark numbers.</p>
+    </div>
+
+    <div class="speed-facts">
+      <div class="sf"><b>🧠 Smart compression</b><span>Compresses only compressible files like text, code, CSV, and logs (tested: <strong>22 MB log sent as 0.15 MB</strong>). Photos and videos stream untouched.</span></div>
+      <div class="sf"><b>📦 Batched small files</b><span>Files under 256 KB are grouped up to 100 per request (tested: <strong>152 files in just 7 requests</strong>), so big folders never stall.</span></div>
+      <div class="sf"><b>🔁 Resumable transfers</b><span>3-way concurrent uploads in 8 MB chunks. Walk out of Wi-Fi range or refresh the page — it picks right back up.</span></div>
+    </div>
+  </section>
+
+  <!-- Core Benefits -->
+  <section id="how">
+    <h2>HomeDrop makes it effortless.</h2>
+    <p class="sub">Install on one computer. Everyone at home or in the office can use it.</p>
+
+    <div class="benefit">
+      <div>
+        <div class="tag">Scan &amp; go</div>
+        <h3>No mobile app required.</h3>
+        <p>Point your phone camera at the QR code on your computer to browse, download, and upload right in the browser. Works on both iPhone and Android.</p>
+        <ul><li>Preview photos and stream videos with timeline scrubbing</li><li>Select phone photos and send them straight back to your computer</li></ul>
+      </div>
+      <div class="pic"><div class="phone"><img src="../img/phone-connect.png" alt="Scan QR code to connect" loading="lazy"></div></div>
+    </div>
+
+    <div class="benefit flip">
+      <div>
+        <div class="tag">Original quality, any size</div>
+        <h3>4K videos and entire albums,<br>zero compression.</h3>
+        <p>No size caps. Drag whole folders in to upload while preserving modification timestamps, or multi-select to stream-download a ZIP (including Zip64 over 4 GB).</p>
+        <ul><li>Mount as a drive in macOS Finder or Windows Explorer via WebDAV</li><li>Keeps the host awake during active transfers, then lets it sleep</li></ul>
+      </div>
+      <div class="pic"><img class="shot" src="../img/desktop-files.png" alt="Drag and drop file browser" loading="lazy"></div>
+    </div>
+
+    <div class="benefit">
+      <div>
+        <div class="tag">Shared, on your terms</div>
+        <h3>You decide who sees<br>and uploads what.</h3>
+        <p>Create accounts for family or coworkers (read-only or read-write), or enable guest access for specific folders with per-share upload controls.</p>
+        <ul><li>See connected devices, active transfers, and live speeds</li><li>Accidental deletes go to a 30-day trash for easy recovery</li></ul>
+      </div>
+      <div class="pic"><img class="shot" src="../img/desktop-devices.png" alt="Live connected devices monitor" loading="lazy"></div>
+    </div>
+  </section>
+
+  <!-- Screenshot Tour -->
+  <section id="tour" data-tab-group>
+    <h2>Take a look inside</h2>
+    <p class="sub">Clean, native-feeling interface on desktop and mobile — zero ads, zero clutter.</p>
+    <div class="tabs-center">
+      <div class="tabs" role="tablist" aria-label="Screenshot gallery">
+        <button type="button" class="tab-btn" role="tab" data-tab="t-files" aria-selected="true">Desktop files</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="t-devices" aria-selected="false">Devices</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="t-activity" aria-selected="false">Activity log</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="t-trash" aria-selected="false">Trash</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="t-pfiles" aria-selected="false">Phone files</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="t-psettings" aria-selected="false">Phone settings</button>
+      </div>
+    </div>
+    <div class="tour-stage">
+      <div data-panel="t-files">
+        <div class="tour-caption"><b>File browser (Desktop)</b>List/grid views, folder drag-and-drop, and multi-select streaming ZIP downloads.</div>
+        <div class="tour-img-desk"><img src="../img/desktop-files.png" alt="Desktop file browser" loading="lazy"></div>
+      </div>
+      <div data-panel="t-devices" hidden>
+        <div class="tour-caption"><b>Connected devices (Desktop)</b>See every device, what it’s transferring, and live speed — block or force-logout in one click.</div>
+        <div class="tour-img-desk"><img src="../img/desktop-devices.png" alt="Connected devices screen" loading="lazy"></div>
+      </div>
+      <div data-panel="t-activity" hidden>
+        <div class="tour-caption"><b>Activity log (Desktop)</b>Searchable log of uploads, downloads, deletes, renames, and sign-in attempts.</div>
+        <div class="tour-img-desk"><img src="../img/desktop-activity.png" alt="Activity log screen" loading="lazy"></div>
+      </div>
+      <div data-panel="t-trash" hidden>
+        <div class="tour-caption"><b>Trash (Desktop)</b>Deletes from both the web UI and mounted WebDAV drives stay recoverable for 30 days.</div>
+        <div class="tour-img-desk"><img src="../img/desktop-trash.png" alt="Trash recovery screen" loading="lazy"></div>
+      </div>
+      <div data-panel="t-pfiles" hidden>
+        <div class="tour-caption"><b>Mobile browsing (iOS / Android)</b>Opens right in your browser. Add to Home Screen on iPhone for an app-like shortcut.</div>
+        <div class="tour-img-phone"><div class="phone"><img src="../img/phone-files.png" alt="Phone file list" loading="lazy"></div></div>
+      </div>
+      <div data-panel="t-psettings" hidden>
+        <div class="tour-caption"><b>Mobile settings &amp; help</b>Admins can adjust settings, enable HTTPS, and read offline help right from a phone.</div>
+        <div class="tour-img-phone"><div class="phone"><img src="../img/phone-settings.png" alt="Phone settings screen" loading="lazy"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Use Cases -->
+  <section>
+    <h2>Great for everyday life</h2>
+    <p class="sub">If you share a Wi-Fi network, HomeDrop fits right in.</p>
+    <div class="uses">
+      <div class="use"><div class="ic">👨‍👩‍👧</div><h3>Family photos</h3><p>Keep trip albums on the home computer so everyone can view and save favorites anytime.</p></div>
+      <div class="use"><div class="ic">🏢</div><h3>Small offices</h3><p>Turn any existing PC into a shared folder for quotes and contracts — no pricey NAS needed.</p></div>
+      <div class="use"><div class="ic">🎬</div><h3>Creators</h3><p>Move raw 4K footage from phone to editing machine without compression or cloud waits.</p></div>
+      <div class="use"><div class="ic">🎪</div><h3>Events &amp; classes</h3><p>Share handouts, collect assignments, or gather event photos with a single QR code.</p></div>
+    </div>
+  </section>
+
+  <!-- 3 Steps -->
+  <section id="setup">
+    <h2>Ready in three steps.</h2>
+    <p class="sub">No networking degree required.</p>
+    <ol class="steps">
+      <li><b>Open on your computer</b><span>Download and launch HomeDrop. Closing the window leaves it quietly in the background (~7 MB RAM).</span></li>
+      <li><b>Pick folders to share</b><span>Choose “Photos” or “Office Docs”, and optionally add accounts for people who can upload.</span></li>
+      <li><b>Scan from your phone</b><span>Join the same Wi-Fi, scan the QR code with your camera, and you’re in.</span></li>
+    </ol>
+    <div class="warn-box">
+      <h3>🛡️ First-launch security prompt? That’s normal.</h3>
+      <p>Both Apple and Microsoft warn when opening free software that lacks a paid signing certificate. HomeDrop is open source and offline-only — you only need to allow it once:</p>
+      <div class="warn-grid">
+        <div class="warn-os"><b>Mac (macOS)</b><span><strong>Right-click HomeDrop → Open</strong>, then click Open again. (Double-clicking works normally afterward.)</span></div>
+        <div class="warn-os"><b>Windows 10 / 11</b><span>Click <strong>More info → Run anyway</strong>. When the firewall asks, choose <strong>Allow access</strong> so phones can connect.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Comparison -->
+  <section id="compare" data-tab-group>
+    <h2>How it compares</h2>
+    <p class="sub">Switch tabs to compare with everyday habits or advanced tools.</p>
+
+    <div class="tabs-center">
+      <div class="tabs" role="tablist" aria-label="Comparison category">
+        <button type="button" class="tab-btn" role="tab" data-tab="c-daily" aria-selected="true">Everyday options</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="c-pro" aria-selected="false">Transfer tools &amp; NAS</button>
+      </div>
+    </div>
+
+    <div data-panel="c-daily">
+      <div class="cmp-wrap" data-swipe-hint="← Swipe to compare →">
+        <table class="cmp">
+          <tr><th></th><th class="us">HomeDrop</th><th>Chat apps</th><th>Cloud drive</th><th>USB stick</th><th>USB cable</th></tr>
+          <tr><td>Quality</td><td class="us ok">Original</td><td class="no">Compressed</td><td class="ok">Original</td><td class="ok">Original</td><td class="ok">Original</td></tr>
+          <tr><td>Large files</td><td class="us ok">No limit</td><td class="no">Size capped</td><td>Quota capped</td><td>Drive capped</td><td class="ok">No limit</td></tr>
+          <tr><td>Speed</td><td class="us ok">Fast (LAN)</td><td>Slow / limited</td><td>2 trips (upload cap)</td><td class="ok">Fast (manual)</td><td class="ok">Fast (cable)</td></tr>
+          <tr><td>Cost</td><td class="us ok">Free</td><td class="ok">Free</td><td>Paid for space</td><td>Buy hardware</td><td>Buy cable</td></tr>
+          <tr><td>Phone support</td><td class="us ok">Scan QR code</td><td class="ok">Yes</td><td>Needs app</td><td class="no">Awkward</td><td>Fussy imports</td></tr>
+          <tr><td>Where files live</td><td class="us ok">Your computer</td><td>Their servers</td><td>Cloud servers</td><td class="ok">Your pocket</td><td class="ok">Your computer</td></tr>
+          <tr><td>Remote sharing</td><td class="us">Same Wi-Fi</td><td class="ok">Yes</td><td class="ok">Yes</td><td class="no">No</td><td class="no">No</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <div data-panel="c-pro" hidden>
+      <div class="cmp-wrap" data-swipe-hint="← Swipe to compare →">
+        <table class="cmp">
+          <tr><th></th><th class="us">HomeDrop</th><th>AirDrop / Quick Share</th><th>LocalSend, etc.</th><th>NAS / SMB</th></tr>
+          <tr><td>iPhone ↔ Windows</td><td class="us ok">Seamless</td><td class="no">Ecosystem locked</td><td class="ok">Yes</td><td>Extra setup</td></tr>
+          <tr><td>Mobile app needed</td><td class="us ok">No (browser)</td><td class="ok">Built-in</td><td class="no">On every device</td><td>Usually yes</td></tr>
+          <tr><td>Unattended access</td><td class="us ok">Browse anytime</td><td class="no">Must tap Accept</td><td class="no">Must tap Accept</td><td class="ok">Yes</td></tr>
+          <tr><td>Users &amp; permissions</td><td class="us ok">Built-in + guest</td><td class="no">None</td><td class="no">None</td><td class="ok">Full</td></tr>
+          <tr><td>Browse like folders</td><td class="us ok">Yes + stream video</td><td class="no">One-off push</td><td class="no">One-off push</td><td class="ok">Yes</td></tr>
+          <tr><td>Setup &amp; cost</td><td class="us ok">Free · 3 min</td><td class="ok">Zero setup</td><td class="ok">Free · install app</td><td class="no">Hardware / config</td></tr>
+          <tr><td>Resume &amp; trash</td><td class="us ok">Both built-in</td><td class="no">No</td><td>Varies</td><td>NAS only / no SMB</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <p class="note">HomeDrop is built for sharing in the same place: home, office, or classroom. For sending files across cities, cloud storage is still a better fit.</p>
+  </section>
+
+  <!-- Peace of Mind -->
+  <section>
+    <h2>Private by design.</h2>
+    <p class="sub">Your files never leave your computer and local Wi-Fi.</p>
+    <div class="safe">
+      <div><b>🏠 Zero cloud</b><span>Nothing is uploaded to the internet, and it keeps working even when offline.</span></div>
+      <div><b>🔑 Accounts &amp; guest rules</b><span>Control who can sign in, which folders guests see, and whether they can upload.</span></div>
+      <div><b>🗑️ 30-day trash</b><span>Deleted files move to trash first and can be restored to their original location.</span></div>
+      <div><b>👀 Full visibility</b><span>See active devices, uploads, and deletes; block suspicious devices in one click.</span></div>
+    </div>
+  </section>
+
+  <!-- For IT / Small Office -->
+  <section id="it">
+    <h2>For IT, repair shops &amp; small offices</h2>
+    <p class="sub">Deploy a clean, predictable shared folder in minutes — no NAS hardware, no SMB permission headaches.</p>
+
+    <div class="it-stats">
+      <div class="it-stat">
+        <div class="num">~7 MB</div>
+        <div class="lbl">Idle RAM</div>
+        <div class="hint">Window runs in a subprocess (~65 MB open, freed when closed)</div>
+      </div>
+      <div class="it-stat">
+        <div class="num">100–150</div>
+        <div class="lbl">Concurrent devices</div>
+        <div class="hint">Stress-tested browsing, video, and uploads with 0 failures</div>
+      </div>
+      <div class="it-stat">
+        <div class="num">Port 8090</div>
+        <div class="lbl">Single port</div>
+        <div class="hint">Customizable via <code>--port</code>; serves Web UI &amp; WebDAV</div>
+      </div>
+      <div class="it-stat">
+        <div class="num">0 deps</div>
+        <div class="lbl">Single Rust binary</div>
+        <div class="hint">No VC++, Node, Python, or Docker required</div>
+      </div>
+    </div>
+
+    <div class="it-cols">
+      <div class="it-card">
+        <h3>⚙️ Deployment &amp; networking</h3>
+        <ul>
+          <li><b>CLI modes</b>: <code>--background</code> (tray/menu bar only) and <code>--headless</code> (server only, ideal for Linux).</li>
+          <li><b>WebDAV mount</b>: Native Finder (<code>⌘K</code>) and Windows Explorer at <code>http://IP:8090/dav</code>. Includes a one-click <code>.reg</code> helper for Windows WebClient (raises limit from 50 MB to 4 GB; enabling HTTPS removes the BasicAuthLevel tweak).</li>
+          <li><b>Stable URLs</b>: Bonjour/mDNS <code>name.local</code>; DHCP reservation guide with private-MAC detection; automatically skips VPN/Docker/VM adapters.</li>
+          <li><b>Config path</b>: Mac <code>~/Library/Application Support/HomeDrop</code>; Windows <code>%APPDATA%\HomeDrop</code> (or <code>HOMEDROP_HOME</code>).</li>
+        </ul>
+      </div>
+      <div class="it-card">
+        <h3>🔒 Security &amp; operations</h3>
+        <ul>
+          <li><b>Optional HTTPS</b>: Per-install local CA with <code>Name Constraints</code> (RFC 1918, <code>127/8</code>, <code>.local</code>, <code>localhost</code> only); 397-day leaf certs auto-renewed on IP change.</li>
+          <li><b>Hardening</b>: PBKDF2 passwords, HMAC stateless sessions, CSRF (<code>x-hd</code>) &amp; DNS rebinding checks, canonical path + symlink escape checks, and <code>CSP: sandbox</code> for uploaded HTML.</li>
+          <li><b>Monitoring</b>: Live device list, transfer speeds, instant block/disconnect, guest device &amp; speed limits, searchable activity log, and <code>homedrop.log</code> export.</li>
+          <li><b>Open source</b>: Full source at <a href="https://github.com/mic1491/homedrop">github.com/mic1491/homedrop</a> (macOS / Windows / Linux).</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="it-stream">
+      <h3>🎬 Concurrent streaming reference (direct play, no transcoding)</h3>
+      <p>Built on async Rust + Tokio streaming original files directly with HTTP Range support, CPU overhead is minimal. The bottleneck is <strong>Wi-Fi bandwidth</strong> and <strong>disk random reads</strong>:</p>
+      <div class="cmp-wrap" data-swipe-hint="← Swipe to view →">
+        <table class="cmp">
+          <tr><th>Stream type</th><th>Typical bitrate</th><th>Host on 1G LAN + Wi-Fi 6</th><th>Host on Wi-Fi 5</th></tr>
+          <tr><td>1080p video</td><td>~5–10 Mbps (0.6–1.25 MB/s)</td><td class="ok">~10–30+ users</td><td>~8–15 users</td></tr>
+          <tr><td>4K 60fps video</td><td>~40–60 Mbps (5–7.5 MB/s)</td><td class="ok">~10–15 users</td><td>~4–8 users</td></tr>
+        </table>
+      </div>
+      <p class="note"><strong>Practical notes:</strong> (1) Plug the host computer into Ethernet for busy groups and avoid guest Wi-Fi isolation. (2) Spinning HDDs bottleneck earlier than SSDs under random multi-user reads. (3) Server-side thumbnails are planned for the next release; currently, several people rapidly scrolling huge full-res photos (5–12 MB each) can eat bandwidth and affect 4K video playback.</p>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section id="faq">
+    <h2>Frequently asked questions</h2>
+    <p class="sub">Need more help? Open HomeDrop → Settings → Help anytime, even offline.</p>
+
+    <details><summary>Is it really 100% free?</summary><div class="a">Yes. No registration, no ads, no paid tier, and the full source code is open.</div></details>
+    <details><summary>How fast are transfers?</summary><div class="a">Because files stay on your local Wi-Fi instead of going out to the internet, transfers run near your network’s real speed — typically several times faster than uploading to and downloading from the cloud. Try the <a href="#speed">estimator above</a> for a quick feel.</div></details>
+    <details><summary>Why do Windows / Mac warn about an unknown developer?</summary><div class="a">Paid code-signing certificates aren’t included for this free indie project, so the OS asks you to confirm once. It is not a virus. On Mac, right-click → Open; on Windows, click More info → Run anyway and allow firewall access.</div></details>
+    <details><summary>Does it need internet access?</summary><div class="a">No. Your phone and computer only need to be on the <strong>same Wi-Fi</strong> (same router). It still works if your internet is down.</div></details>
+    <details><summary>Do I need to install an app on my phone?</summary><div class="a">No. Scan the QR code and it opens in your browser. On iPhone, tap Share → Add to Home Screen for an app-like icon.</div></details>
+    <details><summary>How many people can use it at once? Do photos affect video playback?</summary><div class="a">Families and offices under 30 people are easy; we stress-tested 100–150 concurrent devices with zero failures. Multiple 1080p streams run smoothly, though many people rapidly scrolling full-res original photos or streaming 4K simultaneously will eventually hit Wi-Fi or disk limits — Ethernet on the host helps a lot.</div></details>
+    <details><summary>Does the computer need to stay on?</summary><div class="a">Yes, since the files live there. HomeDrop keeps the computer awake while transferring and lets it sleep 1 minute after finishing. You can also enable launch at startup and close the window while it stays in the background.</div></details>
+    <details><summary>What’s the maximum file size?</summary><div class="a">No limit via the web UI (tested with 5 GB single files). Windows mounted network drives (WebDAV) cap single files at 4 GB — use the browser for anything larger.</div></details>
+    <details><summary>What if my phone can’t connect?</summary><div class="a"><ul>
+      <li>Make sure both devices are on the <strong>same Wi-Fi</strong> (not a guest network with isolation).</li>
+      <li>Allow HomeDrop through your computer’s firewall on first launch.</li>
+      <li>Rescan the QR code (or switch it to hostname mode using <code>.local</code>).</li>
+    </ul></div></details>
+    <details><summary>Is it safe? Can strangers see my files?</summary><div class="a">Files stay on your computer and never touch the cloud. Only devices on the same Wi-Fi that you permit can access them. You can require accounts, disable guest access, block devices anytime, and enable optional HTTPS encryption for office or shared networks.</div></details>
+  </section>
+
+  <div class="final">
+    <h2>Give it a try today.</h2>
+    <p class="sub" style="margin-bottom:22px">Five minutes to set up. No more waiting on the cloud or borrowing USB sticks.</p>
+    <div class="dl" style="margin:0">
+      <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest/download/HomeDrop-macOS.zip">Download for Mac<small>macOS 11+</small></a>
+      <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest/download/HomeDrop.exe">Download for Windows<small>Windows 10 / 11</small></a>
+    </div>
+    <p class="note" id="ver">Free &amp; open source · No account required</p>
+  </div>
+</div>
+
+<footer>
+  HomeDrop · by matt · <a href="https://github.com/mic1491/homedrop">GitHub</a> · <a href="https://github.com/mic1491/homedrop/releases">All releases</a> · <a href="../" lang="zh-Hant" hreflang="zh-Hant">繁體中文</a>
+</footer>
+
+<script src="../site.js"></script>
+</body>
+</html>
