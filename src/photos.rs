@@ -150,6 +150,54 @@ pub struct Link {
     pub created: u64,
     /// 到期時間（Unix 秒）；None = 不過期
     pub expires: Option<u64>,
+    // ── Pro：密碼、下載次數上限、下載通知 ──
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pw_hash: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pw_salt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_downloads: Option<u32>,
+    #[serde(default)]
+    pub notify: bool,
+    // ── 使用統計（免費） ──
+    #[serde(default)]
+    pub views: u32,
+    #[serde(default)]
+    pub downloads: u32,
+    #[serde(default)]
+    pub last_access: u64,
+}
+
+impl Link {
+    pub fn locked(&self) -> bool {
+        self.pw_hash.is_some()
+    }
+    fn used_up(&self) -> bool {
+        self.max_downloads.is_some_and(|m| self.downloads >= m)
+    }
+}
+
+/// 解鎖 cookie：密碼對了才發，換密碼後舊的自動失效
+fn unlock_cookie_name(token: &str) -> String {
+    format!("hds_{}", &token[..token.len().min(12)])
+}
+fn unlock_value(st: &AppState, l: &Link) -> String {
+    let secret = st.cfg.read().unwrap().secret.clone();
+    crate::auth::sign(&secret, &format!("share|{}|{}", l.token, l.pw_hash.as_deref().unwrap_or("")))
+}
+fn unlocked(st: &AppState, l: &Link, headers: &HeaderMap) -> bool {
+    if !l.locked() {
+        return true;
+    }
+    let want = unlock_value(st, l);
+    let name = unlock_cookie_name(&l.token);
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .filter_map(|kv| kv.trim().strip_prefix(&name).and_then(|r| r.strip_prefix('=')))
+        .any(|v| v == want)
 }
 
 fn link_dir(st: &AppState, token: &str) -> Result<(Link, PathBuf), ApiErr> {
@@ -157,6 +205,9 @@ fn link_dir(st: &AppState, token: &str) -> Result<(Link, PathBuf), ApiErr> {
     let l = cfg.links.iter().find(|l| l.token == token).cloned().ok_or_else(|| ApiErr::bad("分享連結不存在或已被取消"))?;
     if l.expires.is_some_and(|e| e < crate::monitor::now_secs()) {
         return Err(ApiErr(StatusCode::GONE, "這個分享連結已經過期".into()));
+    }
+    if l.used_up() {
+        return Err(ApiErr(StatusCode::GONE, "這個分享連結的下載次數已經用完".into()));
     }
     let share = cfg.share(&l.share).ok_or_else(|| ApiErr::bad("分享資料夾已被移除"))?;
     let mut p = share.path.clone();
@@ -191,6 +242,31 @@ pub struct NewLink {
     days: u32,
     #[serde(default)]
     label: String,
+    // ── Pro ──
+    #[serde(default)]
+    password: String,
+    #[serde(default)]
+    max_downloads: Option<u32>,
+    #[serde(default)]
+    notify: bool,
+}
+
+/// 這些選項需要 Pro
+fn wants_pro(password: &str, max: Option<u32>, notify: bool) -> bool {
+    !password.is_empty() || max.is_some_and(|m| m > 0) || notify
+}
+
+fn need_pro(st: &AppState) -> Result<(), ApiErr> {
+    if crate::license::active(&st.cfg.read().unwrap()).is_some() {
+        Ok(())
+    } else {
+        Err(ApiErr(StatusCode::PAYMENT_REQUIRED, "密碼保護、下載次數上限、下載通知是 HomeDrop Pro 的功能".into()))
+    }
+}
+
+fn hash_link_password(pw: &str) -> (String, String) {
+    let salt = crate::config::random_hex(16);
+    (crate::auth::hash_password(pw, &salt), salt)
 }
 
 pub async fn link_create(State(st): St, Who(w): Who, Json(b): Json<NewLink>) -> R {
@@ -204,7 +280,20 @@ pub async fn link_create(State(st): St, Who(w): Who, Json(b): Json<NewLink>) -> 
     if !r.path.is_dir() {
         return Err(ApiErr::bad("只能分享資料夾"));
     }
+    if wants_pro(&b.password, b.max_downloads, b.notify) {
+        need_pro(&st)?;
+    }
+    if !b.password.is_empty() && b.password.chars().count() < 4 {
+        return Err(ApiErr::bad("密碼至少 4 個字"));
+    }
     let label = if b.label.trim().is_empty() { r.rel.last().cloned().unwrap_or_else(|| r.share.name.clone()) } else { b.label.trim().chars().take(60).collect() };
+    let (pw_hash, pw_salt) = if b.password.is_empty() {
+        (None, None)
+    } else {
+        let pw = b.password.clone();
+        let (h, s) = tokio::task::spawn_blocking(move || hash_link_password(&pw)).await.map_err(|e| ApiErr::internal(e.to_string()))?;
+        (Some(h), Some(s))
+    };
     let link = Link {
         token: crate::config::random_hex(12),
         share: r.share.name.clone(),
@@ -213,6 +302,13 @@ pub async fn link_create(State(st): St, Who(w): Who, Json(b): Json<NewLink>) -> 
         by: w.name.clone(),
         created: crate::monitor::now_secs(),
         expires: (b.days > 0).then(|| crate::monitor::now_secs() + b.days as u64 * 86400),
+        pw_hash,
+        pw_salt,
+        max_downloads: b.max_downloads.filter(|m| *m > 0),
+        notify: b.notify,
+        views: 0,
+        downloads: 0,
+        last_access: 0,
     };
     st.update(|c| {
         c.links.push(link.clone());
@@ -220,7 +316,68 @@ pub async fn link_create(State(st): St, Who(w): Who, Json(b): Json<NewLink>) -> 
     })?;
     st.monitor.log(&w, "建立分享連結", format!("{}（{}）", b.path, if b.days > 0 { format!("{} 天後過期", b.days) } else { "不過期".into() }));
     let url = format!("{}/s/{}", public_base(&st), link.token);
-    Ok(Json(json!({ "ok": true, "link": link, "url": url })))
+    Ok(Json(json!({ "ok": true, "link": link_json(&link), "url": url })))
+}
+
+/// 給管理頁看的連結資料（不含密碼雜湊）
+fn link_json(l: &Link) -> Value {
+    let mut v = serde_json::to_value(l).unwrap_or_default();
+    if let Some(o) = v.as_object_mut() {
+        o.remove("pw_hash");
+        o.remove("pw_salt");
+        o.insert("locked".into(), json!(l.locked()));
+    }
+    v
+}
+
+#[derive(Deserialize)]
+pub struct UpdateLink {
+    token: String,
+    /// Some("") = 移除密碼；Some(x) = 設定新密碼；None = 不變
+    password: Option<String>,
+    /// Some(0) = 移除上限
+    max_downloads: Option<u32>,
+    notify: Option<bool>,
+}
+
+/// 修改既有連結的密碼、下載上限、通知（Pro）。移除保護不需要 Pro。
+pub async fn link_update(State(st): St, Who(w): Who, Json(b): Json<UpdateLink>) -> R {
+    if !w.can_write() {
+        return Err(ApiErr::forbidden());
+    }
+    let adds_pro = b.password.as_deref().is_some_and(|p| !p.is_empty()) || b.max_downloads.is_some_and(|m| m > 0) || b.notify == Some(true);
+    if adds_pro {
+        need_pro(&st)?;
+    }
+    if b.password.as_deref().is_some_and(|p| !p.is_empty() && p.chars().count() < 4) {
+        return Err(ApiErr::bad("密碼至少 4 個字"));
+    }
+    let new_pw = match b.password.clone() {
+        Some(p) if !p.is_empty() => {
+            let r = tokio::task::spawn_blocking(move || hash_link_password(&p)).await.map_err(|e| ApiErr::internal(e.to_string()))?;
+            Some(Some(r))
+        }
+        Some(_) => Some(None),
+        None => None,
+    };
+    st.update(|c| {
+        let l = c.links.iter_mut().find(|l| l.token == b.token && (w.is_admin() || l.by == w.name)).ok_or_else(ApiErr::not_found)?;
+        if let Some(pw) = new_pw {
+            (l.pw_hash, l.pw_salt) = match pw {
+                Some((h, s)) => (Some(h), Some(s)),
+                None => (None, None),
+            };
+        }
+        if let Some(m) = b.max_downloads {
+            l.max_downloads = (m > 0).then_some(m);
+        }
+        if let Some(n) = b.notify {
+            l.notify = n;
+        }
+        Ok(())
+    })?;
+    st.monitor.log(&w, "修改分享連結", b.token.chars().take(6).collect::<String>());
+    Ok(Json(json!({ "ok": true })))
 }
 
 pub async fn link_list(State(st): St, Who(w): Who) -> R {
@@ -235,7 +392,7 @@ pub async fn link_list(State(st): St, Who(w): Who) -> R {
         .links
         .iter()
         .filter(|l| w.is_admin() || l.by == w.name)
-        .map(|l| json!({ "link": l, "expired": l.expires.is_some_and(|e| e < now), "url": format!("{}/s/{}", public_base(&st), l.token) }))
+        .map(|l| json!({ "link": link_json(l), "expired": l.expires.is_some_and(|e| e < now) || l.used_up(), "url": format!("{}/s/{}", public_base(&st), l.token) }))
         .collect();
     Ok(Json(json!({ "links": links })))
 }
@@ -271,9 +428,114 @@ fn link_visitor(w: &Ident, l: &Link) -> Ident {
     Ident { name: format!("分享連結「{}」", l.label), ..w.clone() }
 }
 
+/// 記一次瀏覽 / 下載（下載會算進次數上限）
+fn bump(st: &AppState, token: &str, download: bool) {
+    let _ = st.update(|c| {
+        if let Some(l) = c.links.iter_mut().find(|l| l.token == token) {
+            l.last_access = crate::monitor::now_secs();
+            if download {
+                l.downloads += 1;
+            } else {
+                l.views += 1;
+            }
+        }
+        Ok(())
+    });
+}
+
+/// 下載通知（Pro）：同一個連結每分鐘最多通知一次，避免洗版
+fn notify_download(st: &AppState, l: &Link, what: &str, who: &Ident) {
+    if !l.notify {
+        return;
+    }
+    static LAST: std::sync::Mutex<Option<std::collections::HashMap<String, Instant>>> = std::sync::Mutex::new(None);
+    let mut g = LAST.lock().unwrap();
+    let m = g.get_or_insert_with(Default::default);
+    if m.get(&l.token).is_some_and(|t| t.elapsed() < Duration::from_secs(60)) {
+        return;
+    }
+    m.insert(l.token.clone(), Instant::now());
+    let left = l.max_downloads.map(|mx| format!("（還剩 {} 次）", mx.saturating_sub(l.downloads + 1))).unwrap_or_default();
+    crate::desktop::notify(
+        &format!("「{}」有人下載", l.label),
+        &format!("{what}・{} {}{left}", who.device, who.ip.map(|i| i.to_string()).unwrap_or_default()),
+    );
+    let _ = st;
+}
+
+/// 有密碼的連結：沒解鎖就拒絕
+fn check_unlocked(st: &AppState, l: &Link, headers: &HeaderMap) -> Result<(), ApiErr> {
+    if unlocked(st, l, headers) {
+        Ok(())
+    } else {
+        Err(ApiErr(StatusCode::UNAUTHORIZED, "需要密碼".into()))
+    }
+}
+
+#[derive(Deserialize)]
+pub struct UnlockB {
+    password: String,
+}
+
+/// POST /api/s/{token}/unlock {password}
+pub async fn public_unlock(State(st): St, Who(w): Who, AxPath(token): AxPath<String>, Json(b): Json<UnlockB>) -> R<Response> {
+    let (l, _) = link_dir(&st, &token)?;
+    let (Some(h), Some(salt)) = (l.pw_hash.clone(), l.pw_salt.clone()) else {
+        return Ok(Json(json!({ "ok": true })).into_response());
+    };
+    // 同一個連結 10 分鐘內錯 10 次就暫停 10 分鐘（防止同時大量猜測）
+    static FAILS: std::sync::Mutex<Option<std::collections::HashMap<String, (u32, Instant)>>> = std::sync::Mutex::new(None);
+    const WINDOW: Duration = Duration::from_secs(600);
+    {
+        let mut g = FAILS.lock().unwrap();
+        let m = g.get_or_insert_with(Default::default);
+        m.retain(|_, (_, t)| t.elapsed() < WINDOW);
+        let e = m.entry(token.clone()).or_insert((0, Instant::now()));
+        if e.0 >= 10 {
+            return Err(ApiErr(StatusCode::TOO_MANY_REQUESTS, "密碼錯太多次，請 10 分鐘後再試".into()));
+        }
+        // 先算進去再檢查：同時湧入的請求也不會超過 10 次
+        e.0 += 1;
+    }
+    let pw = b.password;
+    let ok = tokio::task::spawn_blocking(move || {
+        let calc = crate::auth::hash_password(&pw, &salt);
+        calc.len() == h.len() && calc.bytes().zip(h.bytes()).fold(0u8, |a, (x, y)| a | (x ^ y)) == 0
+    })
+    .await
+    .unwrap_or(false);
+    if !ok {
+        if FAILS.lock().unwrap().as_ref().and_then(|m| m.get(&token)).is_some_and(|(n, _)| *n == 10) {
+            crate::diag::warn(format!("分享連結「{}」密碼錯太多次，暫停 10 分鐘", l.label));
+        }
+        st.monitor.log(&link_visitor(&w, &l), "分享連結密碼錯誤", l.label.clone());
+        tokio::time::sleep(Duration::from_millis(900)).await; // 降低暴力猜測速度
+        return Err(ApiErr(StatusCode::UNAUTHORIZED, "密碼不正確".into()));
+    }
+    // 密碼對了：清除這個連結的錯誤次數
+    if let Some(m) = FAILS.lock().unwrap().as_mut() {
+        m.remove(&token);
+    }
+    let cookie = format!(
+        "{}={}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000",
+        unlock_cookie_name(&l.token),
+        unlock_value(&st, &l)
+    );
+    let mut r = Json(json!({ "ok": true })).into_response();
+    if let Ok(v) = HeaderValue::from_str(&cookie) {
+        r.headers_mut().insert(header::SET_COOKIE, v);
+    }
+    Ok(r)
+}
+
 /// GET /api/s/{token}：公開相簿頁要的資料
-pub async fn public_info(State(st): St, AxPath(token): AxPath<String>) -> R {
+pub async fn public_info(State(st): St, AxPath(token): AxPath<String>, headers: HeaderMap) -> R<Response> {
     let (l, dir) = link_dir(&st, &token)?;
+    if !unlocked(&st, &l, &headers) {
+        // 只透露名稱，讓頁面顯示密碼輸入框
+        return Ok((StatusCode::UNAUTHORIZED, Json(json!({ "locked": true, "label": l.label, "by": l.by }))).into_response());
+    }
+    bump(&st, &token, false);
     let hide = st.cfg.read().unwrap().hide_system_files;
     let st2 = st.clone();
     let d2 = dir.clone();
@@ -307,14 +569,17 @@ pub async fn public_info(State(st): St, AxPath(token): AxPath<String>) -> R {
         "label": l.label,
         "by": l.by,
         "expires": l.expires,
+        "downloads_left": l.max_downloads.map(|m| m.saturating_sub(l.downloads)),
         "items": &*items,
         "files": others,
-    })))
+    }))
+    .into_response())
 }
 
 /// GET /s/{token}/f/... 與 /s/{token}/t/...
 pub async fn public_file(State(st): St, Who(w): Who, AxPath((token, kind, rest)): AxPath<(String, String, String)>, req: Request) -> R<Response> {
     let (l, dir) = link_dir(&st, &token)?;
+    check_unlocked(&st, &l, req.headers())?;
     let p = link_file(&dir, &rest)?;
     if !p.is_file() {
         return Err(ApiErr::not_found());
@@ -325,6 +590,8 @@ pub async fn public_file(State(st): St, Who(w): Who, AxPath((token, kind, rest))
             let dl = req.uri().query().is_some_and(|q| q.split('&').any(|kv| kv == "dl=1"));
             if dl {
                 st.monitor.log(&link_visitor(&w, &l), "下載", format!("/{}/{}/{}", l.share, l.rel, rest));
+                notify_download(&st, &l, &rest, &w);
+                bump(&st, &token, true);
             }
             let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let mut resp = tower_http::services::ServeFile::new(&p).oneshot(req).await.unwrap_or_else(|e| match e {}).map(Body::new);
@@ -342,8 +609,11 @@ pub async fn public_file(State(st): St, Who(w): Who, AxPath((token, kind, rest))
 }
 
 /// POST /s/{token}/zip → 整個相簿打包下載
-pub async fn public_zip(State(st): St, Who(w): Who, AxPath(token): AxPath<String>) -> R {
+pub async fn public_zip(State(st): St, Who(w): Who, AxPath(token): AxPath<String>, headers: HeaderMap) -> R {
     let (l, dir) = link_dir(&st, &token)?;
+    check_unlocked(&st, &l, &headers)?;
+    notify_download(&st, &l, "整本打包下載", &w);
+    bump(&st, &token, true);
     let root = std::fs::canonicalize(&dir)?;
     let hide = st.cfg.read().unwrap().hide_system_files;
     st.monitor.log(&link_visitor(&w, &l), "打包下載", format!("{}.zip", l.label));

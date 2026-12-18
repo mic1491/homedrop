@@ -38,7 +38,7 @@ fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
-fn sign(secret: &str, payload: &str) -> String {
+pub fn sign(secret: &str, payload: &str) -> String {
     let mut mac = hmac::Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("hmac key");
     mac.update(payload.as_bytes());
     hex::encode(mac.finalize().into_bytes())

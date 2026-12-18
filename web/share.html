@@ -47,13 +47,42 @@ const fmtSize = (b) => { if (b < 1024) return b + ' B'; const u = ['KB', 'MB', '
 const WEB = /\.(jpe?g|png|gif|webp|avif|bmp)$/i;
 const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
 
+function load() {
 fetch(`/api/s/${token}`).then(async (r) => {
   const d = await r.json();
+  if (r.status === 401 && d.locked) return askPassword(d);
   if (!r.ok) throw new Error(d.error || '無法開啟');
-  return d;
-}).then(draw).catch((e) => {
+  return draw(d);
+}).catch((e) => {
   $('#app').innerHTML = `<div class="msg"><b>打不開這個分享</b>${esc(e.message)}<br><br>請確認連的是同一個 Wi-Fi，或向分享的人要新的連結。</div>`;
 });
+}
+load();
+
+function askPassword(d) {
+  document.title = `${d.label} · HomeDrop`;
+  $('#app').innerHTML = `
+    <div style="max-width:360px;margin:60px auto;text-align:center">
+      <img src="/icon.svg" alt="" style="width:72px;height:72px;border-radius:17px">
+      <h1 style="font-size:24px;margin:16px 0 4px">${esc(d.label)}</h1>
+      <p style="color:var(--text2);margin:0 0 22px">${esc(d.by)} 分享給你・🔒 需要密碼</p>
+      <div class="group" style="text-align:left;margin-bottom:14px"><div class="row"><input id="pw" class="left" type="password" placeholder="輸入密碼" autocomplete="current-password" style="text-align:left;flex:1;border:0;background:none;outline:none;font-size:17px;color:var(--text)"></div></div>
+      <button class="btn" id="go">打開</button>
+      <p id="err" style="color:var(--red);min-height:1.4em;margin-top:12px"></p>
+    </div>`;
+  const go = async () => {
+    $('#go').disabled = true;
+    const r = await fetch(`/api/s/${token}/unlock`, { method: 'POST', headers: { 'x-hd': '1', 'content-type': 'application/json' }, body: JSON.stringify({ password: $('#pw').value }) });
+    $('#go').disabled = false;
+    if (r.ok) return load();
+    const j = await r.json().catch(() => ({}));
+    $('#err').textContent = j.error || '密碼不正確';
+    $('#pw').select();
+  };
+  $('#go').onclick = go;
+  $('#pw').onkeydown = (e) => e.key === 'Enter' && go();
+  $('#pw').focus();
+}
 
 function draw(d) {
   document.title = `${d.label} · HomeDrop`;
@@ -62,7 +91,7 @@ function draw(d) {
   const exp = d.expires ? `・${new Date(d.expires * 1000).toLocaleDateString('zh-TW')} 前有效` : '';
   $('#app').innerHTML = `
     <div class="head"><img src="/icon.svg" alt=""><h1>${esc(d.label)}</h1></div>
-    <div class="meta">${esc(d.by)} 分享給你・${items.length - nV} 張照片${nV ? `・${nV} 部影片` : ''}${d.files.length ? `・${d.files.length} 個檔案` : ''}${exp}</div>
+    <div class="meta">${esc(d.by)} 分享給你・${items.length - nV} 張照片${nV ? `・${nV} 部影片` : ''}${d.files.length ? `・${d.files.length} 個檔案` : ''}${exp}${d.downloads_left != null ? `・還可下載 ${d.downloads_left} 次` : ''}</div>
     <div class="actrow"><button class="pill" id="zip">⬇︎ 全部下載（ZIP）</button></div>
     <div id="tl"></div>
     ${d.files.length ? `<div class="section-title">其他檔案</div><div class="group">${d.files.map((f) => `<a class="row" href="${fileUrl(f.p, true)}" style="text-decoration:none;color:inherit"><div class="grow"><div class="name">${esc(f.p)}</div><div class="sub">${fmtSize(f.s)}</div></div><span class="value" style="color:var(--blue)">下載</span></a>`).join('')}</div>` : ''}

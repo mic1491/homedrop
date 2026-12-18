@@ -11,6 +11,7 @@ mod diag;
 mod net;
 mod state;
 mod upload;
+mod license;
 mod media;
 mod photos;
 mod tls;
@@ -167,6 +168,10 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/photos", get(photos::timeline))
         .route("/links", get(photos::link_list).post(photos::link_create))
         .route("/links/delete", post(photos::link_delete))
+        .route("/links/update", post(photos::link_update))
+        .route("/s/{token}/unlock", post(photos::public_unlock))
+        .route("/admin/license", get(api::license_get).post(api::license_set))
+        .route("/admin/license/remove", post(api::license_remove))
         .route("/s/{token}", get(photos::public_info))
         .route("/backup", axum::routing::put(photos::backup_put))
         .route("/backup/check", get(photos::backup_check))
@@ -246,7 +251,31 @@ fn raise_fd_limit() {
     }
 }
 
+/// 開發者用：產生簽章金鑰、發 Pro 授權碼
+fn license_cli() {
+    let a: Vec<String> = std::env::args().collect();
+    let arg = |k: &str| a.iter().position(|x| x == k).and_then(|i| a.get(i + 1)).cloned();
+    let r = match a.get(1).map(String::as_str) {
+        Some("license-keygen") => license::cli_keygen(a.get(2).map(String::as_str).unwrap_or(".")),
+        Some("license-issue") => match (arg("--key"), arg("--email")) {
+            (Some(k), Some(e)) => license::cli_issue(&k, &e, arg("--days").and_then(|d| d.parse().ok())).map(|code| println!("{code}")),
+            _ => Err("用法：homedrop license-issue --key 私鑰檔 --email 信箱 [--days 天數]".into()),
+        },
+        Some("license-check") => match a.get(2) {
+            Some(k) => license::verify(k).map(|c| println!("有效：{c:?}")),
+            None => Err("用法：homedrop license-check 授權碼".into()),
+        },
+        _ => return,
+    };
+    if let Err(e) = r {
+        eprintln!("{e}");
+        std::process::exit(1);
+    }
+    std::process::exit(0);
+}
+
 fn main() {
+    license_cli();
     diag::install_panic_hook();
     #[cfg(unix)]
     raise_fd_limit();

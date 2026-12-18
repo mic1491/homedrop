@@ -78,6 +78,9 @@ pub struct Config {
     /// HTTPS 連接埠（0 = 一般連接埠 + 1）
     #[serde(default)]
     pub https_port: u16,
+    /// HomeDrop Pro 授權碼
+    #[serde(default)]
+    pub license: Option<String>,
     /// 相簿分享連結
     #[serde(default)]
     pub links: Vec<crate::photos::Link>,

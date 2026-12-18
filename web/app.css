@@ -323,3 +323,8 @@ kbd { font: 13px ui-monospace, Menlo, monospace; border: 1px solid var(--sep); b
 .photo-grid .cell .ic { width: 34px; height: 34px; opacity: .5; }
 @media (max-width: 500px) { .photo-grid { grid-template-columns: repeat(4, 1fr); } }
 .tabbar button { flex-basis: 110px; }
+
+/* Pro */
+.pro-badge { display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: .5px; color: #fff; background: linear-gradient(135deg, #ff9f0a, #ff375f); padding: 2px 6px; border-radius: 5px; vertical-align: 2px; }
+.pro-locked { opacity: .55; cursor: pointer; }
+.pro-locked * { pointer-events: none; }

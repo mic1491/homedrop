@@ -70,6 +70,7 @@ pub async fn me(State(st): St, Who(w): Who) -> Json<Value> {
         "guest_enabled": cfg.guest.enabled,
         "server_name": cfg.name,
         "os": std::env::consts::OS,
+        "pro": crate::license::active(&cfg).is_some(),
         "version": env!("CARGO_PKG_VERSION"),
         "developer": crate::DEVELOPER,
     }))
@@ -967,4 +968,48 @@ pub async fn https_policy(State(st): St, req: axum::extract::Request, next: axum
         return axum::response::Redirect::temporary(&target).into_response();
     }
     (StatusCode::FORBIDDEN, Json(json!({ "error": format!("已開啟安全連線，請改用 {target}"), "https": target }))).into_response()
+}
+
+// ───────── HomeDrop Pro 授權 ─────────
+
+pub async fn license_get(State(st): St, Who(w): Who) -> R {
+    need_admin(&w)?;
+    let c = st.cfg.read().unwrap();
+    let active = crate::license::active(&c);
+    let err = c.license.as_deref().and_then(|k| crate::license::verify(k).err());
+    Ok(Json(json!({
+        "pro": active.is_some(),
+        "email": active.as_ref().map(|a| a.e.clone()),
+        "expires": active.as_ref().and_then(|a| a.x),
+        "id": active.as_ref().map(|a| a.id.clone()),
+        "error": err,
+    })))
+}
+
+#[derive(Deserialize)]
+pub struct LicenseB {
+    key: String,
+}
+
+pub async fn license_set(State(st): St, Who(w): Who, Json(b): Json<LicenseB>) -> R {
+    need_admin(&w)?;
+    let claims = crate::license::verify(&b.key).map_err(ApiErr::bad)?;
+    let key: String = b.key.chars().filter(|c| !c.is_whitespace()).collect();
+    st.update(|c| {
+        c.license = Some(key.clone());
+        Ok(())
+    })?;
+    st.monitor.log(&w, "啟用 Pro", claims.e.clone());
+    crate::diag::info(format!("已啟用 HomeDrop Pro（授權 {}）", claims.id));
+    Ok(Json(json!({ "ok": true, "email": claims.e, "expires": claims.x })))
+}
+
+pub async fn license_remove(State(st): St, Who(w): Who) -> R {
+    need_admin(&w)?;
+    st.update(|c| {
+        c.license = None;
+        Ok(())
+    })?;
+    st.monitor.log(&w, "移除 Pro 授權", "");
+    Ok(Json(json!({ "ok": true })))
 }

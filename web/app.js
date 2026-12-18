@@ -1284,6 +1284,13 @@ async function renderSettings() {
   const local = S.me.local;
   view().innerHTML = `
     ${!S.me.signed_in || S.me.local ? '' : ''}
+    <div class="section-title">HomeDrop Pro</div>
+    <div class="group">
+      ${S.me.pro
+        ? `<button class="row has-icon" id="proInfo"><span class="ic" style="background:linear-gradient(135deg,#ff9f0a,#ff375f)">${I.select}</span><div class="grow">Pro 已啟用 ${PRO}<div class="sub" id="proSub">感謝支持！</div></div>${I.chev}</button>`
+        : `<button class="row has-icon" id="proUp"><span class="ic" style="background:linear-gradient(135deg,#ff9f0a,#ff375f)">${I.select}</span><div class="grow">升級 Pro<div class="sub">分享連結加密碼、限制下載次數、下載通知</div></div>${I.chev}</button>`}
+    </div>
+
     <div class="section-title">一般</div>
     <div class="group">
       <button class="row has-icon" id="sName"><span class="ic ic-blue">${I.tag}</span><div class="grow">名稱</div><span class="value">${esc(A.name)}</span>${I.chev}</button>
@@ -1340,6 +1347,18 @@ async function renderSettings() {
 
   const set = (body) => api('POST', '/api/admin/settings', body).then((r) => { toast('已儲存'); return r; }).catch((e) => { fail(e); renderSettings(); });
   $('#sHide').onchange = (e) => set({ hide_system_files: e.target.checked });
+  const up = $('#proUp');
+  if (up) up.onclick = proSheet;
+  const pi = $('#proInfo');
+  if (pi) {
+    api('GET', '/api/admin/license').then((l) => { const el = $('#proSub'); if (el && l.email) el.textContent = `${l.email}${l.expires ? '・' + new Date(l.expires * 1000).toLocaleDateString('zh-TW') + ' 到期' : '・永久授權'}`; }).catch(() => {});
+    pi.onclick = () => actionSheet('HomeDrop Pro', [
+      { label: '更換授權碼', icon: I.lock, run: enterLicense },
+      { label: '移除這台電腦的授權', icon: I.trash, danger: true, run: () => confirmSheet('移除後 Pro 功能就不能用了（已設定密碼的連結仍然受保護）', '移除授權', async () => {
+        try { await api('POST', '/api/admin/license/remove'); await loadMe(); toast('已移除'); renderSettings(); } catch (e) { fail(e); }
+      }) },
+    ]);
+  }
   $('#sSleep').onchange = (e) => set({ prevent_sleep: e.target.checked });
   $('#sLocal').onchange = (e) => set({ local_admin: e.target.checked });
   $('#gOn').onchange = async (e) => { await set({ guest_enabled: e.target.checked }); await loadMe(); renderSettings(); };
@@ -1593,12 +1612,70 @@ function linkSheet(parts) {
     <div class="group"><div class="row"><div style="width:70px">名稱</div><input class="left" id="ln" value="${esc(parts[parts.length - 1])}"></div></div>
     <div class="section-title">有效期限</div>
     <div class="segmented" id="ld">${[[1, '1 天'], [7, '7 天'], [30, '30 天'], [0, '不過期']].map(([v, l]) => `<button type="button" data-d="${v}" class="${v === 7 ? 'on' : ''}">${l}</button>`).join('')}</div>
+    ${proLinkOptions()}
   `, async (sh) => {
     const days = +$('#ld .on', sh).dataset.d;
-    const r = await api('POST', '/api/links', { path: vpath(parts), days, label: $('#ln', sh).value.trim() });
+    const r = await api('POST', '/api/links', { path: vpath(parts), days, label: $('#ln', sh).value.trim(), ...readProOptions(sh) });
     setTimeout(() => showLink(r.url, r.link.label, r.link.expires), 350);
   }, '建立');
   sh.querySelectorAll('#ld button').forEach((b) => (b.onclick = () => sh.querySelectorAll('#ld button').forEach((x) => x.classList.toggle('on', x === b))));
+  bindProOptions(sh);
+}
+
+const PRO = '<span class="pro-badge">PRO</span>';
+
+/** 分享連結的 Pro 選項（沒有 Pro 時看得到但不能用，點了會介紹升級） */
+function proLinkOptions(cur = {}) {
+  const pro = S.me.pro;
+  return `
+    <div class="section-title">進階保護 ${pro ? '' : PRO}</div>
+    <div class="group ${pro ? '' : 'pro-locked'}" id="proOpts">
+      <div class="row"><div style="width:96px">密碼</div><input class="left" id="lpw" type="password" autocomplete="new-password" placeholder="${cur.locked ? '已設定，留空不變' : '不設定'}" ${pro ? '' : 'disabled'}></div>
+      <div class="row"><div style="width:96px">下載次數</div><select id="lmax" ${pro ? '' : 'disabled'} style="flex:1;border:0;background:none;color:var(--text2);font-size:17px;text-align:right">
+        ${[[0, '不限'], [1, '1 次'], [3, '3 次'], [5, '5 次'], [10, '10 次'], [30, '30 次']].map(([v, l]) => `<option value="${v}" ${(cur.max_downloads || 0) === v ? 'selected' : ''}>${l}</option>`).join('')}
+      </select></div>
+      <div class="row"><div class="grow">有人下載時通知我<div class="sub">在這台電腦跳出通知</div></div>${sw('lnotify', !!cur.notify, !pro)}</div>
+    </div>
+    <div class="section-foot">${pro ? '下載次數用完，連結就自動失效。只看預覽不算下載。' : '密碼保護、下載次數上限、下載通知是 HomeDrop Pro 的功能。'}</div>`;
+}
+function readProOptions(sh) {
+  if (!S.me.pro) return {};
+  return { password: $('#lpw', sh).value, max_downloads: +$('#lmax', sh).value || null, notify: $('#lnotify', sh).checked };
+}
+function bindProOptions(sh) {
+  const box = $('#proOpts', sh);
+  if (box && !S.me.pro) box.onclick = () => proSheet();
+}
+
+/** 升級說明 */
+function proSheet() {
+  const sh = openSheet(`
+    <div class="grabber"></div>
+    <div class="form-head"><span></span><b>HomeDrop Pro</b><button class="x">關閉</button></div>
+    <div class="form-body">
+      <div style="text-align:center;margin:6px 0 18px"><img src="/icon.svg" alt="" style="width:64px;height:64px;border-radius:15px"><div style="font-size:22px;font-weight:700;margin-top:8px">升級 HomeDrop Pro</div><div class="sub" style="color:var(--text2)">免費版的功能全部保留，Pro 再多這些：</div></div>
+      <div class="group">
+        <div class="row has-icon"><span class="ic ic-orange">${I.lock}</span><div class="grow">分享連結加密碼<div class="sub">知道密碼的人才看得到</div></div></div>
+        <div class="row has-icon"><span class="ic ic-teal">${I.download}</span><div class="grow">限制下載次數<div class="sub">下載完指定次數，連結自動失效</div></div></div>
+        <div class="row has-icon"><span class="ic ic-pink">${I.phone}</span><div class="grow">有人下載時通知你<div class="sub">誰、什麼時候、下載了哪個檔案</div></div></div>
+      </div>
+      <div class="section-foot" style="text-align:center;margin-top:12px">更多 Pro 功能陸續推出（出門在外也能連、手機 App 背景備份）</div>
+      ${S.me.admin ? `<div class="group" style="margin-top:20px"><button class="row action" id="pEnter" style="justify-content:center">${I.lock.replace('<svg', '<svg width="20" height="20"')} 我有授權碼</button></div>` : '<div class="section-foot" style="text-align:center">請聯絡管理員升級。</div>'}
+    </div>`, 'form');
+  $('.x', sh).onclick = closeSheet;
+  const e = $('#pEnter', sh);
+  if (e) e.onclick = () => { closeSheet(); setTimeout(enterLicense, 350); };
+}
+
+function enterLicense() {
+  formSheet('輸入授權碼', `
+    <div class="group" style="margin-top:8px"><div class="row"><input class="left" id="lk" placeholder="HDPRO-…" autocapitalize="off" autocorrect="off" spellcheck="false"></div></div>
+    <div class="section-foot">購買後會收到一組以 HDPRO- 開頭的授權碼，整段貼上即可。驗證不需要連網。</div>`, async (sh) => {
+    const r = await api('POST', '/api/admin/license', { key: $('#lk', sh).value.trim() });
+    await loadMe();
+    toast(`已啟用 Pro（${r.email}）`);
+    if (S.tab === 'settings') renderSettings();
+  }, '啟用');
 }
 
 function showLink(url, label, expires) {
@@ -1615,18 +1692,35 @@ function showLink(url, label, expires) {
   $('#lcopy', sh).onclick = () => copyText(url);
 }
 
+function editLinkSheet(l) {
+  const sh = formSheet(l.label, proLinkOptions(l), async (sh) => {
+    const o = readProOptions(sh);
+    const body = { token: l.token, max_downloads: o.max_downloads || 0, notify: o.notify };
+    if (o.password) body.password = o.password;
+    await api('POST', '/api/links/update', body);
+    toast('已更新');
+    renderLinks();
+  }, '儲存');
+  bindProOptions(sh);
+}
+
 async function renderLinks() {
   setNav({ title: '分享連結', back: { label: '設定', run: () => go('#/settings') } });
   view().innerHTML = '<div class="spinner"></div>';
   let d;
   try { d = await api('GET', '/api/links'); } catch (e) { return fail(e); }
-  view().innerHTML = d.links.length ? `<div class="group">${d.links.map((x, i) => `<button class="row has-icon" data-i="${i}"><span class="ic ${x.expired ? 'ic-gray' : 'ic-teal'}">${I.shareOut}</span><div class="grow"><div class="name">${esc(x.link.label)}</div><div class="sub">/${esc(x.link.share)}${x.link.rel ? '/' + esc(x.link.rel) : ''}・${esc(x.link.by)} 建立・${x.expired ? '已過期' : x.link.expires ? new Date(x.link.expires * 1000).toLocaleDateString('zh-TW') + ' 到期' : '不過期'}</div></div>${I.chev}</button>`).join('')}</div>
+  const stat = (l) => `瀏覽 ${l.views} 次・下載 ${l.downloads}${l.max_downloads ? ' / ' + l.max_downloads : ''} 次${l.last_access ? '・最近 ' + fmtDate(l.last_access) : ''}`;
+  view().innerHTML = d.links.length ? `<div class="group">${d.links.map((x, i) => `<button class="row has-icon" data-i="${i}"><span class="ic ${x.expired ? 'ic-gray' : x.link.locked ? 'ic-orange' : 'ic-teal'}">${x.link.locked ? I.lock : I.shareOut}</span><div class="grow"><div class="name">${esc(x.link.label)}${x.link.notify ? ' 🔔' : ''}</div><div class="sub">/${esc(x.link.share)}${x.link.rel ? '/' + esc(x.link.rel) : ''}・${esc(x.link.by)} 建立・${x.expired ? '已失效' : x.link.expires ? new Date(x.link.expires * 1000).toLocaleDateString('zh-TW') + ' 到期' : '不過期'}</div><div class="sub">${stat(x.link)}</div></div>${I.chev}</button>`).join('')}</div>
     <div class="section-foot">在「檔案」或「相簿」裡的資料夾選單可以建立新的分享連結。</div>`
     : `<div class="empty">${I.shareOut.replace('<svg', '<svg width="64" height="64" style="stroke-width:1.5;color:#c4c4c7"')}<b>還沒有分享連結</b>在資料夾的選單選「建立分享連結」</div>`;
   view().querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => {
     const x = d.links[+b.dataset.i];
     actionSheet(x.link.label, [
       ...(x.expired ? [] : [{ label: '顯示連結與 QR Code', icon: I.shareOut, run: () => showLink(x.url, x.link.label, x.link.expires) }]),
+      { label: S.me.pro ? '密碼、下載次數、通知' : '加上密碼、下載限制（PRO）', icon: I.lock, run: () => (S.me.pro ? editLinkSheet(x.link) : proSheet()) },
+      ...(x.link.locked ? [{ label: '移除密碼', icon: I.lock, run: async () => {
+        try { await api('POST', '/api/links/update', { token: x.link.token, password: '' }); toast('已移除密碼'); renderLinks(); } catch (e) { fail(e); }
+      } }] : []),
       { label: '取消分享', icon: I.trash, danger: true, run: async () => {
         try { await api('POST', '/api/links/delete', { token: x.link.token }); toast('已取消，連結立即失效'); renderLinks(); } catch (e) { fail(e); }
       } },
