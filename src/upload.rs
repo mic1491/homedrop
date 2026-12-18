@@ -184,6 +184,21 @@ pub async fn put(
 
     // 完成：決定最終檔名（同名就自動加 (2)）、補上原始修改時間、改名
     let mut target = t.final_path.clone();
+    if !q.overwrite {
+        let (st2, dir, part) = (st.clone(), t.final_path.parent().unwrap().to_path_buf(), t.part.clone());
+        let dup = tokio::task::spawn_blocking(move || crate::media::find_duplicate(&st2.media, &dir, &part)).await.ok().flatten();
+        if let Some(d) = dup {
+            let _ = tokio::fs::remove_file(&t.part).await;
+            st.untrack_part(&t.part);
+            return Ok(Json(json!({
+                "done": true,
+                "duplicate": true,
+                "name": d.file_name().unwrap_or_default().to_string_lossy(),
+                "size": size,
+            }))
+            .into_response());
+        }
+    }
     if tokio::fs::try_exists(&target).await.unwrap_or(false) && !(q.overwrite && w.can_write()) {
         target = unique_name(&target);
     }
@@ -195,6 +210,7 @@ pub async fn put(
     tokio::fs::rename(&t.part, &target).await?;
     st.untrack_part(&t.part);
     st.monitor.log(&w, "上傳", format!("{}/{}（{}）", q.path.trim_end_matches('/'), q.name, human(size)));
+    crate::photos::invalidate(&st);
     Ok(Json(json!({
         "done": true,
         "name": target.file_name().unwrap().to_string_lossy(),

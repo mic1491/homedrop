@@ -312,3 +312,14 @@ kbd { font: 13px ui-monospace, Menlo, monospace; border: 1px solid var(--sep); b
 .offline .dot { width: 8px; height: 8px; border-radius: 50%; background: #fff; animation: blink 1s infinite; }
 @keyframes blink { 50% { opacity: .2; } }
 .uploads li.retry .s { color: var(--orange); }
+
+/* 縮圖：載入成功才蓋掉圖示 */
+.thumb { background-size: cover; background-position: center; position: relative; }
+.ic.thumb.loaded > svg { display: none; }
+.grid .cell.thumb.loaded > .ic, .grid .cell.thumb.loaded > span:not(.ic) { display: none; }
+.grid .cell .vbadge, .photo-grid .vbadge { position: absolute; left: 6px; bottom: 5px; color: #fff; font-size: 12px; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+.photo-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 2px; }
+.photo-grid .cell { border-radius: 0; }
+.photo-grid .cell .ic { width: 34px; height: 34px; opacity: .5; }
+@media (max-width: 500px) { .photo-grid { grid-template-columns: repeat(4, 1fr); } }
+.tabbar button { flex-basis: 110px; }

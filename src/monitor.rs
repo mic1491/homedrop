@@ -168,6 +168,12 @@ fn transfer_info(req: &Request) -> Option<(String, &'static str)> {
             .unwrap_or_default();
         return Some((name.rsplit('/').next().unwrap_or("").to_string(), "up"));
     }
+    if path == "/api/backup" && m == "PUT" {
+        return Some(("（手機自動備份）".into(), "up"));
+    }
+    if path.starts_with("/s/") && path.contains("/f/") && m == "GET" {
+        return Some((last(&decoded()), "down"));
+    }
     if path == "/api/upload-batch" && m == "PUT" {
         return Some(("（多個小檔案）".into(), "up"));
     }

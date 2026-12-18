@@ -278,6 +278,7 @@ pub async fn delete(State(st): St, Who(w): Who, Json(b): Json<DeleteB>) -> R {
         st.monitor.log(&w, "刪除", format!("/{}/{}（移到垃圾桶）", r.share.name, r.rel.join("/")));
         n += 1;
     }
+    crate::photos::invalidate(&st);
     Ok(Json(json!({ "ok": true, "deleted": n, "trash": true })))
 }
 
@@ -949,6 +950,8 @@ pub async fn https_policy(State(st): St, req: axum::extract::Request, next: axum
     let path = req.uri().path();
     let open = path == "/ca"
         || path.starts_with("/ca/")
+        || path.starts_with("/s/")
+        || path.starts_with("/api/s/")
         || path == "/api/ca-info"
         || path == "/api/ping"
         || path == "/app.css"

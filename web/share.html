@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>分享的相簿 · HomeDrop</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css">
+<style>
+  .wrap { max-width: 1000px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 16px) 12px 60px; }
+  .head { display: flex; align-items: center; gap: 12px; margin: 4px 4px 6px; }
+  .head img { width: 40px; height: 40px; border-radius: 10px; }
+  .head h1 { font-size: 26px; margin: 0; line-height: 1.2; }
+  .meta { color: var(--text2); font-size: 14px; margin: 0 4px 14px; }
+  .actrow { display: flex; gap: 10px; margin: 0 4px 6px; flex-wrap: wrap; }
+  .actrow .pill { cursor: pointer; }
+  .mh { font-size: 13px; color: var(--text2); margin: 18px 4px 8px; }
+  .g { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 2px; }
+  .g button { aspect-ratio: 1; background: var(--fill) center/cover no-repeat; position: relative; border: 0; padding: 0; cursor: pointer; }
+  .g button b { position: absolute; left: 6px; bottom: 5px; color: #fff; font-size: 12px; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+  @media (max-width: 500px) { .g { grid-template-columns: repeat(4, 1fr); } }
+  .lb { position: fixed; inset: 0; z-index: 50; background: #000; display: flex; flex-direction: column; }
+  .lb-top, .lb-bot { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; color: #fff; gap: 10px; }
+  .lb-top { padding-top: calc(env(safe-area-inset-top) + 10px); }
+  .lb-bot { padding-bottom: calc(env(safe-area-inset-bottom) + 12px); justify-content: center; }
+  .lb-top button, .lb-bot a { color: #0a84ff; font-weight: 600; background: none; border: 0; font-size: 17px; text-decoration: none; }
+  .lb-body { flex: 1; display: grid; place-items: center; min-height: 0; position: relative; }
+  .lb-body img, .lb-body video { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .nav-btn { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,.15); color: #fff; border: 0; font-size: 22px; }
+  .nav-btn.p { left: 10px; } .nav-btn.n { right: 10px; }
+  .msg { text-align: center; color: var(--text2); padding: 80px 20px; }
+  .msg b { display: block; color: var(--text); font-size: 20px; margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><div class="spinner"></div></div>
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const token = location.pathname.split('/').filter(Boolean)[1] || '';
+const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
+const fileUrl = (p, dl) => `/s/${token}/f/${enc(p)}${dl ? '?dl=1' : ''}`;
+const thumbUrl = (p) => `/s/${token}/t/${enc(p)}`;
+const fmtSize = (b) => { if (b < 1024) return b + ' B'; const u = ['KB', 'MB', 'GB']; let i = -1; do { b /= 1024; i++; } while (b >= 1024 && i < 2); return b.toFixed(b >= 100 ? 0 : 1) + ' ' + u[i]; };
+const WEB = /\.(jpe?g|png|gif|webp|avif|bmp)$/i;
+const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+
+fetch(`/api/s/${token}`).then(async (r) => {
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.error || '無法開啟');
+  return d;
+}).then(draw).catch((e) => {
+  $('#app').innerHTML = `<div class="msg"><b>打不開這個分享</b>${esc(e.message)}<br><br>請確認連的是同一個 Wi-Fi，或向分享的人要新的連結。</div>`;
+});
+
+function draw(d) {
+  document.title = `${d.label} · HomeDrop`;
+  const items = d.items;
+  const nV = items.filter((x) => x.v).length;
+  const exp = d.expires ? `・${new Date(d.expires * 1000).toLocaleDateString('zh-TW')} 前有效` : '';
+  $('#app').innerHTML = `
+    <div class="head"><img src="/icon.svg" alt=""><h1>${esc(d.label)}</h1></div>
+    <div class="meta">${esc(d.by)} 分享給你・${items.length - nV} 張照片${nV ? `・${nV} 部影片` : ''}${d.files.length ? `・${d.files.length} 個檔案` : ''}${exp}</div>
+    <div class="actrow"><button class="pill" id="zip">⬇︎ 全部下載（ZIP）</button></div>
+    <div id="tl"></div>
+    ${d.files.length ? `<div class="section-title">其他檔案</div><div class="group">${d.files.map((f) => `<a class="row" href="${fileUrl(f.p, true)}" style="text-decoration:none;color:inherit"><div class="grow"><div class="name">${esc(f.p)}</div><div class="sub">${fmtSize(f.s)}</div></div><span class="value" style="color:var(--blue)">下載</span></a>`).join('')}</div>` : ''}
+    ${!items.length && !d.files.length ? '<div class="msg"><b>這裡是空的</b></div>' : ''}`;
+  $('#zip').onclick = async () => {
+    const r = await fetch(`/s/${token}/zip`, { method: 'POST' });
+    const j = await r.json();
+    if (j.url) location.href = j.url;
+  };
+  // 依月份分組，捲動時才載入縮圖
+  const tl = $('#tl');
+  let last = '', grid;
+  const obs = new IntersectionObserver((es) => es.forEach((e) => {
+    if (!e.isIntersecting) return;
+    obs.unobserve(e.target);
+    const img = new Image();
+    img.onload = () => (e.target.style.backgroundImage = `url("${e.target.dataset.src}")`);
+    img.src = e.target.dataset.src;
+  }), { rootMargin: '400px' });
+  items.forEach((it, i) => {
+    const dt = new Date(it.t * 1000);
+    const m = `${dt.getFullYear()} 年 ${dt.getMonth() + 1} 月`;
+    if (m !== last) {
+      last = m;
+      tl.insertAdjacentHTML('beforeend', `<div class="mh">${m}</div>`);
+      grid = document.createElement('div');
+      grid.className = 'g';
+      tl.appendChild(grid);
+    }
+    const b = document.createElement('button');
+    b.dataset.src = thumbUrl(it.p);
+    b.innerHTML = it.v ? '<b>▶</b>' : '';
+    b.onclick = () => open(items, i);
+    grid.appendChild(b);
+    obs.observe(b);
+  });
+}
+
+function open(items, i) {
+  const lb = document.createElement('div');
+  lb.className = 'lb';
+  document.body.appendChild(lb);
+  document.body.style.overflow = 'hidden';
+  const close = () => { lb.remove(); document.body.style.overflow = ''; removeEventListener('keydown', key); };
+  const key = (e) => { if (e.key === 'Escape') close(); if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1); };
+  addEventListener('keydown', key);
+  const go = (d) => { const n = i + d; if (n >= 0 && n < items.length) { i = n; show(); } };
+  function show() {
+    const it = items[i];
+    const name = it.p.split('/').pop();
+    const canShow = WEB.test(name) || (isSafari && /\.(heic|heif)$/i.test(name));
+    const media = it.v
+      ? `<video src="${fileUrl(it.p)}" controls autoplay playsinline></video>`
+      : `<img src="${canShow ? fileUrl(it.p) : thumbUrl(it.p)}" alt="">`;
+    lb.innerHTML = `
+      <div class="lb-top"><button id="x">完成</button><div style="flex:1;text-align:center;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(name)}<div style="font-size:12px;color:#999">${new Date(it.t * 1000).toLocaleString('zh-TW', { dateStyle: 'medium', timeStyle: 'short' })}</div></div><span style="color:#888;font-size:13px">${i + 1}/${items.length}</span></div>
+      <div class="lb-body">${media}${i > 0 ? '<button class="nav-btn p">‹</button>' : ''}${i < items.length - 1 ? '<button class="nav-btn n">›</button>' : ''}</div>
+      <div class="lb-bot"><a href="${fileUrl(it.p, true)}">⬇︎ 下載原檔（${fmtSize(it.s)}）</a></div>`;
+    $('#x').onclick = close;
+    lb.querySelector('.p')?.addEventListener('click', () => go(-1));
+    lb.querySelector('.n')?.addEventListener('click', () => go(1));
+    let sx = null;
+    const body = lb.querySelector('.lb-body');
+    body.addEventListener('touchstart', (t) => (sx = t.touches[0].clientX), { passive: true });
+    body.addEventListener('touchend', (t) => { if (sx !== null) { const dx = t.changedTouches[0].clientX - sx; if (Math.abs(dx) > 60) go(dx < 0 ? 1 : -1); } sx = null; });
+  }
+  show();
+}
+</script>
+</body>
+</html>

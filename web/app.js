@@ -68,8 +68,8 @@ const I = {
 };
 
 const KINDS = {
-  image: 'jpg jpeg png gif webp heic heif bmp svg avif tif tiff',
-  video: 'mp4 mov m4v webm mkv avi wmv flv 3gp',
+  image: 'jpg jpeg png gif webp heic heif bmp svg avif tif tiff dng cr2 cr3 nef arw raf orf rw2',
+  video: 'mp4 mov m4v webm mkv avi wmv flv 3gp mts m2ts',
   audio: 'mp3 m4a aac wav flac ogg opus wma aiff',
   pdf: 'pdf',
   doc: 'doc docx pages rtf txt md odt',
@@ -84,7 +84,11 @@ for (const [k, v] of Object.entries(KINDS)) v.split(' ').forEach((e) => (EXT2KIN
 const ext = (n) => (n.includes('.') ? n.split('.').pop().toLowerCase() : '');
 const kindOf = (e) => (e.dir ? 'folder' : EXT2KIND[ext(e.name)] || 'file');
 const WEB_IMG = new Set('jpg jpeg png gif webp svg avif bmp'.split(' '));
-const canThumb = (e) => !e.dir && (WEB_IMG.has(ext(e.name)) || (ext(e.name) === 'heic' && isSafari()));
+const MEDIA = new Set('jpg jpeg png gif webp heic heif avif tif tiff bmp dng cr2 cr3 nef arw raf orf rw2 mp4 mov m4v 3gp mkv webm avi mts m2ts'.split(' '));
+const isMediaName = (n) => MEDIA.has(ext(n));
+const isVideoName = (n) => KINDS.video.split(' ').includes(ext(n)) || ['mts', 'm2ts'].includes(ext(n));
+const canThumb = (e) => !e.dir && isMediaName(e.name);
+const thumbUrl = (parts) => '/t/' + parts.map(encodeURIComponent).join('/');
 const isSafari = () => /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
 const isMobile = () => matchMedia('(pointer: coarse)').matches;
 
@@ -268,7 +272,7 @@ function setNav({ title, back, actions = [], search = false }) {
 }
 addEventListener('scroll', () => $('#nav').classList.toggle('scrolled', scrollY > 40), { passive: true });
 
-document.querySelectorAll('.tabbar button').forEach((b) => (b.onclick = () => go(b.dataset.tab === 'files' ? '#/files' : '#/' + b.dataset.tab)));
+document.querySelectorAll('.tabbar button').forEach((b) => (b.onclick = () => go(b.dataset.tab === 'files' ? '#/files' : b.dataset.tab === 'photos' ? '#/photos/' + (S.photoPath || []).map(encodeURIComponent).join('/') : '#/' + b.dataset.tab)));
 
 function go(hash) {
   if (location.hash === hash) route(); else location.hash = hash;
@@ -278,7 +282,7 @@ addEventListener('hashchange', route);
 function route() {
   const h = decodeURIComponent(location.hash.slice(1) || '/files');
   const [, tab, ...rest] = h.split('/');
-  S.tab = ['files', 'connect', 'settings'].includes(tab) ? tab : 'files';
+  S.tab = ['files', 'photos', 'connect', 'settings'].includes(tab) ? tab : 'files';
   document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.tab === S.tab));
   exitSelect(false);
   clearInterval(devicesTimer);
@@ -289,11 +293,14 @@ function route() {
     S.path = np;
     $('#search').value = S.search;
     renderFiles();
-  } else if (S.tab === 'connect') renderConnect();
+  } else if (S.tab === 'photos') renderPhotos(rest.filter(Boolean));
+  else if (S.tab === 'connect') renderConnect();
   else if (rest[0] === 'devices') renderDevices();
   else if (rest[0] === 'activity') renderActivity();
   else if (rest[0] === 'trash') renderTrash();
   else if (rest[0] === 'diag') renderDiag();
+  else if (rest[0] === 'links') renderLinks();
+  else if (rest[0] === 'backup') renderBackup();
   else if (rest[0] === 'help') renderHelp();
   else renderSettings();
 }
@@ -408,17 +415,16 @@ function drawEntries() {
       .map((e, i) => {
         const k = kindOf(e);
         const thumb = canThumb(e);
-        const st = thumb ? ` style="background-image:url('${fileUrl([...S.path, e.name]).replace(/'/g, '%27')}')"` : '';
-        return `<button class="cell ${thumb ? 'img' : ''}" data-i="${i}"${st}>${thumb ? '' : `<span class="ic ic-${k}">${I[k]}</span>`}<span>${esc(e.name)}</span>${sel ? `<i class="check ${S.selected.has(e.name) ? 'on' : ''}"></i>` : ''}</button>`;
+        return `<button class="cell ${thumb ? 'thumb' : ''}" data-i="${i}"${thumb ? ` data-src="${esc(thumbUrl([...S.path, e.name]))}"` : ''}><span class="ic ic-${k}">${I[k]}</span><span>${esc(e.name)}</span>${thumb && k === 'video' ? '<b class="vbadge">▶</b>' : ''}${sel ? `<i class="check ${S.selected.has(e.name) ? 'on' : ''}"></i>` : ''}</button>`;
       })
       .join('')}</div>${foot}`;
+    lazyThumbs();
   } else {
     view().innerHTML = `<div class="group">${list
       .map((e, i) => {
         const k = kindOf(e);
-        const thumb = canThumb(e) && e.size < 30e6;
-        const icon = thumb
-          ? `<span class="ic thumb" data-src="${esc(fileUrl([...S.path, e.name]))}"></span>`
+        const icon = canThumb(e)
+          ? `<span class="ic ic-${k} thumb" data-src="${esc(thumbUrl([...S.path, e.name]))}">${I[k]}</span>`
           : `<span class="ic ic-${k}">${I[k]}</span>`;
         const sub = e.dir ? fmtDate(e.mtime) : `${fmtSize(e.size)}・${fmtDate(e.mtime)}`;
         return `<div class="row file tap" data-i="${i}">${sel ? `<i class="check ${S.selected.has(e.name) ? 'on' : ''}"></i>` : ''}${icon}<div class="grow"><div class="name">${esc(e.name)}</div><div class="sub">${sub}</div></div>${
@@ -451,17 +457,20 @@ function longPress(el, fn) {
 }
 
 let thumbObs;
-function lazyThumbs() {
+/** 捲到附近才載入縮圖；載入成功才蓋掉圖示（做不出縮圖的檔案就維持圖示） */
+function lazyThumbs(root = view()) {
   thumbObs?.disconnect();
   thumbObs = new IntersectionObserver((ents) => {
     for (const en of ents) {
       if (!en.isIntersecting) continue;
       const el = en.target;
-      el.style.backgroundImage = `url("${el.dataset.src.replace(/"/g, '%22')}")`;
       thumbObs.unobserve(el);
+      const img = new Image();
+      img.onload = () => { el.style.backgroundImage = `url("${el.dataset.src.replace(/"/g, '%22')}")`; el.classList.add('loaded'); };
+      img.src = el.dataset.src;
     }
-  }, { rootMargin: '200px' });
-  view().querySelectorAll('.thumb').forEach((el) => thumbObs.observe(el));
+  }, { rootMargin: '300px' });
+  root.querySelectorAll('.thumb[data-src]').forEach((el) => thumbObs.observe(el));
 }
 
 $('#search').addEventListener('input', (e) => {
@@ -521,6 +530,8 @@ function itemSheet(e) {
   const acts = [];
   if (e.dir) {
     acts.push({ label: '開啟', icon: I.folder, run: () => goPath(p) });
+    acts.push({ label: '以相簿檢視', icon: I.image, run: () => go('#/photos/' + p.map(encodeURIComponent).join('/')) });
+    if (S.canWrite) acts.push({ label: '建立分享連結', icon: I.shareOut, run: () => linkSheet(p) });
     acts.push({ label: '下載為 ZIP', icon: I.zip, run: () => zipDownload(S.path, [e.name]) });
   }
   else {
@@ -715,15 +726,20 @@ function viewer(files, cur) {
   const step = (d) => { const n = idx + d; if (n >= 0 && n < files.length) { idx = n; draw(); } };
   function draw() {
     const e = files[idx];
-    const url = fileUrl([...S.path, e.name]);
+    const parts = e.parts || [...S.path, e.name];
+    const url = fileUrl(parts);
     const k = kindOf(e);
+    $('#vinfo', v)?.remove();
     let body;
-    if (k === 'image') body = `<img src="${esc(url)}" alt="">`;
+    // 瀏覽器看不懂的格式（HEIC、RAW…）先顯示伺服器做的縮圖
+    const webOk = WEB_IMG.has(ext(e.name)) || (isSafari() && ['heic', 'heif'].includes(ext(e.name)));
+    if (k === 'image' && !webOk) body = `<img src="${esc(thumbUrl(parts))}" alt=""><div style="position:absolute;bottom:12px;left:0;right:0;text-align:center;color:#aaa;font-size:13px">這個格式只能顯示預覽，下載後可看原圖</div>`;
+    else if (k === 'image') body = `<img src="${esc(url)}" alt="" onerror="this.onerror=null;this.src='${esc(thumbUrl(parts))}'">`;
     else if (k === 'video') body = `<video src="${esc(url)}" controls autoplay playsinline></video>`;
     else if (k === 'audio') body = `<audio src="${esc(url)}" controls autoplay></audio>`;
     else body = `<iframe src="${esc(url)}"></iframe>`;
     v.innerHTML = `
-      <div class="viewer-top"><button id="vx">完成</button><div class="t">${esc(e.name)}</div><span style="color:#888;font-size:13px">${idx + 1}/${files.length}</span></div>
+      <div class="viewer-top"><button id="vx">完成</button><div class="t">${esc(e.name)}${e.t ? `<div style="font-size:12px;color:#999;font-weight:400">${new Date(e.t * 1000).toLocaleString('zh-TW', { dateStyle: 'medium', timeStyle: 'short' })}</div>` : ''}</div><span style="color:#888;font-size:13px">${idx + 1}/${files.length}</span></div>
       <div class="viewer-body">${body}
         ${idx > 0 ? `<button class="viewer-nav prev">${I.back}</button>` : ''}
         ${idx < files.length - 1 ? `<button class="viewer-nav next">${I.fwd}</button>` : ''}
@@ -732,15 +748,19 @@ function viewer(files, cur) {
         <button id="vdl" title="下載">${I.download}</button>
         ${S.me.local && S.me.os === 'macos' ? `<button id="vad" title="AirDrop">${I.airdrop}</button>` : ''}
         ${canShareFiles() ? `<button id="vsh" title="分享">${I.shareOut}</button>` : ''}
-        <button id="vmore" title="更多">${I.more}</button>
+        <button id="vmore" title="${e.parts ? '在檔案中顯示' : '更多'}">${e.parts ? I.folder.replace('class="fill"', '') : I.more}</button>
       </div>`;
     $('#vx', v).onclick = close;
     $('.prev', v) && ($('.prev', v).onclick = () => step(-1));
     $('.next', v) && ($('.next', v).onclick = () => step(1));
-    $('#vdl', v).onclick = () => download([...S.path, e.name]);
-    $('#vad', v) && ($('#vad', v).onclick = () => airdrop([vpath([...S.path, e.name])]));
+    $('#vdl', v).onclick = () => download(parts);
+    $('#vad', v) && ($('#vad', v).onclick = () => airdrop([vpath(parts)]));
     $('#vsh', v) && ($('#vsh', v).onclick = () => shareFiles([e]));
-    $('#vmore', v).onclick = () => { close(); itemSheet(e); };
+    $('#vmore', v).onclick = () => {
+      close();
+      if (e.parts) goPath(e.parts.slice(0, -1)); // 相簿：跳到檔案所在的資料夾
+      else itemSheet(e);
+    };
     // 左右滑動切換
     let sx = null;
     const b = $('.viewer-body', v);
@@ -1294,6 +1314,8 @@ async function renderSettings() {
     <div class="group">
       <button class="row has-icon" data-go="#/settings/devices"><span class="ic ic-green">${I.phone}</span><div class="grow">連線中的裝置<div class="sub">誰連進來、正在傳什麼、封鎖</div></div>${I.chev}</button>
       <button class="row has-icon" data-go="#/settings/activity"><span class="ic ic-blue">${I.list}</span><div class="grow">活動紀錄<div class="sub">上傳、刪除、還原、登入…</div></div>${I.chev}</button>
+      <button class="row has-icon" data-go="#/settings/backup"><span class="ic ic-pink">${I.phone}</span><div class="grow">手機自動備份<div class="sub">照片影片自動存到這台電腦</div></div>${I.chev}</button>
+      <button class="row has-icon" data-go="#/settings/links"><span class="ic ic-teal">${I.shareOut}</span><div class="grow">分享連結<div class="sub">免登入的相簿連結</div></div>${I.chev}</button>
       <button class="row has-icon" data-go="#/settings/diag"><span class="ic ic-indigo">${I.code}</span><div class="grow">診斷紀錄<div class="sub">程式的錯誤與狀態，查問題用</div></div>${I.chev}</button>
       <button class="row has-icon" data-go="#/settings/trash"><span class="ic ic-gray">${I.trash}</span><div class="grow">垃圾桶<div class="sub">刪掉的檔案保留 ${A.trash_days ? A.trash_days + ' 天' : '到手動清空'}</div></div>${I.chev}</button>
     </div>
@@ -1492,6 +1514,240 @@ async function renderTrash() {
       toast('已清空'); renderTrash();
     } catch (err) { fail(err); }
   });
+}
+
+// ───────── 相簿 ─────────
+const PAGE = 240; // 一次畫幾張，捲到底再畫下一批
+
+async function renderPhotos(parts) {
+  if (!S.me.signed_in && !S.me.guest) return showLogin();
+  if (!parts.length) {
+    // 沒指定：只有一個分享就直接開，多個就讓使用者選
+    let shares;
+    try { shares = (await api('GET', '/api/shares')).shares; } catch (e) { return fail(e); }
+    if (shares.length === 1) return go('#/photos/' + encodeURIComponent(shares[0].name));
+    setNav({ title: '相簿' });
+    view().innerHTML = shares.length
+      ? `<div class="section-title">選擇要瀏覽的分享</div><div class="group">${shares.map((x) => `<button class="row has-icon" data-s="${esc(x.name)}"><span class="ic ic-green">${I.image}</span><div class="grow">${esc(x.name)}</div>${I.chev}</button>`).join('')}</div>`
+      : `<div class="empty">${I.emptyBox}<b>沒有可瀏覽的分享</b></div>`;
+    view().querySelectorAll('[data-s]').forEach((b) => (b.onclick = () => go('#/photos/' + encodeURIComponent(b.dataset.s))));
+    return;
+  }
+  S.photoPath = parts;
+  const title = parts[parts.length - 1];
+  const actions = [];
+  if (S.canWrite || S.me.can_write) actions.push({ icon: I.shareOut, label: '建立分享連結', run: () => linkSheet(parts) });
+  const back = parts.length > 1 ? { label: parts[parts.length - 2], run: () => go('#/photos/' + parts.slice(0, -1).map(encodeURIComponent).join('/')) } : null;
+  setNav({ title, back, actions });
+  view().innerHTML = '<div class="spinner"></div><div class="empty" style="padding-top:0">正在整理照片…第一次會比較久</div>';
+  let d;
+  try { d = await api('GET', '/api/photos?path=' + encodeURIComponent(vpath(parts))); } catch (e) { return fail(e); }
+  if (S.tab !== 'photos' || S.photoPath !== parts) return;
+  const items = d.items.map((x) => ({ name: x.p.split('/').pop(), parts: [...parts, ...x.p.split('/')], t: x.t, v: x.v, size: x.s, dir: false }));
+  if (!items.length) {
+    view().innerHTML = `<div class="empty">${I.image.replace('<svg', '<svg width="64" height="64" style="stroke-width:1.5;color:#c4c4c7"')}<b>這裡還沒有照片或影片</b>${S.canWrite || S.me.can_upload ? '到「檔案」上傳，或設定「手機自動備份」' : ''}</div>`;
+    return;
+  }
+  const nV = items.filter((x) => x.v).length;
+  view().innerHTML = `<div class="section-foot" style="margin:0 4px 10px">${items.length - nV} 張照片${nV ? `・${nV} 部影片` : ''}・依拍攝時間排列</div><div id="tl"></div><div id="more" style="height:40px"></div>`;
+  const tl = $('#tl');
+  let shown = 0, lastMonth = '', grid = null;
+  const month = (t) => { const x = new Date(t * 1000); return `${x.getFullYear()} 年 ${x.getMonth() + 1} 月`; };
+  const drawMore = () => {
+    const end = Math.min(items.length, shown + PAGE);
+    for (let i = shown; i < end; i++) {
+      const it = items[i];
+      const m = month(it.t);
+      if (m !== lastMonth) {
+        lastMonth = m;
+        const h = document.createElement('div');
+        h.className = 'section-title';
+        h.style.margin = '18px 4px 8px';
+        h.textContent = m;
+        tl.appendChild(h);
+        grid = document.createElement('div');
+        grid.className = 'grid photo-grid';
+        tl.appendChild(grid);
+      }
+      const b = document.createElement('button');
+      b.className = 'cell thumb';
+      b.dataset.src = thumbUrl(it.parts);
+      b.dataset.i = i;
+      b.innerHTML = `<span class="ic ic-${it.v ? 'video' : 'image'}">${it.v ? I.video : I.image}</span>${it.v ? '<b class="vbadge">▶</b>' : ''}`;
+      b.onclick = () => viewer(items, it);
+      grid.appendChild(b);
+    }
+    shown = end;
+    lazyThumbs(tl);
+    if (shown >= items.length) moreObs.disconnect();
+  };
+  const moreObs = new IntersectionObserver((en) => en[0].isIntersecting && drawMore(), { rootMargin: '600px' });
+  drawMore();
+  moreObs.observe($('#more'));
+}
+
+// ───────── 分享連結 ─────────
+function linkSheet(parts) {
+  const sh = formSheet('建立分享連結', `
+    <div class="section-foot" style="margin:6px 4px 12px">拿到連結的人<b>不用帳號</b>就能看、下載「${esc(parts[parts.length - 1])}」裡的照片和檔案（不能上傳或刪除）。要在同一個 Wi-Fi 才打得開。</div>
+    <div class="group"><div class="row"><div style="width:70px">名稱</div><input class="left" id="ln" value="${esc(parts[parts.length - 1])}"></div></div>
+    <div class="section-title">有效期限</div>
+    <div class="segmented" id="ld">${[[1, '1 天'], [7, '7 天'], [30, '30 天'], [0, '不過期']].map(([v, l]) => `<button type="button" data-d="${v}" class="${v === 7 ? 'on' : ''}">${l}</button>`).join('')}</div>
+  `, async (sh) => {
+    const days = +$('#ld .on', sh).dataset.d;
+    const r = await api('POST', '/api/links', { path: vpath(parts), days, label: $('#ln', sh).value.trim() });
+    setTimeout(() => showLink(r.url, r.link.label, r.link.expires), 350);
+  }, '建立');
+  sh.querySelectorAll('#ld button').forEach((b) => (b.onclick = () => sh.querySelectorAll('#ld button').forEach((x) => x.classList.toggle('on', x === b))));
+}
+
+function showLink(url, label, expires) {
+  const sh = openSheet(`
+    <div class="grabber"></div>
+    <div class="form-head"><span></span><b>${esc(label)}</b><button class="x">完成</button></div>
+    <div class="form-body" style="text-align:center">
+      <img src="/api/qr?text=${encodeURIComponent(url)}" alt="" style="width:200px;height:200px;border-radius:10px;background:#fff;padding:4px;margin:6px auto 10px;display:block">
+      <div class="mono" style="display:inline-block;margin-bottom:8px">${esc(url)}</div>
+      <div class="section-foot" style="margin:0 0 14px">${expires ? `${new Date(expires * 1000).toLocaleDateString('zh-TW')} 到期` : '不會過期'}・對方掃 QR Code 或打開連結就能看</div>
+      <div class="group"><button class="row action" id="lcopy" style="justify-content:center">${I.copy.replace('<svg', '<svg width="20" height="20"')} 複製連結</button></div>
+    </div>`, 'form');
+  $('.x', sh).onclick = closeSheet;
+  $('#lcopy', sh).onclick = () => copyText(url);
+}
+
+async function renderLinks() {
+  setNav({ title: '分享連結', back: { label: '設定', run: () => go('#/settings') } });
+  view().innerHTML = '<div class="spinner"></div>';
+  let d;
+  try { d = await api('GET', '/api/links'); } catch (e) { return fail(e); }
+  view().innerHTML = d.links.length ? `<div class="group">${d.links.map((x, i) => `<button class="row has-icon" data-i="${i}"><span class="ic ${x.expired ? 'ic-gray' : 'ic-teal'}">${I.shareOut}</span><div class="grow"><div class="name">${esc(x.link.label)}</div><div class="sub">/${esc(x.link.share)}${x.link.rel ? '/' + esc(x.link.rel) : ''}・${esc(x.link.by)} 建立・${x.expired ? '已過期' : x.link.expires ? new Date(x.link.expires * 1000).toLocaleDateString('zh-TW') + ' 到期' : '不過期'}</div></div>${I.chev}</button>`).join('')}</div>
+    <div class="section-foot">在「檔案」或「相簿」裡的資料夾選單可以建立新的分享連結。</div>`
+    : `<div class="empty">${I.shareOut.replace('<svg', '<svg width="64" height="64" style="stroke-width:1.5;color:#c4c4c7"')}<b>還沒有分享連結</b>在資料夾的選單選「建立分享連結」</div>`;
+  view().querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => {
+    const x = d.links[+b.dataset.i];
+    actionSheet(x.link.label, [
+      ...(x.expired ? [] : [{ label: '顯示連結與 QR Code', icon: I.shareOut, run: () => showLink(x.url, x.link.label, x.link.expires) }]),
+      { label: '取消分享', icon: I.trash, danger: true, run: async () => {
+        try { await api('POST', '/api/links/delete', { token: x.link.token }); toast('已取消，連結立即失效'); renderLinks(); } catch (e) { fail(e); }
+      } },
+    ]);
+  }));
+}
+
+// ───────── 手機自動備份 ─────────
+async function renderBackup() {
+  setNav({ title: '手機自動備份', back: { label: '設定', run: () => go('#/settings') } });
+  view().innerHTML = '<div class="spinner"></div>';
+  let d, info;
+  try { [d, info] = await Promise.all([api('GET', '/api/admin/backup'), api('GET', '/api/info')]); } catch (e) { return fail(e); }
+  const where = d.backup.share ? `/${d.backup.share}/${d.backup.dir}` : '（還沒設定）';
+  view().innerHTML = `
+    <div class="section-foot" style="margin:4px 4px 14px;font-size:15px">手機拍的照片和影片，會自動存到這台電腦，並依<b>拍攝年份、月份</b>分好資料夾。同一張照片不會存兩次。</div>
+    <div class="group">
+      <button class="row has-icon" id="bWhere"><span class="ic ic-folder">${I.folder}</span><div class="grow">存到<div class="sub">${esc(where)}/裝置名稱/年/月</div></div>${I.chev}</button>
+    </div>
+    <div class="section-title">手機（${d.devices.length}）</div>
+    <div class="group">
+      ${d.devices.map((x) => `<button class="row has-icon" data-dev="${esc(x.name)}"><span class="ic ic-pink">${I.phone}</span><div class="grow"><div class="name">${esc(x.name)}</div><div class="sub">${x.last_seen ? `最近備份 ${fmtDate(x.last_seen)}` : '還沒備份過'}・已存 ${x.count} 個檔案</div></div>${I.chev}</button>`).join('')}
+      <button class="row action" id="bAdd" ${d.backup.share ? '' : 'disabled style="opacity:.4"'}>${I.plus.replace('<svg', '<svg width="22" height="22"')} 新增一支手機</button>
+    </div>
+    <div class="section-foot">每支手機各有一把「備份金鑰」，只能用來上傳備份，看不到也刪不了任何檔案。手機遺失時在這裡移除就好。</div>
+    <div class="section-title">也可以用現成的備份 App</div>
+    <div class="group"><button class="row has-icon" id="bApps"><span class="ic ic-indigo">${I.globe}</span><div class="grow">PhotoSync、FolderSync 等<div class="sub">背景自動備份更完整，Android 推薦</div></div>${I.chev}</button></div>`;
+  $('#bWhere').onclick = () => backupWhereSheet(d);
+  const add = $('#bAdd');
+  if (d.backup.share) add.onclick = () => prompt2('新增一支手機', '例：媽媽的 iPhone', '', async (name) => {
+    if (!name) throw new Error('請輸入名稱');
+    const r = await api('POST', '/api/admin/backup/device', { name });
+    setTimeout(() => backupGuide(r.name, r.key, info), 350);
+    renderBackup();
+  });
+  view().querySelectorAll('[data-dev]').forEach((b) => (b.onclick = () => actionSheet(b.dataset.dev, [
+    { label: '移除這支手機（已備份的檔案保留）', icon: I.trash, danger: true, run: async () => {
+      try { await api('POST', '/api/admin/backup/device/delete', { name: b.dataset.dev }); toast('已移除，這支手機無法再備份'); renderBackup(); } catch (e) { fail(e); }
+    } },
+  ])));
+  $('#bApps').onclick = () => backupAppsGuide(d, info);
+}
+
+function backupWhereSheet(d) {
+  const sh = formSheet('備份存到哪裡', `
+    <div class="group" style="margin-top:8px">
+      <div class="row"><div style="width:80px">分享</div><select id="bs" style="flex:1;border:0;background:none;text-align:right;color:var(--text2);font-size:17px">${d.shares.map((x) => `<option ${x === d.backup.share ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
+      <div class="row"><div style="width:80px">資料夾</div><input class="left" id="bd" value="${esc(d.backup.dir || '手機備份')}"></div>
+    </div>
+    <div class="section-foot">備份會放在「分享/資料夾/手機名稱/年/月」。</div>`, async (sh) => {
+    await api('POST', '/api/admin/backup', { share: $('#bs', sh).value, dir: $('#bd', sh).value.trim() });
+    toast('已儲存');
+    renderBackup();
+  });
+  return sh;
+}
+
+/** 新增手機後：顯示金鑰與 iPhone「捷徑」設定步驟 */
+function backupGuide(name, key, info) {
+  const base = info.primary;
+  const url = `${base}/api/backup?key=${key}`;
+  const sh = openSheet(`
+    <div class="grabber"></div>
+    <div class="form-head"><span></span><b>設定「${esc(name)}」</b><button class="x">完成</button></div>
+    <div class="form-body">
+      <div class="group" style="padding:12px 16px;font-size:14px;line-height:1.55;background:color-mix(in srgb, var(--orange) 14%, var(--card))">⚠ 這個備份網址只會顯示這一次，請現在設定好（忘記了就移除這支手機、重新新增）。</div>
+      <div class="section-title">備份網址</div>
+      <div class="group">
+        <div class="row"><div class="grow"><div class="mono" style="background:none;padding:0;font-size:12px;word-break:break-all">${esc(url)}</div></div></div>
+        <button class="row action" id="gcopy" style="justify-content:center">${I.copy.replace('<svg', '<svg width="20" height="20"')} 複製備份網址</button>
+      </div>
+      <div class="section-foot">可以把這個網址傳到手機上（例如用 AirDrop 或訊息傳給自己），手機上直接貼上比較方便。</div>
+      <div class="section-title">iPhone：用內建「捷徑」App 自動備份（約 3 分鐘）</div>
+      <div class="group"><ol class="steps">
+        <li>打開<b>「捷徑」</b>App → 下方<b>「自動化」</b>→ 右上 <b>＋</b></li>
+        <li>選<b>「充電器」</b>→ 勾<b>「已連接」</b>→ 選<b>「立即執行」</b>→ 下一步 →<b>「新增空白自動化」</b></li>
+        <li>加入動作<b>「尋找照片」</b>→ 加入篩選條件：<b>「加入日期」「在過去」「1 天」</b></li>
+        <li>加入動作<b>「重複每個項目」</b>（重複的對象選上一步的「照片」）</li>
+        <li>在「重複」裡面加入<b>「取得 URL 的內容」</b>：
+          <br>・URL：貼上上面的<b>備份網址</b>
+          <br>・方法：<b>PUT</b>
+          <br>・要求本文：<b>檔案</b>，檔案選<b>「重複項目」</b></li>
+        <li>完成！之後<b>每天手機充電時</b>，會自動把最近一天的新照片、影片存到這台電腦</li>
+      </ol></div>
+      <div class="section-foot">
+        ・手機要連在家裡的 Wi-Fi，這台電腦也要開著。<br>
+        ・重複傳到的照片會自動跳過，不會存兩份；想補備份更早的照片，把「1 天」改大（例如 30 天）手動執行一次即可。<br>
+        ${info.https ? '・已開啟安全連線：這支 iPhone 要先安裝過信任（「連線」頁的設定 QR Code）。<br>' : ''}
+        ・iPhone 會在背景限制執行時間，一次照片很多時可能分幾次才傳完。
+      </div>
+    </div>`, 'form');
+  $('.x', sh).onclick = closeSheet;
+  $('#gcopy', sh).onclick = () => copyText(url);
+}
+
+function backupAppsGuide(d, info) {
+  const dav = `${info.primary}/dav/${encodeURIComponent(d.backup.share || '分享名稱')}`;
+  const sh = openSheet(`
+    <div class="grabber"></div>
+    <div class="form-head"><span></span><b>用備份 App</b><button class="x">完成</button></div>
+    <div class="form-body">
+      <div class="section-foot" style="margin:4px 4px 12px;font-size:15px">支援「WebDAV」的備份 App 都能直接備份到 HomeDrop，而且可以在背景自動執行。</div>
+      <div class="group">
+        <div class="row"><div class="grow">伺服器位址<div class="sub mono" style="background:none;padding:0;word-break:break-all">${esc(dav)}</div></div></div>
+        <button class="row action" id="acopy" style="justify-content:center">${I.copy.replace('<svg', '<svg width="20" height="20"')} 複製位址</button>
+      </div>
+      <div class="section-title">設定方式</div>
+      <div class="group"><ol class="steps">
+        <li>在「設定 → 帳號」幫這支手機建立一個<b>「可編輯」</b>帳號（例：媽媽手機）</li>
+        <li>在備份 App 新增 <b>WebDAV</b> 目的地，填入上面的位址、帳號、密碼</li>
+        <li>目的資料夾選「${esc(d.backup.dir || '手機備份')}」，打開<b>自動備份 / 只傳新檔案</b></li>
+      </ol></div>
+      <div class="section-title">推薦的 App</div>
+      <div class="group" style="font-size:15px">
+        <div class="row"><div class="grow"><b>PhotoSync</b>（iPhone、Android）<div class="sub">專門備份照片，可設定回家自動備份（部分功能付費）</div></div></div>
+        <div class="row"><div class="grow"><b>FolderSync</b>（Android）<div class="sub">可設定排程與只在 Wi-Fi 下同步</div></div></div>
+      </div>
+      <div class="section-foot">這些是其他公司的 App，功能與價格以各 App 商店頁面為準。${info.https ? '已開啟安全連線：手機要先安裝信任。' : ''}</div>
+    </div>`, 'form');
+  $('.x', sh).onclick = closeSheet;
+  $('#acopy', sh).onclick = () => copyText(dav);
 }
 
 // ───────── 診斷紀錄 ─────────

@@ -1,6 +1,6 @@
 [package]
 name = "homedrop"
-version = "0.6.1"
+version = "0.7.0"
 edition = "2024"
 authors = ["matt"]
 description = "HomeDrop 區網檔案分享"
@@ -21,6 +21,9 @@ hmac = "0.13.0"
 hyper = { version = "1.13.1", features = ["server", "http1", "http2"] }
 hyper-util = { version = "0.1.22", features = ["server-auto", "tokio", "service"] }
 if-addrs = "0.15.0"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+jpeg-decoder = { version = "0.3.2", default-features = false }
+kamadak-exif = "0.6.2"
 mac_address = "1.2.2"
 mdns-sd = "0.22.0"
 pbkdf2 = "0.13.0"

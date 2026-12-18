@@ -11,6 +11,8 @@ mod diag;
 mod net;
 mod state;
 mod upload;
+mod media;
+mod photos;
 mod tls;
 mod monitor;
 mod trash;
@@ -90,7 +92,8 @@ fn already_running(port: u16) -> bool {
 
 /// 防 CSRF：會改變資料的 API 必須帶自訂標頭（跨站網頁無法偷帶）
 async fn csrf(req: Request, next: Next) -> Response {
-    let safe = matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
+    let safe = matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS)
+        || req.uri().path().ends_with("/backup");
     if !safe && req.headers().get("x-hd").is_none() {
         return (StatusCode::FORBIDDEN, "missing x-hd header").into_response();
     }
@@ -161,6 +164,15 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/admin/trash/restore", post(api::admin_trash_restore))
         .route("/admin/trash/purge", post(api::admin_trash_purge))
         .route("/admin/diag", get(api::admin_diag))
+        .route("/photos", get(photos::timeline))
+        .route("/links", get(photos::link_list).post(photos::link_create))
+        .route("/links/delete", post(photos::link_delete))
+        .route("/s/{token}", get(photos::public_info))
+        .route("/backup", axum::routing::put(photos::backup_put))
+        .route("/backup/check", get(photos::backup_check))
+        .route("/admin/backup", get(photos::admin_backup_get).post(photos::admin_backup_set))
+        .route("/admin/backup/device", post(photos::admin_backup_device))
+        .route("/admin/backup/device/delete", post(photos::admin_backup_device_delete))
         .route("/admin/https", post(api::admin_https))
         .route("/admin/https/trust-local", post(api::admin_https_trust_local))
         .route("/ca-info", get(api::ca_info))
@@ -177,6 +189,10 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/icon-180.png", asset!("icon-180.png", "image/png"))
         .route("/manifest.json", asset!("manifest.json", "application/manifest+json"))
         .route("/f/{*path}", get(api::download))
+        .route("/t/{*path}", get(photos::thumb))
+        .route("/s/{token}", asset!("share.html", "text/html; charset=utf-8"))
+        .route("/s/{token}/zip", post(photos::public_zip))
+        .route("/s/{token}/{kind}/{*rest}", get(photos::public_file))
         .route("/ca", asset!("ca.html", "text/html; charset=utf-8"))
         .route("/ca/{name}", get(api::ca_file))
         .route("/dav", any(dav::handle))
@@ -317,6 +333,7 @@ fn run_server(listener: std::net::TcpListener, st: Arc<state::AppState>, name: &
         let _mdns = net::start_mdns(name, port);
         upload::spawn_cleanup(st.clone());
         api::spawn_trash_cleanup(st.clone());
+        tokio::task::spawn_blocking(media::cleanup_thumbs);
         st.monitor.load_recent();
         awake::spawn(st.clone());
         let router = router(st.clone());

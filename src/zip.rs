@@ -80,15 +80,19 @@ pub async fn create(State(st): St, Who(w): Who, Json(b): Json<ZipReq>) -> Result
         }
     };
     st.monitor.log(&w, "打包下載", format!("{}/{}.zip", b.path.trim_end_matches('/'), zip_name));
+    Ok(Json(json!({ "url": register(&st, items, root, hide, &zip_name) })))
+}
+
+/// 登記一個 ZIP 下載工作，回傳下載網址（相簿分享連結也用這個）
+pub fn register(st: &crate::state::AppState, items: Vec<(PathBuf, String)>, root: PathBuf, hide: bool, zip_name: &str) -> String {
     let token = crate::config::random_hex(16);
     {
         let mut jobs = st.zip_jobs.lock().unwrap();
         jobs.retain(|_, j| j.created.elapsed() < TTL);
         jobs.insert(token.clone(), ZipJob { created: Instant::now(), items, root, hide });
     }
-    let enc = percent_encoding::utf8_percent_encode(&format!("{zip_name}.zip"), percent_encoding::NON_ALPHANUMERIC)
-        .to_string();
-    Ok(Json(json!({ "url": format!("/api/zip/{token}/{enc}") })))
+    let enc = percent_encoding::utf8_percent_encode(&format!("{zip_name}.zip"), percent_encoding::NON_ALPHANUMERIC).to_string();
+    format!("/api/zip/{token}/{enc}")
 }
 
 pub async fn download(State(st): St, AxPath((token, name)): AxPath<(String, String)>) -> Result<Response, ApiErr> {

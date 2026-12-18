@@ -78,6 +78,14 @@ pub struct Config {
     /// HTTPS 連接埠（0 = 一般連接埠 + 1）
     #[serde(default)]
     pub https_port: u16,
+    /// 相簿分享連結
+    #[serde(default)]
+    pub links: Vec<crate::photos::Link>,
+    /// 手機自動備份
+    #[serde(default)]
+    pub backup: crate::photos::BackupCfg,
+    #[serde(default)]
+    pub backup_devices: Vec<crate::photos::BackupDevice>,
     /// 封鎖的裝置
     #[serde(default)]
     pub blocked: Vec<Blocked>,
