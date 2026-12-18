@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HomeDrop：電腦裡的檔案，手機直接拿</title>
-<meta name="description" content="不用 LINE、不用雲端、不用隨身碟。在同一個 Wi-Fi 裡直傳，比雲端快好幾倍；手機掃一下就能拿電腦裡的照片、影片和文件，原檔不壓縮。免費開源，Mac 與 Windows 都能用。">
+<meta name="description" content="不用 LINE、不用雲端、不用隨身碟。在同一個 Wi-Fi 裡直傳，比雲端快好幾倍；手機掃一下就能拿電腦裡的照片、影片和文件，原檔不壓縮。免費使用、原始碼公開，Mac 與 Windows 都能用。">
 <meta property="og:title" content="HomeDrop：電腦裡的檔案，手機直接拿">
-<meta property="og:description" content="手機掃一下就能拿電腦裡的照片、影片和文件。區網直傳超快、原檔不壓縮、檔案不經過雲端。免費開源。">
+<meta property="og:description" content="手機掃一下就能拿電腦裡的照片、影片和文件。區網直傳超快、原檔不壓縮、檔案不經過雲端。免費使用、原始碼公開。">
 <meta property="og:image" content="https://mic1491.github.io/homedrop/img/desktop-files.png">
 <meta property="og:type" content="website">
 <link rel="alternate" hreflang="zh-Hant" href="https://mic1491.github.io/homedrop/">
@@ -22,6 +22,7 @@
   <a href="#speed" class="hide-m">速度</a>
   <a href="#how" class="hide-m">怎麼用</a>
   <a href="#compare" class="hide-m">比較</a>
+  <a href="#plans" class="hide-m">免費與 Pro</a>
   <a href="#it" class="hide-m">給 IT</a>
   <a href="#faq" class="hide-m">常見問題</a>
   <a class="lang-btn" href="en/" lang="en" hreflang="en">EN</a>
@@ -42,7 +43,7 @@
     </div>
     <div class="trust">
       <span>完全免費</span>
-      <span>開源可檢視</span>
+      <span>原始碼公開</span>
       <span>不用註冊</span>
       <span>手機不用裝 App</span>
       <span>檔案不經過雲端</span>
@@ -54,7 +55,7 @@
     <details class="hero-reassure">
       <summary>第一次打開會跳出「未知開發者」安全提醒嗎？</summary>
       <div class="a">
-        可能會。這是因為 HomeDrop 是完全免費的個人開源軟體，沒有每年向 Apple / 微軟付費購買程式碼簽章，<strong>不是中毒</strong>。所有程式碼都公開在 <a href="https://github.com/mic1491/homedrop">GitHub</a> 可供檢查，也不會連到任何雲端伺服器。底下<a href="#setup">安裝步驟</a>有 Mac 與 Windows 的一步一步開啟說明。
+        可能會。這是因為 HomeDrop 是個人開發、原始碼公開的軟體，沒有每年向 Apple / 微軟付費購買程式碼簽章，<strong>不是中毒</strong>。所有程式碼都公開在 <a href="https://github.com/mic1491/homedrop">GitHub</a> 可供檢查，也不會連到任何雲端伺服器。底下<a href="#setup">安裝步驟</a>有 Mac 與 Windows 的一步一步開啟說明。
       </div>
     </details>
     <div class="showcase">
@@ -269,7 +270,7 @@
     </ol>
     <div class="warn-box">
       <h3>🛡️ 第一次打開看到系統警告，不用緊張</h3>
-      <p>Apple 與微軟會對未購買付費開發者簽章的免費軟體跳出確認視窗。HomeDrop 完全開源、不連外網，只需要在第一次照下面做一次即可：</p>
+      <p>Apple 與微軟會對未購買付費開發者簽章的免費軟體跳出確認視窗。HomeDrop 原始碼公開、不連外網，只需要在第一次照下面做一次即可：</p>
       <div class="warn-grid">
         <div class="warn-os"><b>Mac（macOS）</b><span>在 HomeDrop App 上<strong>按右鍵 →「打開」</strong>，再點一次「打開」即可。（之後直接雙擊就能開。）</span></div>
         <div class="warn-os"><b>Windows 10 / 11</b><span>在藍色提示視窗點<strong>「其他資訊」→「仍要執行」</strong>；防火牆詢問時選<strong>「允許存取」</strong>（否則手機連不到）。</span></div>
@@ -320,6 +321,43 @@
     </div>
 
     <p class="note">HomeDrop 是為「同一個空間」設計的：家裡、辦公室、教室。人在外地要傳檔，還是用雲端或 LINE 比較適合。</p>
+  </section>
+
+  <!-- 免費版 vs Pro -->
+  <section id="plans">
+    <h2>免費版就夠用，Pro 讓分享更放心。</h2>
+    <p class="sub">免費版沒有期限、沒有廣告、不用註冊，現在所有功能都永久免費。Pro 只會「多」出新功能，不會把原本的拿走。</p>
+    <div class="plans">
+      <div class="plan">
+        <div class="plan-name">免費版</div>
+        <div class="plan-price">NT$0<small>・永久</small></div>
+        <p class="plan-for">適合家裡、朋友、小辦公室日常傳檔</p>
+        <ul>
+          <li>手機掃 QR Code 就能拿檔案、傳檔案</li>
+          <li>拖拉上傳，原檔不壓縮、大小不限</li>
+          <li>Finder／檔案總管直接連線</li>
+          <li>照片時間軸相簿、手機自動備份</li>
+          <li>相簿分享連結（可設 1～30 天到期）</li>
+          <li>帳號權限、訪客、垃圾桶、活動紀錄</li>
+          <li>斷線續傳、HTTPS 加密</li>
+        </ul>
+        <a class="plan-btn" href="#download">免費下載</a>
+      </div>
+      <div class="plan pro">
+        <div class="plan-name">HomeDrop Pro <span class="plan-tag">即將推出</span></div>
+        <div class="plan-price">價格公布中</div>
+        <p class="plan-for">適合要把照片、文件分享給客戶或外人的人</p>
+        <p class="plan-plus">免費版全部功能，再加上：</p>
+        <ul>
+          <li><b>🔒 分享連結加密碼</b>：知道密碼的人才看得到，猜密碼會被擋下</li>
+          <li><b>⬇️ 限制下載次數</b>：下載完指定次數，連結自動失效</li>
+          <li><b>🔔 有人下載就通知你</b>：誰、什麼時候、下載了哪個檔案</li>
+        </ul>
+        <p class="plan-soon">規劃中：出門在外也能連、手機 App 背景即時備份</p>
+        <span class="plan-btn disabled">即將開放購買</span>
+      </div>
+    </div>
+    <p class="note">同一個 App 就有免費版和 Pro，不用另外下載。買了 Pro 之後，把授權碼貼到「設定 → HomeDrop Pro」就會解鎖，驗證不需要連網。</p>
   </section>
 
   <!-- 安心 -->
@@ -378,7 +416,7 @@
           <li><b>可選 HTTPS</b>：每個安裝自建帶 <code>Name Constraints</code> 的本機 CA（僅限 RFC 1918、<code>127/8</code>、<code>.local</code>、<code>localhost</code>），外洩也無法冒充公網網站；葉憑證 397 天、IP 變動自動換發。</li>
           <li><b>存取控制</b>：PBKDF2 密碼、HMAC 無狀態 session、CSRF（<code>x-hd</code>）與 Host 標頭 DNS rebinding 防護；路徑與符號連結嚴格檢查；上傳 HTML 以 <code>CSP: sandbox</code> 提供。</li>
           <li><b>監控與控管</b>：即時連線裝置、傳輸速度、一鍵封鎖（立刻斷線）、訪客併發數與限速、活動紀錄與 <code>homedrop.log</code> 診斷匯出。</li>
-          <li><b>開源透明</b>：完整程式碼於 <a href="https://github.com/mic1491/homedrop">github.com/mic1491/homedrop</a>（macOS / Windows / Linux）。</li>
+          <li><b>原始碼公開</b>：完整程式碼於 <a href="https://github.com/mic1491/homedrop">github.com/mic1491/homedrop</a>（macOS / Windows / Linux）。</li>
         </ul>
       </div>
     </div>
@@ -402,9 +440,9 @@
     <h2>常見問題</h2>
     <p class="sub">還有疑問？打開 HomeDrop 的「設定 → 使用說明」也能離線查看。</p>
 
-    <details><summary>真的完全免費嗎？</summary><div class="a">是的。不用註冊、沒有廣告、沒有付費功能，程式碼也完全公開。</div></details>
+    <details><summary>真的免費嗎？之後會不會變成要付錢？</summary><div class="a">免費版永久免費：不用註冊、沒有廣告、沒有使用期限，現在所有的功能都不會被改成付費。之後推出的 Pro 只會<strong>多</strong>出新功能（例如分享連結加密碼），不需要的人完全不用買。程式碼也公開可檢查。</div></details>
     <details><summary>傳檔速度大概多快？</summary><div class="a">因為檔案不經過外網、只在自家 Wi-Fi 裡直傳，通常能跑滿家裡 Wi-Fi 或網路線的實際速度，比雲端「上傳再下載」快好幾倍。你可以用上方的<a href="#speed">傳檔時間試算</a>依檔案大小快速感受。</div></details>
-    <details><summary>為什麼 Windows / Mac 第一次打開會跳「未知開發者」警告？</summary><div class="a">因為免費個人開源軟體沒有每年付費向 Apple / 微軟申請數位簽章，系統預設會多問一次確認，並非病毒。Mac 請在 App 上按右鍵 →「打開」；Windows 請點「其他資訊」→「仍要執行」，防火牆選「允許」。</div></details>
+    <details><summary>為什麼 Windows / Mac 第一次打開會跳「未知開發者」警告？</summary><div class="a">因為個人開發的軟體沒有每年付費向 Apple / 微軟申請數位簽章，系統預設會多問一次確認，並非病毒。Mac 請在 App 上按右鍵 →「打開」；Windows 請點「其他資訊」→「仍要執行」，防火牆選「允許」。</div></details>
     <details><summary>需要連上網際網路嗎？</summary><div class="a">不需要。只要手機和電腦連的是<strong>同一個 Wi-Fi</strong>（同一台路由器）就能用。就算家裡斷網，照樣可以傳檔案。</div></details>
     <details><summary>手機要裝 App 嗎？</summary><div class="a">不用。手機用相機掃 QR Code，會直接在瀏覽器打開。iPhone 可以按「分享 → 加入主畫面」，之後就像一個 App 一樣，點了就開。</div></details>
     <details><summary>可以多少人同時用？看照片和影片會互相影響嗎？</summary><div class="a">一般家庭或 30 人以內的辦公室都沒問題，我們測過 100～150 台裝置同時使用也 0 失敗。正常看 1080p 影片同時十幾人通常很順；但若有很多人同時狂滑超大原圖（或多人同時看 4K 高畫質影片），速度會先卡在 Wi-Fi 與硬碟，建議把放檔案的主機插網路線。</div></details>
@@ -426,7 +464,7 @@
       <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest/download/HomeDrop-macOS.zip">下載 Mac 版<small>macOS 11 以上</small></a>
       <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest/download/HomeDrop.exe">下載 Windows 版<small>Windows 10 / 11</small></a>
     </div>
-    <p class="note" id="ver">免費開源・不用註冊</p>
+    <p class="note" id="ver">免費下載・原始碼公開・不用註冊</p>
   </div>
 </div>
 

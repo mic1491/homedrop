@@ -732,3 +732,23 @@ footer {
   html { scroll-behavior: auto; }
   .bar-fill, .chip, .tab-btn { transition: none; }
 }
+
+/* 免費版 vs Pro */
+.plans { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: stretch; }
+.plan { background: var(--card); border-radius: 20px; padding: 26px 26px 24px; display: flex; flex-direction: column; border: 1px solid transparent; }
+.plan.pro { border-color: color-mix(in srgb, #ff9500 45%, transparent); background: color-mix(in srgb, #ff9500 5%, var(--card)); }
+.plan-name { font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.plan-tag { font-size: 12px; font-weight: 700; color: #fff; background: linear-gradient(135deg, #ff9500, #ff5e3a); border-radius: 6px; padding: 2px 8px; }
+.plan-price { font-size: 30px; font-weight: 800; margin: 6px 0 2px; }
+.plan-price small { font-size: 15px; font-weight: 500; color: var(--text2); }
+.plan.pro .plan-price { font-size: 22px; color: var(--text2); padding: 6px 0 4px; }
+.plan-for { color: var(--text2); font-size: 15px; margin: 0 0 12px; }
+.plan-plus { font-weight: 600; margin: 0 0 6px; }
+.plan ul { margin: 0 0 14px; padding-left: 20px; flex: 1; }
+.plan li { margin: 6px 0; font-size: 15px; }
+.plan.pro ul { list-style: none; padding-left: 0; }
+.plan-soon { color: var(--text2); font-size: 14px; margin: 0 0 14px; }
+.plan-btn { display: block; text-align: center; border-radius: 12px; padding: 12px; font-weight: 600; background: #007aff; color: #fff; }
+.plan-btn:hover { text-decoration: none; filter: brightness(1.08); }
+.plan-btn.disabled { background: color-mix(in srgb, var(--text2) 18%, transparent); color: var(--text2); cursor: default; filter: none; }
+@media (max-width: 720px) { .plans { grid-template-columns: 1fr; } }

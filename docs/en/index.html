@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HomeDrop — Grab computer files straight from your phone</title>
-<meta name="description" content="Skip messaging apps, cloud storage, and USB drives. Transfer original-quality photos, videos, and files directly over your own Wi-Fi — way faster than the cloud. Free & open source for Mac and Windows.">
+<meta name="description" content="Skip messaging apps, cloud storage, and USB drives. Transfer original-quality photos, videos, and files directly over your own Wi-Fi — way faster than the cloud. Free to use, source available, for Mac and Windows.">
 <meta property="og:title" content="HomeDrop — Grab computer files straight from your phone">
-<meta property="og:description" content="Scan a QR code on the same Wi-Fi to browse, download, and upload files in original quality. No mobile app, no cloud, free & open source.">
+<meta property="og:description" content="Scan a QR code on the same Wi-Fi to browse, download, and upload files in original quality. No mobile app, no cloud, free to use, source available.">
 <meta property="og:image" content="https://mic1491.github.io/homedrop/img/desktop-files.png">
 <meta property="og:type" content="website">
 <link rel="alternate" hreflang="zh-Hant" href="https://mic1491.github.io/homedrop/">
@@ -22,6 +22,7 @@
   <a href="#speed" class="hide-m">Speed</a>
   <a href="#how" class="hide-m">How it works</a>
   <a href="#compare" class="hide-m">Compare</a>
+  <a href="#plans" class="hide-m">Free &amp; Pro</a>
   <a href="#it" class="hide-m">For IT</a>
   <a href="#faq" class="hide-m">FAQ</a>
   <a class="lang-btn" href="../" lang="zh-Hant" hreflang="zh-Hant">中文</a>
@@ -42,7 +43,7 @@
     </div>
     <div class="trust">
       <span>100% Free</span>
-      <span>Open Source</span>
+      <span>Source Available</span>
       <span>No Account</span>
       <span>No Mobile App</span>
       <span>Never Touches the Cloud</span>
@@ -54,7 +55,7 @@
     <details class="hero-reassure">
       <summary>Will Mac or Windows show an “unknown developer” warning?</summary>
       <div class="a">
-        Likely yes, on first launch. HomeDrop is a free, indie open-source tool without paid Apple/Microsoft code-signing certificates — <strong>it is not malware</strong>. The full source code is public on <a href="https://github.com/mic1491/homedrop">GitHub</a> and never contacts any cloud server. See the <a href="#setup">setup steps below</a> for one-time open instructions.
+        Likely yes, on first launch. HomeDrop is an indie, source-available app without paid Apple/Microsoft code-signing certificates — <strong>it is not malware</strong>. The full source code is public on <a href="https://github.com/mic1491/homedrop">GitHub</a> and never contacts any cloud server. See the <a href="#setup">setup steps below</a> for one-time open instructions.
       </div>
     </details>
     <div class="showcase">
@@ -269,7 +270,7 @@
     </ol>
     <div class="warn-box">
       <h3>🛡️ First-launch security prompt? That’s normal.</h3>
-      <p>Both Apple and Microsoft warn when opening free software that lacks a paid signing certificate. HomeDrop is open source and offline-only — you only need to allow it once:</p>
+      <p>Both Apple and Microsoft warn when opening free software that lacks a paid signing certificate. HomeDrop is source-available and offline-only — you only need to allow it once:</p>
       <div class="warn-grid">
         <div class="warn-os"><b>Mac (macOS)</b><span><strong>Right-click HomeDrop → Open</strong>, then click Open again. (Double-clicking works normally afterward.)</span></div>
         <div class="warn-os"><b>Windows 10 / 11</b><span>Click <strong>More info → Run anyway</strong>. When the firewall asks, choose <strong>Allow access</strong> so phones can connect.</span></div>
@@ -320,6 +321,43 @@
     </div>
 
     <p class="note">HomeDrop is built for sharing in the same place: home, office, or classroom. For sending files across cities, cloud storage is still a better fit.</p>
+  </section>
+
+  <!-- Free vs Pro -->
+  <section id="plans">
+    <h2>Free does the job. Pro makes sharing safer.</h2>
+    <p class="sub">The free version has no time limit, no ads, and no sign-up — every feature it has today stays free forever. Pro only adds new features; nothing is taken away.</p>
+    <div class="plans">
+      <div class="plan">
+        <div class="plan-name">Free</div>
+        <div class="plan-price">$0<small> · forever</small></div>
+        <p class="plan-for">For everyday sharing at home, with friends, or in a small office</p>
+        <ul>
+          <li>Scan a QR code to get or send files from your phone</li>
+          <li>Drag-and-drop upload, original quality, no size limit</li>
+          <li>Connect directly from Finder / File Explorer</li>
+          <li>Photo timeline and automatic phone backup</li>
+          <li>Album share links (expire in 1–30 days)</li>
+          <li>Accounts, guest access, trash, activity log</li>
+          <li>Resumable transfers, HTTPS encryption</li>
+        </ul>
+        <a class="plan-btn" href="#download">Download free</a>
+      </div>
+      <div class="plan pro">
+        <div class="plan-name">HomeDrop Pro <span class="plan-tag">Coming soon</span></div>
+        <div class="plan-price">Pricing soon</div>
+        <p class="plan-for">For sharing photos and documents with clients or people outside your home</p>
+        <p class="plan-plus">Everything in Free, plus:</p>
+        <ul>
+          <li><b>🔒 Password-protected links</b>: only people with the password can open them; guessing gets blocked</li>
+          <li><b>⬇️ Download limits</b>: the link expires after a set number of downloads</li>
+          <li><b>🔔 Download alerts</b>: who downloaded which file, and when</li>
+        </ul>
+        <p class="plan-soon">Planned: access from anywhere, background backup with a phone app</p>
+        <span class="plan-btn disabled">Available soon</span>
+      </div>
+    </div>
+    <p class="note">Free and Pro are the same app — no separate download. After buying, paste your license code into Settings → HomeDrop Pro to unlock it. No internet needed to verify.</p>
   </section>
 
   <!-- Peace of Mind -->
@@ -378,7 +416,7 @@
           <li><b>Optional HTTPS</b>: Per-install local CA with <code>Name Constraints</code> (RFC 1918, <code>127/8</code>, <code>.local</code>, <code>localhost</code> only); 397-day leaf certs auto-renewed on IP change.</li>
           <li><b>Hardening</b>: PBKDF2 passwords, HMAC stateless sessions, CSRF (<code>x-hd</code>) &amp; DNS rebinding checks, canonical path + symlink escape checks, and <code>CSP: sandbox</code> for uploaded HTML.</li>
           <li><b>Monitoring</b>: Live device list, transfer speeds, instant block/disconnect, guest device &amp; speed limits, searchable activity log, and <code>homedrop.log</code> export.</li>
-          <li><b>Open source</b>: Full source at <a href="https://github.com/mic1491/homedrop">github.com/mic1491/homedrop</a> (macOS / Windows / Linux).</li>
+          <li><b>Source available</b>: Full source at <a href="https://github.com/mic1491/homedrop">github.com/mic1491/homedrop</a> (macOS / Windows / Linux).</li>
         </ul>
       </div>
     </div>
@@ -402,7 +440,7 @@
     <h2>Frequently asked questions</h2>
     <p class="sub">Need more help? Open HomeDrop → Settings → Help anytime, even offline.</p>
 
-    <details><summary>Is it really 100% free?</summary><div class="a">Yes. No registration, no ads, no paid tier, and the full source code is open.</div></details>
+    <details><summary>Is it really free? Will it start charging later?</summary><div class="a">The free version is free forever: no sign-up, no ads, no time limit, and none of today's features will ever become paid. The upcoming Pro version only <strong>adds</strong> new features (such as password-protected links) — if you don't need them, you never have to buy it. The full source code is public.</div></details>
     <details><summary>How fast are transfers?</summary><div class="a">Because files stay on your local Wi-Fi instead of going out to the internet, transfers run near your network’s real speed — typically several times faster than uploading to and downloading from the cloud. Try the <a href="#speed">estimator above</a> for a quick feel.</div></details>
     <details><summary>Why do Windows / Mac warn about an unknown developer?</summary><div class="a">Paid code-signing certificates aren’t included for this free indie project, so the OS asks you to confirm once. It is not a virus. On Mac, right-click → Open; on Windows, click More info → Run anyway and allow firewall access.</div></details>
     <details><summary>Does it need internet access?</summary><div class="a">No. Your phone and computer only need to be on the <strong>same Wi-Fi</strong> (same router). It still works if your internet is down.</div></details>
@@ -425,7 +463,7 @@
       <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest/download/HomeDrop-macOS.zip">Download for Mac<small>macOS 11+</small></a>
       <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest/download/HomeDrop.exe">Download for Windows<small>Windows 10 / 11</small></a>
     </div>
-    <p class="note" id="ver">Free &amp; open source · No account required</p>
+    <p class="note" id="ver">Free download · Source available · No account required</p>
   </div>
 </div>
 

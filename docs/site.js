@@ -184,8 +184,8 @@
       .then((d) => {
         if (d && d.tag_name) {
           verEl.textContent = isEn
-            ? `Latest ${d.tag_name} · Free & open source · No account required`
-            : `最新版 ${d.tag_name}・免費開源・不用註冊`;
+            ? `Latest ${d.tag_name} · Free download · Source available · No account required`
+            : `最新版 ${d.tag_name}・免費下載・原始碼公開・不用註冊`;
         }
       })
       .catch(() => {});
