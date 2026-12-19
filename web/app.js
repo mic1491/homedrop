@@ -1522,6 +1522,7 @@ async function renderSettings() {
       <button class="row has-icon" id="sName"><span class="ic ic-blue">${I.tag}</span><div class="grow">名稱</div><span class="value">${esc(A.name)}</span>${I.chev}</button>
       <div class="row has-icon"><span class="ic ic-green">${I.power}</span><div class="grow">開機時自動啟動<div class="sub">${local ? '登入電腦後在背景執行' : '只能在伺服器那台電腦上設定'}</div></div>${sw('sAuto', A.autostart, !local)}</div>
       <div class="row has-icon"><span class="ic ic-teal">${I.power}</span><div class="grow">傳輸中不睡眠<div class="sub">${A.transferring ? '目前有傳輸進行中' : '有檔案在傳時，電腦不會進入睡眠'}</div></div>${sw('sSleep', A.prevent_sleep)}</div>
+      <div class="row has-icon"><span class="ic ic-orange">${I.power}</span><div class="grow">一直保持喚醒<div class="sub">當家用 NAS 用：電腦不睡眠，家人隨時連得到（螢幕照樣會關）</div></div>${sw('sAwake', A.always_awake)}</div>
       <div class="row has-icon"><span class="ic ic-gray">${I.eye}</span><div class="grow">隱藏系統檔<div class="sub">.DS_Store、Thumbs.db 等</div></div>${sw('sHide', A.hide_system_files)}</div>
       <div class="row has-icon"><span class="ic ic-indigo">${I.mac}</span><div class="grow">本機免登入<div class="sub">在這台電腦上開啟時自動是管理員</div></div>${sw('sLocal', A.local_admin)}</div>
     </div>
@@ -1596,6 +1597,7 @@ async function renderSettings() {
     ]);
   }
   $('#sSleep').onchange = (e) => set({ prevent_sleep: e.target.checked });
+  $('#sAwake').onchange = (e) => { set({ always_awake: e.target.checked }); if (e.target.checked) toast(S.me.os === 'macos' ? '已開啟。筆電闔上蓋子仍會睡眠，請接電源並保持打開' : '已開啟。筆電請接上電源'); };
   $('#sUpd').onchange = (e) => set({ check_updates: e.target.checked });
   const showUpd = (u) => {
     const sub = $('#updSub');

@@ -16,11 +16,11 @@ pub fn spawn(st: Arc<AppState>) {
         let mut tick = tokio::time::interval(Duration::from_secs(5));
         loop {
             tick.tick().await;
-            let enabled = st.cfg.read().unwrap().prevent_sleep;
+            let (enabled, always) = { let c = st.cfg.read().unwrap(); (c.prevent_sleep, c.always_awake) };
             if st.active.load(Ordering::Relaxed) > 0 {
                 last_active = Instant::now();
             }
-            let want = enabled && last_active.elapsed() < GRACE;
+            let want = always || (enabled && last_active.elapsed() < GRACE);
             if want != hold.on {
                 hold.set(want);
             }
