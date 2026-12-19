@@ -342,7 +342,16 @@ pub async fn info(State(st): St, Who(w): Who) -> R {
         })
         .collect();
     let primary = if prefer_mdns { mdns.clone() } else { urls.first().cloned().unwrap_or_else(|| mdns.clone()) };
+    // Tailscale 本身已經加密，所以一律用 http 的連接埠
+    let ts = tokio::task::spawn_blocking(crate::net::tailscale).await.unwrap_or_default();
+    let tailscale = json!({
+        "installed": ts.installed,
+        "ip": ts.ip,
+        "url": ts.ip.map(|ip| format!("http://{ip}:{http_port}")),
+        "dns_url": ts.dns.as_ref().map(|d| format!("http://{d}:{http_port}")),
+    });
     Ok(Json(json!({
+        "tailscale": tailscale,
         "name": name,
         "port": port,
         "urls": urls,
@@ -950,7 +959,7 @@ pub async fn https_policy(State(st): St, req: axum::extract::Request, next: axum
     let peer_local = req
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
-        .is_some_and(|c| c.0.ip().is_loopback());
+        .is_some_and(|c| c.0.ip().is_loopback() || crate::net::is_tailscale(&c.0.ip()));
     let (on, hp) = {
         let c = st.cfg.read().unwrap();
         (c.https && st.https_task.lock().unwrap().is_some(), c.https_port())

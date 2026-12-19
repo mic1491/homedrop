@@ -253,3 +253,99 @@ pub fn wifi_name() -> Option<String> {
     // macOS 15 沒有定位權限時會回 <redacted>
     found.filter(|s| !s.is_empty() && !s.contains("redacted"))
 }
+
+// ───────── Tailscale（出門在外也能連）─────────
+
+/// Tailscale 的位址範圍 100.64.0.0/10
+pub fn is_tailscale(ip: &IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v) => v.octets()[0] == 100 && (v.octets()[1] & 0xC0) == 64,
+        IpAddr::V6(v) => v.segments()[0] == 0xfd7a && v.segments()[1] == 0x115c && v.segments()[2] == 0xa1e0,
+        }
+}
+
+#[derive(Clone, Debug, serde::Serialize, Default)]
+pub struct Tailnet {
+    /// 這台電腦在 Tailscale 裡的 IP（100.x.y.z）
+    pub ip: Option<Ipv4Addr>,
+    /// MagicDNS 名稱，例如 my-mac.tail1234.ts.net
+    pub dns: Option<String>,
+    /// 有裝 Tailscale（找得到程式）
+    pub installed: bool,
+}
+
+fn tailscale_cli() -> Option<std::path::PathBuf> {
+    let mut c: Vec<std::path::PathBuf> = Vec::new();
+    if cfg!(target_os = "macos") {
+        c.push("/Applications/Tailscale.app/Contents/MacOS/Tailscale".into());
+        c.push("/opt/homebrew/bin/tailscale".into());
+        c.push("/usr/local/bin/tailscale".into());
+    } else if cfg!(windows) {
+        for base in [std::env::var("ProgramFiles").ok(), std::env::var("ProgramFiles(x86)").ok()].into_iter().flatten() {
+            c.push(std::path::Path::new(&base).join("Tailscale").join("tailscale.exe"));
+        }
+    } else {
+        c.push("/usr/bin/tailscale".into());
+        c.push("/usr/local/bin/tailscale".into());
+        c.push("/usr/sbin/tailscale".into());
+    }
+    c.into_iter().find(|p| p.exists())
+}
+
+static TS_CACHE: std::sync::Mutex<Option<(std::time::Instant, Tailnet)>> = std::sync::Mutex::new(None);
+
+/// 偵測 Tailscale：先看網卡上有沒有 100.x 的位址，再問 tailscale 程式拿 MagicDNS 名稱。結果記 30 秒
+pub fn tailscale() -> Tailnet {
+    if let Some((t, v)) = TS_CACHE.lock().unwrap().as_ref() {
+        if t.elapsed() < std::time::Duration::from_secs(30) {
+            return v.clone();
+        }
+    }
+    let mut out = Tailnet::default();
+    out.ip = if_addrs::get_if_addrs().ok().and_then(|v| {
+        v.into_iter().find_map(|i| match i.ip() {
+            IpAddr::V4(a) if is_tailscale(&IpAddr::V4(a)) => Some(a),
+            _ => None,
+        })
+    });
+    if let Some(cli) = tailscale_cli() {
+        out.installed = true;
+        let mut cmd = Command::new(cli);
+        cmd.args(["status", "--json", "--peers=false"]);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000); // 不跳出命令列視窗
+        }
+        if let Ok(o) = cmd.output() {
+            if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&o.stdout) {
+                let running = v["BackendState"].as_str() == Some("Running");
+                if running {
+                    out.dns = v["Self"]["DNSName"].as_str().map(|s| s.trim_end_matches('.').to_string()).filter(|s| !s.is_empty());
+                    if out.ip.is_none() {
+                        out.ip = v["Self"]["TailscaleIPs"].as_array().and_then(|a| a.iter().filter_map(|x| x.as_str()?.parse::<Ipv4Addr>().ok()).next());
+                    }
+                } else {
+                    out.ip = None;
+                }
+            }
+        }
+    } else if out.ip.is_some() {
+        out.installed = true; // 例如 Mac App Store 版，找不到命令列程式但網卡在
+    }
+    *TS_CACHE.lock().unwrap() = Some((std::time::Instant::now(), out.clone()));
+    out
+}
+
+#[cfg(test)]
+mod ts_tests {
+    use super::*;
+    #[test]
+    fn tailscale_range() {
+        assert!(is_tailscale(&"100.101.2.3".parse().unwrap()));
+        assert!(is_tailscale(&"100.64.0.1".parse().unwrap()));
+        assert!(!is_tailscale(&"100.128.0.1".parse().unwrap()));
+        assert!(!is_tailscale(&"192.168.1.2".parse().unwrap()));
+        assert!(is_tailscale(&"fd7a:115c:a1e0::1".parse().unwrap()));
+    }
+}

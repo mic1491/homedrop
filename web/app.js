@@ -1387,6 +1387,22 @@ async function renderConnect(silent) {
     </div>
     <div class="section-foot">連不上？確認兩台裝置在同一個 Wi-Fi，並且電腦的防火牆允許 HomeDrop。已自動略過 VPN 與虛擬網卡。</div>
 
+    <div class="section-title">出門在外也能連（Tailscale）</div>
+    ${info.tailscale?.url ? `
+    <div class="group" style="padding:14px 16px;display:flex;gap:16px;align-items:center">
+      <img src="/api/qr?text=${encodeURIComponent(info.tailscale.url)}" alt="" style="width:120px;height:120px;border-radius:8px;background:#fff;padding:3px;flex:none">
+      <div style="font-size:15px;line-height:1.55;min-width:0">✅ 已連上 Tailscale。手機開著 Tailscale，<b>在外面用行動網路也能掃這個 QR Code</b> 打開 HomeDrop。
+        <div class="sub mono" style="margin-top:6px;word-break:break-all;background:none;padding:0">${esc(info.tailscale.url)}</div>
+        ${info.tailscale.dns_url ? `<div class="sub mono" style="word-break:break-all;background:none;padding:0">${esc(info.tailscale.dns_url)}</div>` : ''}
+      </div>
+    </div>
+    <div class="group"><button class="row action" id="tsCopy" style="justify-content:center">${copyIc(20)} 複製外網網址</button></div>
+    <div class="section-foot">只有登入同一個 Tailscale 帳號的裝置連得到，其他人看不到。連線已經由 Tailscale 加密，Finder／檔案總管也可以用這個網址加上 /dav 連線。</div>`
+    : `
+    <div class="group">
+      <button class="row has-icon" id="tsHow"><span class="ic ic-indigo">${I.globe}</span><div class="grow">${info.tailscale?.installed ? 'Tailscale 已安裝，但還沒登入或沒開啟' : '在外面也想打開家裡的 HomeDrop？'}<div class="sub">${info.tailscale?.installed ? '打開 Tailscale 並登入，這裡就會出現外網網址' : '用免費的 Tailscale，3 分鐘設定好'}</div></div>${I.chev}</button>
+    </div>`}
+
     <div class="section-title">附近的 HomeDrop</div>
     <div class="group" id="nearby"><div class="row"><div class="grow sub">尋找中…</div></div></div>
     <div class="section-foot">同一個網路裡、其他裝了 HomeDrop 的電腦。點一下就能打開它的檔案（要用那台的帳號登入）。</div>
@@ -1434,8 +1450,29 @@ async function renderConnect(silent) {
   }));
   const fx = $('#fixAddr');
   if (fx) fx.onclick = () => fixedAddressSheet(info);
+  if ($('#tsCopy')) $('#tsCopy').onclick = () => copyText(info.tailscale.url);
+  if ($('#tsHow')) $('#tsHow').onclick = tailscaleGuide;
   loadNearby();
   if (silent) scrollTo(0, scroll);
+}
+
+function tailscaleGuide() {
+  const sh = openSheet(`
+    <div class="grabber"></div>
+    <div class="form-head"><span></span><b>出門在外也能連</b><button class="x">完成</button></div>
+    <div class="form-body">
+      <div class="section-foot" style="font-size:15px;line-height:1.6;margin-top:4px">
+        Tailscale 是免費的私人網路工具：你的手機、電腦登入同一個帳號後，不管在哪裡都像在同一個 Wi-Fi，<b>其他人連不進來</b>，也不用設定路由器。
+      </div>
+      <div class="group" style="padding:12px 16px;font-size:15px;line-height:1.8">
+        <b>1.</b> 在<b>這台電腦</b>安裝 Tailscale：<a class="link" href="https://tailscale.com/download" target="_blank" rel="noopener">tailscale.com/download</a>，用 Google、Apple 或 Microsoft 帳號登入<br>
+        <b>2.</b> 在<b>手機</b>從 App Store／Google Play 安裝「Tailscale」，登入<b>同一個帳號</b><br>
+        <b>3.</b> 回到這一頁，會出現「出門在外」的 QR Code，用手機掃描就好<br>
+        <b>4.</b> 之後在外面，只要手機的 Tailscale 開著，就能打開這個網址
+      </div>
+      <div class="section-foot">個人使用免費（最多 3 位使用者、100 台裝置，以 Tailscale 官網為準）。HomeDrop 不會經手你的 Tailscale 帳號。家人要用，可以在 Tailscale 裡把裝置分享給他們。電腦要開著，建議打開「設定 → 一直保持喚醒」。</div>
+    </div>`, 'form');
+  $('.x', sh).onclick = closeSheet;
 }
 
 async function loadNearby() {
