@@ -12,7 +12,8 @@ use std::sync::{Condvar, Mutex};
 use std::time::{Duration, UNIX_EPOCH};
 
 pub const THUMB: u32 = 400;
-const VERSION: &str = "t2";
+const VERSION: &str = "t3";
+const PREVIEW: u32 = 1600;
 
 const IMAGE: &[&str] = &["jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "avif", "tif", "tiff", "bmp", "dng", "cr2", "cr3", "nef", "arw", "raf", "orf", "rw2"];
 const VIDEO: &[&str] = &["mp4", "mov", "m4v", "3gp", "mkv", "webm", "avi", "mts", "m2ts"];
@@ -278,15 +279,23 @@ impl Drop for SlotGuard {
 
 /// 回傳縮圖檔路徑（已快取就直接用）；這種檔案做不出縮圖就回 None
 pub fn thumbnail(p: &Path) -> Option<PathBuf> {
+    thumbnail_sized(p, THUMB)
+}
+
+pub fn preview(p: &Path) -> Option<PathBuf> {
+    thumbnail_sized(p, PREVIEW)
+}
+
+fn thumbnail_sized(p: &Path, size: u32) -> Option<PathBuf> {
     let md = std::fs::metadata(p).ok()?;
-    let key = sha_hex(&format!("{VERSION}|{}", fingerprint(p, &md)));
+    let key = sha_hex(&format!("{VERSION}|{size}|{}", fingerprint(p, &md)));
     let dir = thumb_dir().join(&key[..2]);
     let out = dir.join(format!("{key}.jpg"));
     let none = dir.join(format!("{key}.none"));
     if out.exists() {
         return Some(out);
     }
-    if none.exists() {
+    if none.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|age| age < Duration::from_secs(600)) {
         return None;
     }
     let _slot = SlotGuard::take();
@@ -297,7 +306,7 @@ pub fn thumbnail(p: &Path) -> Option<PathBuf> {
     let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let e = ext(&name);
     let img = match e.as_str() {
-        "jpg" | "jpeg" => decode_jpeg(p),
+        "jpg" | "jpeg" => decode_jpeg(p, size),
         "png" | "gif" | "webp" | "bmp" if md.len() < 80 * 1024 * 1024 => {
             image::ImageReader::open(p).ok().and_then(|r| r.with_guessed_format().ok()).and_then(|r| r.decode().ok())
         }
@@ -305,13 +314,13 @@ pub fn thumbnail(p: &Path) -> Option<PathBuf> {
     };
     let img = match img {
         Some(i) => Some(apply_orientation(i, exif_orientation(p))),
-        None => system_thumbnail(p, &dir), // HEIC、RAW、影片…交給系統
+        None => system_thumbnail(p, &dir, size), // HEIC、RAW、影片…交給系統
     };
     let Some(img) = img else {
         let _ = std::fs::write(&none, b"");
         return None;
     };
-    let img = if img.width() > THUMB || img.height() > THUMB { img.thumbnail(THUMB, THUMB) } else { img };
+    let img = if img.width() > size || img.height() > size { img.thumbnail(size, size) } else { img };
     let tmp = dir.join(format!("{key}.tmp"));
     let ok = std::fs::File::create(&tmp).ok().and_then(|f| {
         let mut w = std::io::BufWriter::new(f);
@@ -326,11 +335,11 @@ pub fn thumbnail(p: &Path) -> Option<PathBuf> {
 }
 
 /// JPEG 縮小解碼：只解出接近縮圖大小的像素，大照片也省記憶體
-fn decode_jpeg(p: &Path) -> Option<image::DynamicImage> {
+fn decode_jpeg(p: &Path, size: u32) -> Option<image::DynamicImage> {
     let f = std::fs::File::open(p).ok()?;
     let mut d = jpeg_decoder::Decoder::new(BufReader::new(f));
     d.read_info().ok()?;
-    let (w, h) = d.scale((THUMB * 2) as u16, (THUMB * 2) as u16).ok()?;
+    let (w, h) = d.scale((size * 2) as u16, (size * 2) as u16).ok()?;
     let px = d.decode().ok()?;
     let info = d.info()?;
     let (w, h) = (w as u32, h as u32);
@@ -385,13 +394,34 @@ fn run_with_timeout(mut c: std::process::Command) -> bool {
 }
 
 /// HEIC、RAW、影片、PDF：macOS 用 Quick Look，Windows 用系統的影像解碼器
-fn system_thumbnail(p: &Path, work: &Path) -> Option<image::DynamicImage> {
+fn system_thumbnail(p: &Path, work: &Path, size: u32) -> Option<image::DynamicImage> {
     let tmpdir = work.join(format!("q{}", crate::config::random_hex(4)));
     std::fs::create_dir_all(&tmpdir).ok()?;
     let result = (|| {
+        // Optional FFmpeg: decode the first frame locally; never fetch external URLs.
+        let name = p.file_name()?.to_string_lossy();
+        // Force a known container demuxer; do not let a disguised playlist select
+        // a demuxer that could open additional local files.
+        let format = match ext(&name).as_str() {
+            "mp4" | "mov" | "m4v" | "3gp" => Some("mov"),
+            "mkv" | "webm" => Some("matroska"),
+            "avi" => Some("avi"),
+            "mts" | "m2ts" => Some("mpegts"),
+            _ => None,
+        };
+        if let Some(format) = format {
+            let out = tmpdir.join("ffmpeg.png");
+            let mut c = std::process::Command::new("ffmpeg");
+            let filter = format!("scale={size}:{size}:force_original_aspect_ratio=decrease");
+            c.args(["-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe", "-threads", "1", "-f", format, "-i"])
+                .arg(p).args(["-map", "0:v:0", "-frames:v", "1", "-vf", &filter, "-threads", "1", "-y"]).arg(&out);
+            if run_with_timeout(c) {
+                if let Ok(img) = image::open(&out) { return Some(img); }
+            }
+        }
         if cfg!(target_os = "macos") {
             let mut c = std::process::Command::new("/usr/bin/qlmanage");
-            c.args(["-t", "-s", &THUMB.to_string(), "-o"]).arg(&tmpdir).arg(p);
+            c.args(["-t", "-s", &size.to_string(), "-o"]).arg(&tmpdir).arg(p);
             if !run_with_timeout(c) {
                 return None;
             }
@@ -408,7 +438,7 @@ fn system_thumbnail(p: &Path, work: &Path) -> Option<image::DynamicImage> {
                  $e.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($b)); \
                  $s = [IO.File]::Create('{}'); $e.Save($s); $s.Close()",
                 esc(p),
-                THUMB,
+                size,
                 esc(&out)
             );
             let mut c = std::process::Command::new("powershell");

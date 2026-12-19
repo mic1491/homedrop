@@ -710,6 +710,7 @@ function sortSheet() {
     ...opts.map(([k, l]) => ({ label: (S.sort === k ? '✓ ' : '') + l, run: () => { S.sort = localStorage.hdSort = k; drawEntries(); } })),
     { label: S.layout === 'grid' ? '以列表顯示' : '以圖示顯示', icon: S.layout === 'grid' ? I.list : I.grid, run: () => { S.layout = localStorage.hdLayout = S.layout === 'grid' ? 'list' : 'grid'; drawEntries(); } },
     { label: '整個資料夾下載為 ZIP', icon: I.zip, run: () => zipDownload(S.path) },
+    { label: '打包分享至 Gmail / Drive / LINE', icon: I.shareOut, run: () => zipShare([...S.path]) },
     { label: '照片投影片播放', icon: I.play, run: slideshowHere },
     { label: Prefs.isFav(vpath(S.path)) ? '把這個資料夾從我的最愛移除' : '把這個資料夾加入我的最愛', icon: I.star, run: () => Prefs.toggle(vpath(S.path), true).catch(fail) },
   ]);
@@ -745,10 +746,12 @@ function itemSheet(e) {
     if (S.canWrite) acts.push({ label: '建立分享連結', icon: I.shareOut, run: () => linkSheet(p) });
     if (S.canWrite) acts.push({ label: '建立收件連結（別人傳檔給你）', icon: I.inbox, run: () => requestSheet(p) });
     acts.push({ label: '下載為 ZIP', icon: I.zip, run: () => zipDownload(S.path, [e.name]) });
+    acts.push({ label: '打包分享至 Gmail / Drive / LINE', icon: I.shareOut, run: () => zipShare([...S.path], [e.name]) });
   }
   else {
     acts.push({ label: '下載', icon: I.download, run: () => download(p) });
     if (canShareFiles()) acts.push({ label: '分享…', icon: I.shareOut, run: () => shareFiles([e]) });
+    acts.push({ label: '打包分享至 Gmail / Drive / LINE', icon: I.shareOut, run: () => zipShare([...S.path], [e.name]) });
     if (S.me.local && S.me.os === 'macos') acts.push({ label: '用 AirDrop 傳送', icon: I.airdrop, run: () => airdrop([vpath(p)]) });
   }
   if (S.me.local) acts.push({ label: S.me.os === 'windows' ? '在檔案總管中顯示' : '在 Finder 中顯示', icon: I.finder, run: () => api('POST', '/api/reveal', { path: vpath(p) }).catch(fail) });
@@ -773,6 +776,57 @@ async function zipDownload(dirParts, names) {
   } catch (e) { fail(e); }
 }
 
+/** ZIP 先準備，再由第二次點擊開啟系統分享（保留使用者操作授權）。
+ * 限制瀏覽器暫存記憶體 24 MiB；大型 ZIP 保留既有串流下載。
+ * 不會跳過使用者操作擅自將私人檔案上傳至任何服務。
+ */
+const ZIP_SHARE_LIMIT = 24 * 1024 * 1024;
+async function zipShare(dirParts, names) {
+  if (names && !names.length) return;
+  try {
+    toast('正在準備 ZIP…');
+    const r = await api('POST', '/api/zip', { path: vpath(dirParts), names });
+    const name = decodeURIComponent(r.url.split('/').pop());
+    const save = () => {
+      const a = document.createElement('a');
+      a.href = r.url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      toast('下載後可於 Gmail 附加檔案、Google Drive 上傳或 LINE 傳送');
+    };
+    const fallback = () => actionSheet('下載 ZIP 後可自行附加至 Gmail、Google Drive 或 LINE。大型檔案依各服務限制處理。', [
+      { label: '下載 ZIP', icon: I.download, run: save },
+    ]);
+    if (!canShareFiles() || typeof navigator.share !== 'function') return fallback();
+    const resp = await fetch(r.url);
+    if (!resp.ok) throw new Error('ZIP 打包失敗');
+    if (!resp.body) return fallback();
+    const reader = resp.body.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > ZIP_SHARE_LIMIT) {
+          await reader.cancel();
+          return fallback();
+        }
+        chunks.push(value);
+      }
+    } finally { reader.releaseLock(); }
+    const file = new File(chunks, name, { type: 'application/zip' });
+    const share = { files: [file] };
+    if (!navigator.canShare(share)) return fallback();
+    actionSheet('ZIP 已準備好，選擇系統中已安裝的 Gmail、Google Drive、LINE 或其他分享 App。', [
+      { label: '開啟系統分享', icon: I.shareOut, run: async () => {
+        try { await navigator.share(share); }
+        catch (err) { if (err.name !== 'AbortError') fallback(); }
+      }},
+      { label: '下載 ZIP', icon: I.download, run: save },
+    ]);
+  } catch (err) { fail(err); }
+}
+
 async function download(parts) {
   if (!(await readable(parts))) return;
   Prefs.add(vpath(parts), false);
@@ -793,7 +847,7 @@ async function shareFiles(list) {
   try {
     toast('準備中…');
     const files = await Promise.all(list.map(async (e) => {
-      const b = await (await fetch(fileUrl([...S.path, e.name]))).blob();
+      const b = await (await fetch(fileUrl(e.parts || [...S.path, e.name]))).blob();
       return new File([b], e.name, { type: b.type });
     }));
     if (!navigator.canShare({ files })) throw Object.assign(new Error(), { name: 'NotAllowedError' });
@@ -802,7 +856,7 @@ async function shareFiles(list) {
     if (e.name === 'AbortError') return; // 使用者自己取消
     // 瀏覽器不允許分享（檔案太大準備太久、或不支援）：改成直接下載
     toast('這裡無法使用系統分享，已改為下載');
-    list.forEach((f, i) => setTimeout(() => download([...S.path, f.name]), i * 400));
+    list.forEach((f, i) => setTimeout(() => download(f.parts || [...S.path, f.name]), i * 400));
   }
 }
 
@@ -863,7 +917,7 @@ function enterSelect() {
   bar.innerHTML = `
     <button id="sbDl">${I.download}下載</button>
     ${local ? `<button id="sbAd">${I.airdrop}AirDrop</button>` : ''}
-    ${canShareFiles() ? `<button id="sbSh">${I.shareOut}分享</button>` : ''}
+    <button id="sbSh">${I.shareOut}打包分享</button>
     ${S.canWrite ? `<button id="sbDel" class="danger">${I.trash}刪除</button>` : ''}`;
   document.body.appendChild(bar);
   const picked = () => S.entries.filter((e) => S.selected.has(e.name));
@@ -874,7 +928,7 @@ function enterSelect() {
     zipDownload(S.path, sel.map((e) => e.name));
   };
   if (local) $('#sbAd').onclick = () => airdrop(picked().filter((e) => !e.dir).map((e) => vpath([...S.path, e.name])));
-  if ($('#sbSh')) $('#sbSh').onclick = () => shareFiles(picked().filter((e) => !e.dir));
+  if ($('#sbSh')) $('#sbSh').onclick = () => zipShare([...S.path], picked().map((e) => e.name));
   if ($('#sbDel')) $('#sbDel').onclick = () => del([...S.selected]);
   drawEntries();
   updateSelBar();
@@ -992,7 +1046,9 @@ function viewer(files, cur, opts = {}) {
     let body;
     // 瀏覽器看不懂的格式（HEIC、RAW…）先顯示伺服器做的縮圖
     const webOk = WEB_IMG.has(ext(e.name)) || (isSafari() && ['heic', 'heif'].includes(ext(e.name)));
-    if (k === 'image' && !webOk) body = `<img src="${esc(thumbUrl(parts, e.mtime))}" alt=""><div style="position:absolute;bottom:12px;left:0;right:0;text-align:center;color:#aaa;font-size:13px">這個格式只能顯示預覽，下載後可看原圖</div>`;
+    const previewUrl = thumbUrl(parts, e.mtime);
+    const largePreview = previewUrl + (previewUrl.includes('?') ? '&' : '?') + 'preview=1';
+    if (k === 'image' && !webOk) body = `<img src="${esc(largePreview)}" alt=""><div style="position:absolute;bottom:12px;left:0;right:0;text-align:center;color:#aaa;font-size:13px">這個格式只能顯示預覽，下載後可看原圖</div>`;
     else if (k === 'image') body = `<img src="${esc(url)}" alt="" onerror="this.onerror=null;this.src='${esc(thumbUrl(parts, e.mtime))}'">`;
     else if (k === 'video') body = `<video src="${esc(url)}" controls autoplay playsinline></video>`;
     else if (k === 'audio') body = `<audio src="${esc(url)}" controls autoplay></audio>`;
@@ -1031,6 +1087,18 @@ function viewer(files, cur, opts = {}) {
     // 影片：接著上次看到的地方
     const vid = $('video', v);
     if (vid) {
+      vid.addEventListener('error', () => {
+        if (!vid.isConnected) return;
+        const panel = document.createElement('div');
+        panel.className = 'media-fallback';
+        const info = document.createElement('p');
+        info.textContent = '此瀏覽器無法解碼這部影片。可下載原檔，使用裝置上的播放器觀看。';
+        const link = document.createElement('button');
+        link.textContent = '下載原始影片';
+        link.onclick = () => download(parts);
+        panel.append(info, link);
+        vid.replaceWith(panel);
+      }, { once: true });
       const rkey = vpath(parts);
       const at = Resume.get(rkey);
       if (at) vid.addEventListener('loadedmetadata', () => { if (at < vid.duration - 15) { vid.currentTime = at; toast(`從 ${fmtTime(at)} 繼續播放`); } }, { once: true });

@@ -106,7 +106,11 @@ pub async fn timeline(State(st): St, Who(w): Who, Query(q): Query<PhotosQ>) -> R
 
 /// 送出縮圖檔（長時間快取：網址裡的檔案變了，縮圖檔名也會不同）
 async fn send_thumb(file: PathBuf) -> R<Response> {
-    let thumb = tokio::task::spawn_blocking(move || crate::media::thumbnail(&file))
+    send_image_preview(file, false).await
+}
+
+async fn send_image_preview(file: PathBuf, large: bool) -> R<Response> {
+    let thumb = tokio::task::spawn_blocking(move || if large { crate::media::preview(&file) } else { crate::media::thumbnail(&file) })
         .await
         .map_err(|e| ApiErr::internal(e.to_string()))?
         .ok_or_else(ApiErr::not_found)?;
@@ -134,7 +138,8 @@ pub async fn thumb(State(st): St, Who(w): Who, req: Request) -> R<Response> {
     if !r.path.is_file() {
         return Err(ApiErr::not_found());
     }
-    send_thumb(r.path).await
+    let large = req.uri().query().is_some_and(|q| q.split('&').any(|v| v == "preview=1"));
+    send_image_preview(r.path, large).await
 }
 
 // ───────── 相簿分享連結 ─────────

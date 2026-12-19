@@ -344,3 +344,6 @@ kbd { font: 13px ui-monospace, Menlo, monospace; border: 1px solid var(--sep); b
 .viewer.sliding .viewer-body { cursor: none; }
 .viewer.sliding .viewer-body img { animation: slide-in .8s ease; }
 @keyframes slide-in { from { opacity: 0; } }
+
+.media-fallback { max-width:480px; margin:auto; padding:24px; text-align:center; color:#fff; }
+.media-fallback button { padding:10px 18px; border:1px solid #777; border-radius:12px; color:#fff; background:#303036; }
