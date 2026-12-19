@@ -1892,6 +1892,7 @@ function proSheet() {
         <div class="row has-icon"><span class="ic ic-pink">${I.phone}</span><div class="grow">有人下載時通知你<div class="sub">誰、什麼時候、下載了哪個檔案</div></div></div>
       </div>
       <div class="section-foot" style="text-align:center;margin-top:12px">更多 Pro 功能陸續推出（出門在外也能連、手機 App 背景備份）</div>
+      <div class="group" style="margin-top:14px;padding:12px 16px;text-align:center;font-size:14px;color:var(--text2)">Pro 即將開放購買，敬請期待。</div>
       ${S.me.admin ? `<div class="group" style="margin-top:20px"><button class="row action" id="pEnter" style="justify-content:center">${I.lock.replace('<svg', '<svg width="20" height="20"')} 我有授權碼</button></div>` : '<div class="section-foot" style="text-align:center">請聯絡管理員升級。</div>'}
     </div>`, 'form');
   $('.x', sh).onclick = closeSheet;
