@@ -17,6 +17,7 @@ mod photos;
 mod request;
 mod webbackup;
 mod sync;
+mod drivebackup;
 mod tls;
 mod monitor;
 mod trash;
@@ -190,6 +191,9 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/admin/sync/key/delete", post(sync::admin_key_delete))
         .route("/admin/sync/job", post(sync::admin_job))
         .route("/admin/sync/job/act", post(sync::admin_job_act))
+        .route("/admin/drives", get(drivebackup::admin_get))
+        .route("/admin/drives/job", post(drivebackup::admin_job))
+        .route("/admin/drives/act", post(drivebackup::admin_act))
         .route("/sync/hello", get(sync::api_hello))
         .route("/sync/manifest", get(sync::api_manifest))
         .route("/sync/file", get(sync::api_get).put(sync::api_put))
@@ -390,6 +394,7 @@ fn run_server(listener: std::net::TcpListener, st: Arc<state::AppState>, name: &
         st.monitor.load_recent();
         awake::spawn(st.clone());
         sync::spawn(st.clone());
+        drivebackup::spawn(st.clone());
         let router = router(st.clone());
         let _ = st.app.set(router.clone());
         if st.cfg.read().unwrap().https {

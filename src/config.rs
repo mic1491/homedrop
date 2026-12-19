@@ -95,6 +95,8 @@ pub struct Config {
     /// 資料夾同步：這台主動同步的工作
     #[serde(default)]
     pub sync_jobs: Vec<crate::sync::SyncJob>,
+    #[serde(default)]
+    pub drive_jobs: Vec<crate::drivebackup::DriveJob>,
     /// 封鎖的裝置
     #[serde(default)]
     pub blocked: Vec<Blocked>,

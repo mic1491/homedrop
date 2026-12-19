@@ -61,6 +61,7 @@ const I = {
   win: '<svg viewBox="0 0 24 24"><path d="M3 5.5 10 4.5v7H3zM12 4.2 21 3v8.5h-9zM3 12.5h7v7l-7-1zM12 12.5h9V21l-9-1.2z" class="fill"/></svg>',
   phone: '<svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>',
   sync: '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 3v5h5M4 13a8 8 0 0 0 14.3 4.9L20 16M20 21v-5h-5"/></svg>',
+  drive: '<svg viewBox="0 0 24 24"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5 13l2.5-8h9L19 13M7 16.5h.01"/></svg>',
   laptop: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg>',
   globe: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
   logout: '<svg viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>',
@@ -305,6 +306,7 @@ function route() {
   else if (rest[0] === 'diag') renderDiag();
   else if (rest[0] === 'links') renderLinks();
   else if (rest[0] === 'sync') renderSync();
+  else if (rest[0] === 'drives') renderDrives();
   else if (rest[0] === 'backup') renderBackup();
   else if (rest[0] === 'help') renderHelp();
   else renderSettings();
@@ -1345,6 +1347,7 @@ async function renderSettings() {
       <button class="row has-icon" data-go="#/settings/devices"><span class="ic ic-green">${I.phone}</span><div class="grow">連線中的裝置<div class="sub">誰連進來、正在傳什麼、封鎖</div></div>${I.chev}</button>
       <button class="row has-icon" data-go="#/settings/activity"><span class="ic ic-blue">${I.list}</span><div class="grow">活動紀錄<div class="sub">上傳、刪除、還原、登入…</div></div>${I.chev}</button>
       <button class="row has-icon" data-go="#/settings/backup"><span class="ic ic-pink">${I.phone}</span><div class="grow">手機自動備份<div class="sub">照片影片自動存到這台電腦</div></div>${I.chev}</button>
+      ${S.me.admin ? `<button class="row has-icon" data-go="#/settings/drives"><span class="ic ic-indigo">${I.drive}</span><div class="grow">外接硬碟自動備份 ${PRO}<div class="sub">插上硬碟就自動備份，保留舊版本</div></div>${I.chev}</button>` : ''}
       ${S.me.admin ? `<button class="row has-icon" data-go="#/settings/sync"><span class="ic ic-indigo">${I.sync}</span><div class="grow">多台電腦同步 ${PRO}<div class="sub">家裡、公司的電腦，資料夾自動保持一樣</div></div>${I.chev}</button>` : ''}
       <button class="row has-icon" data-go="#/settings/links"><span class="ic ic-teal">${I.shareOut}</span><div class="grow">分享與收件連結<div class="sub">免登入的相簿連結、讓別人傳檔給你</div></div>${I.chev}</button>
       <button class="row has-icon" data-go="#/settings/diag"><span class="ic ic-indigo">${I.code}</span><div class="grow">診斷紀錄<div class="sub">程式的錯誤與狀態，查問題用</div></div>${I.chev}</button>
@@ -1493,7 +1496,8 @@ async function renderDevices(silent) {
 }
 
 // ───────── 活動紀錄 ─────────
-const ACTION_ICON = { 上傳: ['ic-blue', 'upload'], 收件: ['ic-indigo', 'inbox'], 備份照片: ['ic-green', 'image'], 自動備份: ['ic-green', 'image'], 建立收件連結: ['ic-indigo', 'inbox'], 下載: ['ic-teal', 'download'], 打包下載: ['ic-teal', 'zip'], 刪除: ['ic-red', 'trash'], 永久刪除: ['ic-red', 'trash'], 還原: ['ic-green', 'upload'], 重新命名: ['ic-orange', 'pencil'], '搬移 / 改名': ['ic-orange', 'pencil'], 新增資料夾: ['ic-blue', 'newFolder'], 登入: ['ic-green', 'user'], 登入失敗: ['ic-red', 'lock'], 封鎖裝置: ['ic-red', 'lock'], 解除封鎖: ['ic-green', 'lock'], 強制登出: ['ic-orange', 'logout'] };
+const ACTION_ICON = {
+  硬碟備份: ['ic-indigo', 'drive'], 同步: ['ic-indigo', 'sync'], 上傳: ['ic-blue', 'upload'], 收件: ['ic-indigo', 'inbox'], 備份照片: ['ic-green', 'image'], 自動備份: ['ic-green', 'image'], 建立收件連結: ['ic-indigo', 'inbox'], 下載: ['ic-teal', 'download'], 打包下載: ['ic-teal', 'zip'], 刪除: ['ic-red', 'trash'], 永久刪除: ['ic-red', 'trash'], 還原: ['ic-green', 'upload'], 重新命名: ['ic-orange', 'pencil'], '搬移 / 改名': ['ic-orange', 'pencil'], 新增資料夾: ['ic-blue', 'newFolder'], 登入: ['ic-green', 'user'], 登入失敗: ['ic-red', 'lock'], 封鎖裝置: ['ic-red', 'lock'], 解除封鎖: ['ic-green', 'lock'], 強制登出: ['ic-orange', 'logout'] };
 
 async function renderActivity() {
   setNav({ title: '活動紀錄', back: { label: '設定', run: () => go('#/settings') }, search: true });
@@ -1746,6 +1750,79 @@ function wbDraw() {
     </div>
     ${WB.running ? '<div class="group"><button class="row action" id="wbStop" style="justify-content:center;color:var(--red)">停止備份</button></div>' : ''}`;
   if ($('#wbStop')) $('#wbStop').onclick = () => { WB.cancelled = true; WB.items.forEach((i) => i.xhr?.abort()); };
+}
+
+// ───────── 外接硬碟自動備份（Pro）─────────
+async function renderDrives(quiet) {
+  setNav({ title: '外接硬碟備份', back: { label: '設定', run: () => go('#/settings') } });
+  if (!quiet) view().innerHTML = '<div class="spinner"></div>';
+  let d;
+  try { d = await api('GET', '/api/admin/drives'); } catch (e) { return quiet ? undefined : fail(e); }
+  if (!location.hash.startsWith('#/settings/drives')) return;
+  const sig = JSON.stringify(d) + Math.floor(Date.now() / 60000);
+  if (quiet && sig === renderDrives.sig) return;
+  renderDrives.sig = sig;
+  const now = () => Math.floor(Date.now() / 1000);
+  const st = (j) => {
+    const s = j.status;
+    if (s.state === 'running') return ['ic-blue', `備份中… ${s.total ? `${s.done} / ${s.total}` : ''}`];
+    if (s.state === 'error') return ['ic-red', s.message];
+    if (!j.enabled) return ['ic-gray', '已暫停（插上硬碟也不會自動備份）'];
+    if (!s.connected) return ['ic-gray', `等待插入「${j.drive}」${s.last_ok ? `・上次備份 ${ago(now() - s.last_ok)}` : ''}`];
+    if (s.state === 'ok') return ['ic-green', `已備份・${s.files} 個檔案・${ago(now() - s.last_ok)}・硬碟剩 ${fmtSize(s.free)}`];
+    return ['ic-gray', '準備中…'];
+  };
+  const jobs = d.jobs.map((j, i) => {
+    const [c, t] = st(j);
+    return `<button class="row has-icon" data-j="${i}"><span class="ic ${c}">${I.drive}</span><div class="grow"><div class="name">${esc(j.share)} → ${esc(j.status.drive || j.drive)}</div><div class="sub" style="${c === 'ic-red' ? 'color:var(--red)' : ''}">${esc(t)}</div></div>${I.chev}</button>`;
+  }).join('');
+  const y = scrollY;
+  view().innerHTML = `
+    <div class="section-title">備份 ${PRO}</div>
+    <div class="group">
+      ${jobs}
+      <button class="row action" id="dvAdd" style="justify-content:center">${I.plus.replace('<svg', '<svg width="20" height="20"')} 新增備份</button>
+    </div>
+    <div class="section-foot">
+      插上硬碟就自動開始，只複製新增和改過的檔案；硬碟一直插著時，每小時再備份一次。<br>
+      硬碟上會有「HomeDrop 備份 / 分享名稱 / 最新」，跟電腦上一模一樣；被改掉、刪掉的檔案移到「舊版本」，依時間分資料夾。沒有 HomeDrop 也能直接打開。<br>
+      備份完會跳通知，看到「可以安全退出硬碟」再拔。
+    </div>
+    <div class="section-title">目前接著的硬碟</div>
+    <div class="group">
+      ${d.volumes.length ? d.volumes.map((v) => `<div class="row has-icon"><span class="ic ic-teal">${I.drive}</span><div class="grow"><div class="name">${esc(v.name)}</div><div class="sub">剩 ${fmtSize(v.free)} / 共 ${fmtSize(v.total)}</div></div></div>`).join('') : '<div class="row"><div class="grow sub">沒有偵測到外接硬碟或隨身碟</div></div>'}
+    </div>`;
+  if (quiet) scrollTo(0, y);
+  $('#dvAdd').onclick = () => (!d.pro ? proSheet() : d.volumes.length ? driveAddSheet(d) : toast('請先插上外接硬碟'));
+  view().querySelectorAll('[data-j]').forEach((b) => (b.onclick = () => {
+    const j = d.jobs[+b.dataset.j];
+    const act = (a, extra = {}) => async () => {
+      try { await api('POST', '/api/admin/drives/act', { id: j.id, act: a, ...extra }); if (a !== 'reveal') toast({ run: '開始備份', pause: '已暫停', resume: '已繼續', delete: '已移除（硬碟上的檔案保留）', keep: '已更新' }[a]); renderDrives(true); } catch (e) { fail(e); }
+    };
+    const acts = [];
+    if (j.status.connected) acts.push({ label: '立即備份', run: act('run') });
+    if (j.status.connected && S.me.local) acts.push({ label: '在 Finder／檔案總管中打開備份', run: act('reveal') });
+    acts.push({ label: `舊版本保留：${j.keep_days ? j.keep_days + ' 天' : '永久'}（點此更改）`, run: () => actionSheet('舊版本要保留多久？', [7, 30, 90, 365, 0].map((n) => ({ label: n ? `${n} 天` : '永久保留', run: act('keep', { keep_days: n }) }))) });
+    acts.push(j.enabled ? { label: '暫停自動備份', run: act('pause') } : { label: '繼續自動備份', run: act('resume') });
+    acts.push({ label: '移除這個備份', danger: true, run: () => confirmSheet('不再自動備份。硬碟上已經備份的檔案會保留。', '移除', act('delete')) });
+    actionSheet(`${j.share} → ${j.drive}`, acts);
+  }));
+  clearInterval(devicesTimer);
+  devicesTimer = setInterval(() => (location.hash.startsWith('#/settings/drives') && !$('#sheet').classList.contains('on') ? renderDrives(true) : null), 3000);
+}
+
+function driveAddSheet(d) {
+  formSheet('新增外接硬碟備份', `
+    <div class="group" style="margin-top:8px">
+      <div class="row"><div style="width:120px">要備份的資料夾</div>${shareSelect('dvShare', d.shares)}</div>
+      <div class="row"><div style="width:120px">備份到</div><select id="dvVol" style="flex:1;border:0;background:none;color:var(--text2);font-size:17px;text-align:right">${d.volumes.map((v) => `<option value="${esc(v.path)}">${esc(v.name)}（剩 ${fmtSize(v.free)}）</option>`).join('')}</select></div>
+      <div class="row"><div style="width:120px">舊版本保留</div><select id="dvKeep" style="flex:1;border:0;background:none;color:var(--text2);font-size:17px;text-align:right"><option value="7">7 天</option><option value="30" selected>30 天</option><option value="90">90 天</option><option value="365">1 年</option><option value="0">永久</option></select></div>
+    </div>
+    <div class="section-foot">之後只要插上這顆硬碟就會自動備份。第一次會複製全部檔案，可能要一段時間。</div>`, async (sh) => {
+    await api('POST', '/api/admin/drives/job', { share: $('#dvShare', sh).value, volume: $('#dvVol', sh).value, keep_days: +$('#dvKeep', sh).value });
+    toast('已建立，開始備份');
+    setTimeout(() => renderDrives(true), 400);
+  }, '開始備份');
 }
 
 // ───────── 多台電腦同步（Pro）─────────
@@ -2017,6 +2094,7 @@ function proSheet() {
     <div class="form-body">
       <div style="text-align:center;margin:6px 0 18px"><img src="/icon.svg" alt="" style="width:64px;height:64px;border-radius:15px"><div style="font-size:22px;font-weight:700;margin-top:8px">升級 HomeDrop Pro</div><div class="sub" style="color:var(--text2)">免費版的功能全部保留，Pro 再多這些：</div></div>
       <div class="group">
+        <div class="row has-icon"><span class="ic ic-indigo">${I.drive}</span><div class="grow">外接硬碟自動備份<div class="sub">插上硬碟就自動備份，檔案改壞、刪錯都找得回舊版本</div></div></div>
         <div class="row has-icon"><span class="ic ic-indigo">${I.sync}</span><div class="grow">多台電腦資料夾同步<div class="sub">家裡和公司的電腦，指定的資料夾自動保持一樣</div></div></div>
         <div class="row has-icon"><span class="ic ic-indigo">${I.inbox}</span><div class="grow">收件連結<div class="sub">別人不用帳號就能傳檔案給你，例如收客戶資料、收作業、收活動照片</div></div></div>
         <div class="row has-icon"><span class="ic ic-orange">${I.lock}</span><div class="grow">分享連結加密碼<div class="sub">知道密碼的人才看得到</div></div></div>

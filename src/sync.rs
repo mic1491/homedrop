@@ -228,7 +228,7 @@ fn resolve(root: &Path, p: &str) -> Result<(PathBuf, Vec<String>), ApiErr> {
 }
 
 /// 不同步的檔案（系統檔、暫存檔）
-fn ignored(name: &str) -> bool {
+pub(crate) fn ignored(name: &str) -> bool {
     let l = name.to_lowercase();
     name.starts_with('.')
         || name.starts_with("~$")
@@ -242,10 +242,10 @@ fn ignored(name: &str) -> bool {
 }
 
 #[derive(Default, Serialize, Deserialize, Clone)]
-struct Manifest {
+pub(crate) struct Manifest {
     /// 路徑 → (大小, 修改時間毫秒)
-    files: BTreeMap<String, (u64, i64)>,
-    dirs: BTreeSet<String>,
+    pub(crate) files: BTreeMap<String, (u64, i64)>,
+    pub(crate) dirs: BTreeSet<String>,
 }
 
 fn mtime_ms(md: &std::fs::Metadata) -> i64 {
@@ -253,7 +253,7 @@ fn mtime_ms(md: &std::fs::Metadata) -> i64 {
 }
 
 /// 掃描整個資料夾（略過隱藏檔、捷徑、太新還在寫入的檔案）。回傳（清單, 正在寫入中的路徑）
-fn scan(root: &Path) -> (Manifest, BTreeSet<String>) {
+pub(crate) fn scan(root: &Path) -> (Manifest, BTreeSet<String>) {
     let mut m = Manifest::default();
     let mut busy = BTreeSet::new();
     let fresh = (SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as i64) - 3000;
@@ -713,7 +713,7 @@ fn save_snapshot(id: &str, m: &Manifest) {
 }
 
 /// 同一個檔案嗎（大小相同、修改時間差 2 秒內；FAT 隨身碟只精確到 2 秒）
-fn same(a: (u64, i64), b: (u64, i64)) -> bool {
+pub(crate) fn same(a: (u64, i64), b: (u64, i64)) -> bool {
     a.0 == b.0 && (a.1 - b.1).abs() <= 2000
 }
 
