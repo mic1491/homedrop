@@ -407,6 +407,7 @@ pub async fn admin_get(State(st): St, Who(w): Who) -> R {
         "local_admin": c.local_admin,
         "hide_system_files": c.hide_system_files,
         "prevent_sleep": c.prevent_sleep,
+        "check_updates": c.check_updates,
         "guest_max_devices": c.guest_max_devices,
         "guest_speed_mbps": c.guest_speed_mbps,
         "trash_days": c.trash_days,
@@ -530,6 +531,7 @@ pub struct SettingsB {
     hide_system_files: Option<bool>,
     prevent_sleep: Option<bool>,
     prefer_mdns: Option<bool>,
+    check_updates: Option<bool>,
     guest_max_devices: Option<u32>,
     guest_speed_mbps: Option<f64>,
     trash_days: Option<u32>,
@@ -564,6 +566,9 @@ pub async fn admin_settings(State(st): St, Who(w): Who, Json(b): Json<SettingsB>
         }
         if let Some(v) = b.prefer_mdns {
             c.prefer_mdns = v;
+        }
+        if let Some(v) = b.check_updates {
+            c.check_updates = v;
         }
         if let Some(v) = b.guest_max_devices {
             c.guest_max_devices = v.min(1000);

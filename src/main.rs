@@ -18,6 +18,7 @@ mod request;
 mod webbackup;
 mod sync;
 mod drivebackup;
+mod extras;
 mod tls;
 mod monitor;
 mod trash;
@@ -140,6 +141,9 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/logout", post(api::logout))
         .route("/shares", get(api::shares))
         .route("/list", get(api::list))
+        .route("/search", get(extras::search))
+        .route("/update", get(extras::update))
+        .route("/admin/storage", get(extras::storage))
         .route("/upload", get(upload::status).put(upload::put))
         .route("/upload-batch", axum::routing::put(upload::batch))
         .route("/zip", post(zip::create))
@@ -395,6 +399,8 @@ fn run_server(listener: std::net::TcpListener, st: Arc<state::AppState>, name: &
         awake::spawn(st.clone());
         sync::spawn(st.clone());
         drivebackup::spawn(st.clone());
+        extras::spawn_update_check(st.clone());
+        extras::spawn_space_watch(st.clone());
         let router = router(st.clone());
         let _ = st.app.set(router.clone());
         if st.cfg.read().unwrap().https {

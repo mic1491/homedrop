@@ -38,6 +38,8 @@ struct Items {
     copy: MenuItem,
     browser: MenuItem,
     quit: MenuItem,
+    /// 有新版本時才會變成可以點
+    update: MenuItem,
 }
 
 const NO_WEBVIEW_EXIT: i32 = 3;
@@ -133,6 +135,7 @@ impl App {
             copy: MenuItem::new("複製手機連線網址", true, None),
             browser: MenuItem::new("用瀏覽器開啟", true, None),
             quit: MenuItem::new("結束 HomeDrop", true, None),
+            update: MenuItem::new(format!("HomeDrop v{}・開發者 {}", env!("CARGO_PKG_VERSION"), crate::DEVELOPER), false, None),
         };
         let menu = Menu::new();
         let _ = menu.append_items(&[
@@ -143,7 +146,7 @@ impl App {
             &items.copy,
             &items.browser,
             &PredefinedMenuItem::separator(),
-            &MenuItem::new(format!("HomeDrop v{}・開發者 {}", env!("CARGO_PKG_VERSION"), crate::DEVELOPER), false, None),
+            &items.update,
             &items.quit,
         ]);
         let mut b = TrayIconBuilder::new()
@@ -170,6 +173,10 @@ impl App {
 
     fn refresh_status(&mut self) {
         let Some(items) = &self.items else { return };
+        if let Some(v) = crate::extras::newer_version() {
+            items.update.set_text(format!("⬆ 有新版本 v{v}，點此下載"));
+            items.update.set_enabled(true);
+        }
         let n = self.st.active.load(Ordering::Relaxed);
         items.status.set_text(if n > 0 { format!("⇅ 傳輸中（{n}）") } else { "● HomeDrop 執行中".into() });
         // 每 4 次（約 12 秒）檢查一次 IP 有沒有變
@@ -249,6 +256,8 @@ impl App {
             copy_to_clipboard(&phone_url(&self.st, self.port));
         } else if id == items.browser.id() {
             desktop::open_url(&format!("http://localhost:{}", self.port));
+        } else if id == items.update.id() {
+            desktop::open_url(crate::extras::DOWNLOAD_PAGE);
         } else if id == items.quit.id() {
             if let Some(mut c) = self.child.take() {
                 let _ = c.kill();

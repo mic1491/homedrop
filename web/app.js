@@ -303,6 +303,7 @@ function route() {
   else if (rest[0] === 'devices') renderDevices();
   else if (rest[0] === 'activity') renderActivity();
   else if (rest[0] === 'trash') renderTrash();
+  else if (rest[0] === 'storage') renderStorage();
   else if (rest[0] === 'diag') renderDiag();
   else if (rest[0] === 'links') renderLinks();
   else if (rest[0] === 'sync') renderSync();
@@ -402,12 +403,23 @@ async function renderFiles() {
   if (S.canUpload) actions.push({ icon: I.plus, label: '新增', run: addSheet });
   setNav({ title, back: { label: parent.length ? parent[parent.length - 1] : '分享', run: () => goPath(parent) }, search: true, actions });
   drawEntries();
+  if (S.openAfter) {
+    const name = S.openAfter;
+    S.openAfter = null;
+    const list = visibleEntries();
+    const e = list.find((x) => x.name === name);
+    if (e) open(e, list);
+  }
 }
 
 function drawEntries() {
   const list = visibleEntries();
   const sel = S.selecting;
   if (!list.length) {
+    if (S.search.trim()) {
+      view().innerHTML = `<div class="section-foot" style="margin-top:10px">這個資料夾裡沒有符合的項目</div><div id="deep"></div>`;
+      return deepSearch(vpath(S.path));
+    }
     view().innerHTML = S.search
       ? `<div class="empty"><b>沒有符合的項目</b>試試其他關鍵字</div>`
       : `<div class="empty">${I.emptyBox}<b>這裡還沒有檔案</b>${S.canUpload ? (isMobile() ? '點右上角 ⊕ 上傳' : '把檔案或資料夾拖進這個視窗就能上傳') : ''}</div>`;
@@ -440,6 +452,10 @@ function drawEntries() {
       })
       .join('')}</div>${foot}`;
     lazyThumbs();
+  }
+  if (S.search.trim()) {
+    view().insertAdjacentHTML('beforeend', '<div id="deep"></div>');
+    deepSearch(vpath(S.path));
   }
 
   view().querySelectorAll('[data-i]').forEach((el) => {
@@ -483,10 +499,52 @@ function lazyThumbs(root = view()) {
 $('#search').addEventListener('input', (e) => {
   S.search = e.target.value;
   if (S.tab === 'files' && S.path.length) drawEntries();
+  else if (S.tab === 'files') renderSharesSearch();
 });
 
+/** 搜尋子資料夾（在資料夾裡）或全部分享（在最上層）。結果點了就跳過去 */
+let deepTimer, deepSeq = 0;
+function deepSearch(scope) {
+  clearTimeout(deepTimer);
+  const q = S.search.trim();
+  const box = $('#deep');
+  if (!box || !q) return;
+  box.innerHTML = `<div class="section-title">${scope ? '子資料夾裡' : '全部分享資料夾'}</div><div class="group"><div class="row"><div class="grow sub">搜尋中…</div></div></div>`;
+  const seq = ++deepSeq;
+  deepTimer = setTimeout(async () => {
+    let d;
+    try { d = await api('GET', `/api/search?q=${encodeURIComponent(q)}&path=${encodeURIComponent(scope)}`); } catch (e) { if ($('#deep')) $('#deep').innerHTML = `<div class="section-foot">${esc(e.message)}</div>`; return; }
+    const box2 = $('#deep');
+    if (seq !== deepSeq || !box2) return;
+    // 目前資料夾裡的已經列在上面了
+    const items = d.items.filter((it) => !scope || it.path.slice(0, it.path.lastIndexOf('/')) !== scope);
+    const rel = (p) => { const parts = p.split('/').filter(Boolean); parts.pop(); return parts.join(' › '); };
+    box2.innerHTML = `<div class="section-title">${scope ? '子資料夾裡' : '全部分享資料夾'}${items.length ? `（${items.length}${d.truncated ? '+' : ''}）` : ''}</div>
+      <div class="group">${items.length ? items.map((it, i) => {
+        const k = kindOf(it);
+        return `<button class="row has-icon" data-d="${i}"><span class="ic ic-${k}">${I[k]}</span><div class="grow"><div class="name">${esc(it.name)}</div><div class="sub">${esc(rel(it.path))}${it.dir ? '' : '・' + fmtSize(it.size)}</div></div>${I.chev}</button>`;
+      }).join('') : '<div class="row"><div class="grow sub">沒有找到</div></div>'}</div>
+      ${d.truncated ? '<div class="section-foot">結果太多，只列出一部分。請輸入更完整的名稱</div>' : ''}`;
+    box2.querySelectorAll('[data-d]').forEach((b) => (b.onclick = () => {
+      const it = items[+b.dataset.d];
+      const parts = it.path.split('/').filter(Boolean);
+      S.search = '';
+      $('#search').value = '';
+      if (it.dir) return goPath(parts);
+      S.openAfter = parts.pop();
+      goPath(parts);
+    }));
+  }, 300);
+}
+
+function renderSharesSearch() {
+  if (!S.search.trim()) return renderShares();
+  view().innerHTML = '<div id="deep"></div>';
+  deepSearch('');
+}
+
 async function renderShares() {
-  setNav({ title: S.me.server_name || 'HomeDrop', actions: [] });
+  setNav({ title: S.me.server_name || 'HomeDrop', actions: [], search: true });
   view().innerHTML = '<div class="spinner"></div>';
   try {
     S.shares = (await api('GET', '/api/shares')).shares;
@@ -1350,6 +1408,7 @@ async function renderSettings() {
       ${S.me.admin ? `<button class="row has-icon" data-go="#/settings/drives"><span class="ic ic-indigo">${I.drive}</span><div class="grow">外接硬碟自動備份 ${PRO}<div class="sub">插上硬碟就自動備份，保留舊版本</div></div>${I.chev}</button>` : ''}
       ${S.me.admin ? `<button class="row has-icon" data-go="#/settings/sync"><span class="ic ic-indigo">${I.sync}</span><div class="grow">多台電腦同步 ${PRO}<div class="sub">家裡、公司的電腦，資料夾自動保持一樣</div></div>${I.chev}</button>` : ''}
       <button class="row has-icon" data-go="#/settings/links"><span class="ic ic-teal">${I.shareOut}</span><div class="grow">分享與收件連結<div class="sub">免登入的相簿連結、讓別人傳檔給你</div></div>${I.chev}</button>
+      <button class="row has-icon" data-go="#/settings/storage"><span class="ic ic-orange">${I.drive}</span><div class="grow">硬碟空間<div class="sub">哪個資料夾最佔空間、快滿時提醒</div></div>${I.chev}</button>
       <button class="row has-icon" data-go="#/settings/diag"><span class="ic ic-indigo">${I.code}</span><div class="grow">診斷紀錄<div class="sub">程式的錯誤與狀態，查問題用</div></div>${I.chev}</button>
       <button class="row has-icon" data-go="#/settings/trash"><span class="ic ic-gray">${I.trash}</span><div class="grow">垃圾桶<div class="sub">刪掉的檔案保留 ${A.trash_days ? A.trash_days + ' 天' : '到手動清空'}</div></div>${I.chev}</button>
     </div>
@@ -1369,6 +1428,13 @@ async function renderSettings() {
 
     ${S.me.signed_in && !S.me.local ? `<div class="section-title">目前帳號</div><div class="group"><button class="row danger" id="logout">登出 ${esc(S.me.name)}</button></div>` : ''}
     <div class="group" style="margin-top:22px"><button class="row has-icon" data-go="#/settings/help"><span class="ic ic-blue">${I.select}</span><div class="grow">使用說明</div>${I.chev}</button></div>
+    <div class="section-title">更新</div>
+    <div class="group">
+      <div class="row has-icon"><span class="ic ic-blue">${I.download}</span><div class="grow">自動檢查新版本<div class="sub" id="updSub">每天到 GitHub 看一次有沒有新版</div></div>${sw('sUpd', A.check_updates)}</div>
+      <button class="row action" id="updNow" style="justify-content:center">立即檢查更新</button>
+    </div>
+    <div class="section-foot">只會詢問 GitHub 最新版本號，不會送出任何帳號、檔案或裝置資料。有新版時會跳通知，也會出現在選單列圖示裡；不會自動安裝。</div>
+
     <div class="section-foot" style="margin-top:28px;text-align:center">${about()}・連接埠 ${A.port}<br><span class="mono" style="font-size:11px">${esc(A.config_path)}</span></div>
   `;
 
@@ -1387,6 +1453,23 @@ async function renderSettings() {
     ]);
   }
   $('#sSleep').onchange = (e) => set({ prevent_sleep: e.target.checked });
+  $('#sUpd').onchange = (e) => set({ check_updates: e.target.checked });
+  const showUpd = (u) => {
+    const sub = $('#updSub');
+    if (!sub) return;
+    if (u.newer) {
+      sub.innerHTML = `<span style="color:var(--blue)">有新版本 v${esc(u.newer)}（目前 v${esc(u.current)}）</span>`;
+      const b = $('#updNow');
+      b.textContent = `下載 v${u.newer}`;
+      b.onclick = () => window.open(u.url, '_blank', 'noopener');
+    } else if (u.error && u.checked) sub.textContent = '上次檢查失敗（可能沒有網路）';
+    else if (u.checked) sub.textContent = `已是最新版本 v${u.current}・${ago(Math.floor(Date.now() / 1000) - u.checked)}檢查`;
+  };
+  api('GET', '/api/update').then(showUpd).catch(() => {});
+  $('#updNow').onclick = async () => {
+    toast('檢查中…');
+    try { const u = await api('GET', '/api/update?check=true'); showUpd(u); toast(u.newer ? `有新版本 v${u.newer}` : u.error ? '檢查失敗，請確認有網路' : '已是最新版本'); } catch (e) { fail(e); }
+  };
   $('#sLocal').onchange = (e) => set({ local_admin: e.target.checked });
   $('#gOn').onchange = async (e) => { await set({ guest_enabled: e.target.checked }); await loadMe(); renderSettings(); };
   $('#gUp').onchange = (e) => set({ guest_upload: e.target.checked });
@@ -1750,6 +1833,37 @@ function wbDraw() {
     </div>
     ${WB.running ? '<div class="group"><button class="row action" id="wbStop" style="justify-content:center;color:var(--red)">停止備份</button></div>' : ''}`;
   if ($('#wbStop')) $('#wbStop').onclick = () => { WB.cancelled = true; WB.items.forEach((i) => i.xhr?.abort()); };
+}
+
+// ───────── 硬碟空間 ─────────
+async function renderStorage(refresh) {
+  setNav({ title: '硬碟空間', back: { label: '設定', run: () => go('#/settings') }, actions: [{ icon: I.sync, label: '重新計算', run: () => renderStorage(true) }] });
+  view().innerHTML = '<div class="spinner"></div><div class="section-foot" style="text-align:center">計算資料夾大小中，檔案很多時要等一下…</div>';
+  let d;
+  try { d = await api('GET', '/api/admin/storage' + (refresh ? '?refresh=true' : '')); } catch (e) { return fail(e); }
+  if (!location.hash.startsWith('#/settings/storage')) return;
+  const bar = (used, total, low) => `<div style="height:8px;border-radius:4px;background:var(--fill);overflow:hidden;margin-top:6px"><div style="height:100%;width:${total ? Math.min(100, (used / total) * 100).toFixed(1) : 0}%;background:var(--${low ? 'red' : 'blue'})"></div></div>`;
+  const vols = d.volumes.map((v) => `<div class="row"><div class="grow"><div class="name">${v.low ? '⚠ ' : ''}「${esc(v.share)}」所在的硬碟</div><div class="sub" style="${v.low ? 'color:var(--red)' : ''}">剩 ${fmtSize(v.free)} / 共 ${fmtSize(v.total)}${v.low ? '・快滿了' : ''}</div>${bar(v.total - v.free, v.total, v.low)}</div></div>`).join('');
+  const shares = d.shares.map((s) => {
+    if (s.missing) return `<div class="section-title">${esc(s.name)}</div><div class="group"><div class="row"><div class="grow sub" style="color:var(--red)">資料夾不存在（外接硬碟沒接上？）</div></div></div>`;
+    const max = s.children[0]?.size || 1;
+    return `<div class="section-title">${esc(s.name)}・${fmtSize(s.size)}・${s.files.toLocaleString()} 個檔案</div>
+      <div class="group">
+        ${s.children.map((c) => `<button class="row has-icon" data-open="${esc(s.name)}" data-sub="${esc(c.name)}" data-dir="${c.dir ? 1 : ''}"><span class="ic ic-${c.dir ? 'folder' : kindOf(c)}">${I[c.dir ? 'folder' : kindOf(c)]}</span><div class="grow"><div class="name">${esc(c.name)}</div><div class="sub">${fmtSize(c.size)}</div>${bar(c.size, max, false)}</div>${I.chev}</button>`).join('') || '<div class="row"><div class="grow sub">空的</div></div>'}
+        ${s.trash ? `<button class="row has-icon" data-go="#/settings/trash"><span class="ic ic-gray">${I.trash}</span><div class="grow"><div class="name">垃圾桶</div><div class="sub">${fmtSize(s.trash)}・清空可以空出這些空間</div></div>${I.chev}</button>` : ''}
+      </div>`;
+  }).join('');
+  view().innerHTML = `<div class="section-title">硬碟</div><div class="group">${vols || '<div class="row"><div class="grow sub">沒有分享資料夾</div></div>'}</div>
+    <div class="section-foot">剩不到 5%（或少於 2 GB）時，這台電腦會跳通知提醒，一天最多一次。</div>${shares}
+    <div class="section-foot">只列出每個分享裡最大的 8 個項目。結果會記住 10 分鐘，要最新的請按右上角重新計算。</div>`;
+  view().querySelectorAll('[data-open]').forEach((b) => (b.onclick = () => {
+    const parts = [b.dataset.open];
+    if (b.dataset.dir) parts.push(b.dataset.sub);
+    else S.openAfter = b.dataset.sub;
+    S.tab = 'files';
+    goPath(parts);
+  }));
+  view().querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => go(b.dataset.go)));
 }
 
 // ───────── 外接硬碟自動備份（Pro）─────────

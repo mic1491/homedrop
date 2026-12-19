@@ -72,6 +72,9 @@ pub struct Config {
     /// QR Code 與分享網址改用 名稱.local（IP 變了也能連）
     #[serde(default)]
     pub prefer_mdns: bool,
+    /// 每天檢查一次 GitHub 上有沒有新版本
+    #[serde(default = "yes")]
+    pub check_updates: bool,
     /// HTTPS（安全連線）
     #[serde(default)]
     pub https: bool,
