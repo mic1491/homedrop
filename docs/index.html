@@ -38,9 +38,9 @@
     <h1>電腦裡的檔案，<br>手機直接拿。</h1>
     <p class="lead">不用傳 LINE、不用雲端、不用隨身碟，也不用找傳輸線。<br>只要在同一個 Wi-Fi，手機掃一下就能直傳照片、4K 影片與文件，比上傳雲端再下載快好幾倍。</p>
     <div class="dl">
-      <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest/download/HomeDrop-macOS.zip">下載 Mac 版<small>macOS 11 以上・通用版</small></a>
-      <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest/download/HomeDrop.exe">下載 Windows 版<small>Windows 10 / 11・單一執行檔</small></a>
+      <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest">免費下載<small>Mac（macOS 11 以上）・Windows 10 / 11</small></a>
     </div>
+    <p class="dl-note">下載檔放在 GitHub 的官方發佈頁，請選 Mac 或 Windows 版。</p>
     <div class="trust">
       <span>完全免費</span>
       <span>原始碼公開</span>
@@ -52,12 +52,6 @@
       <span>幫公司、家人或客戶安裝？<a href="#it">直接看 IT 評估重點 ↓</a></span>
       <a href="#speed">算算看傳檔能省多少時間 ↓</a>
     </div>
-    <details class="hero-reassure">
-      <summary>第一次打開會跳出「未知開發者」安全提醒嗎？</summary>
-      <div class="a">
-        可能會。這是因為 HomeDrop 是個人開發、原始碼公開的軟體，沒有每年向 Apple / 微軟付費購買程式碼簽章，<strong>不是中毒</strong>。所有程式碼都公開在 <a href="https://github.com/mic1491/homedrop">GitHub</a> 可供檢查，也不會連到任何雲端伺服器。底下<a href="#setup">安裝步驟</a>有 Mac 與 Windows 的一步一步開啟說明。
-      </div>
-    </details>
     <div class="showcase">
       <div class="desk"><img src="img/desktop-files.png" alt="電腦上的 HomeDrop" loading="lazy"></div>
       <div class="phone"><img src="img/phone-photos.png" alt="手機上看電腦裡的照片" loading="lazy"></div>
@@ -269,12 +263,8 @@
       <li><b>手機掃 QR Code</b><span>手機連上同一個 Wi-Fi，用相機掃電腦畫面上的 QR Code，完成！</span></li>
     </ol>
     <div class="warn-box">
-      <h3>🛡️ 第一次打開看到系統警告，不用緊張</h3>
-      <p>Apple 與微軟會對未購買付費開發者簽章的免費軟體跳出確認視窗。HomeDrop 原始碼公開、不連外網，只需要在第一次照下面做一次即可：</p>
-      <div class="warn-grid">
-        <div class="warn-os"><b>Mac（macOS）</b><span>在 HomeDrop App 上<strong>按右鍵 →「打開」</strong>，再點一次「打開」即可。（之後直接雙擊就能開。）</span></div>
-        <div class="warn-os"><b>Windows 10 / 11</b><span>在藍色提示視窗點<strong>「其他資訊」→「仍要執行」</strong>；防火牆詢問時選<strong>「允許存取」</strong>（否則手機連不到）。</span></div>
-      </div>
+      <h3>第一次打開</h3>
+      <p>HomeDrop 目前還沒有向 Apple / 微軟申請付費的數位簽章，所以第一次打開時，系統可能會請你確認一次；防火牆詢問時請選「允許」，手機才連得進來。各系統的詳細步驟寫在 <a href="https://github.com/mic1491/homedrop/releases/latest">GitHub 下載頁</a>。</p>
     </div>
   </section>
 
@@ -443,7 +433,7 @@
 
     <details><summary>真的免費嗎？之後會不會變成要付錢？</summary><div class="a">免費版永久免費：不用註冊、沒有廣告、沒有使用期限，現在所有的功能都不會被改成付費。之後推出的 Pro 只會<strong>多</strong>出新功能（例如分享連結加密碼），不需要的人完全不用買。程式碼也公開可檢查。</div></details>
     <details><summary>傳檔速度大概多快？</summary><div class="a">因為檔案不經過外網、只在自家 Wi-Fi 裡直傳，通常能跑滿家裡 Wi-Fi 或網路線的實際速度，比雲端「上傳再下載」快好幾倍。你可以用上方的<a href="#speed">傳檔時間試算</a>依檔案大小快速感受。</div></details>
-    <details><summary>為什麼 Windows / Mac 第一次打開會跳「未知開發者」警告？</summary><div class="a">因為個人開發的軟體沒有每年付費向 Apple / 微軟申請數位簽章，系統預設會多問一次確認，並非病毒。Mac 請在 App 上按右鍵 →「打開」；Windows 請點「其他資訊」→「仍要執行」，防火牆選「允許」。</div></details>
+    <details><summary>為什麼第一次打開時，系統會請我確認？</summary><div class="a">因為 HomeDrop 目前還沒有向 Apple / 微軟申請付費的數位簽章，系統會請你確認是否要開啟。程式碼全部公開在 <a href="https://github.com/mic1491/homedrop">GitHub</a>，也不會連到任何雲端伺服器。詳細步驟請見 <a href="https://github.com/mic1491/homedrop/releases/latest">下載頁</a>。</div></details>
     <details><summary>需要連上網際網路嗎？</summary><div class="a">不需要。只要手機和電腦連的是<strong>同一個 Wi-Fi</strong>（同一台路由器）就能用。就算家裡斷網，照樣可以傳檔案。</div></details>
     <details><summary>手機要裝 App 嗎？</summary><div class="a">不用。手機用相機掃 QR Code，會直接在瀏覽器打開。iPhone 可以按「分享 → 加入主畫面」，之後就像一個 App 一樣，點了就開。</div></details>
     <details><summary>可以多少人同時用？看照片和影片會互相影響嗎？</summary><div class="a">一般家庭或 30 人以內的辦公室都沒問題，我們測過 100～150 台裝置同時使用也 0 失敗。正常看 1080p 影片同時十幾人通常很順；但若有很多人同時狂滑超大原圖（或多人同時看 4K 高畫質影片），速度會先卡在 Wi-Fi 與硬碟，建議把放檔案的主機插網路線。</div></details>
@@ -462,8 +452,7 @@
     <h2>今天就試試看。</h2>
     <p class="sub" style="margin-bottom:22px">五分鐘裝好，從此不用再等雲端、也不用找人借隨身碟。</p>
     <div class="dl" style="margin:0">
-      <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest/download/HomeDrop-macOS.zip">下載 Mac 版<small>macOS 11 以上</small></a>
-      <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest/download/HomeDrop.exe">下載 Windows 版<small>Windows 10 / 11</small></a>
+      <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest">免費下載<small>Mac・Windows</small></a>
     </div>
     <p class="note" id="ver">免費下載・原始碼公開・不用註冊</p>
   </div>

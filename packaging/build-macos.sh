@@ -12,6 +12,11 @@ rm -rf "$APP" dist/HomeDrop*-macOS.zip && mkdir -p "$APP/Contents/MacOS" "$APP/C
 lipo -create -output "$APP/Contents/MacOS/homedrop" \
   target/x86_64-apple-darwin/release/homedrop target/aarch64-apple-darwin/release/homedrop
 cp assets/HomeDrop.icns "$APP/Contents/Resources/"
+# 自用版：指定 HOMEDROP_LICENSE_FILE 時把授權檔包進 App，打開就自動啟用 Pro（不要拿去公開發佈）
+if [ -n "${HOMEDROP_LICENSE_FILE:-}" ]; then
+  cp "$HOMEDROP_LICENSE_FILE" "$APP/Contents/Resources/homedrop-license.txt"
+  echo "已包入自用授權檔"
+fi
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

@@ -46,7 +46,21 @@ jobs:
       - name: 用這個版本的 commit 說明當作更新內容
         run: |
           git log -1 --format=%B "${GITHUB_REF_NAME}" | sed '/^Co-Authored-By/d' > notes.md
-          printf '\n---\n**下載**：Windows 請下載 `HomeDrop.exe`；Mac 請下載 `HomeDrop-macOS.zip`。\n' >> notes.md
+          cat >> notes.md <<'EOF'
+
+          ---
+          ## 下載
+          - **Windows 10 / 11**：下載 `HomeDrop.exe`，雙擊就能執行（單一檔案，不用安裝）
+          - **Mac（macOS 11 以上）**：下載 `HomeDrop-macOS.zip`，解壓縮後把 HomeDrop 拖到「應用程式」
+
+          ## 第一次打開
+          HomeDrop 目前還沒有向 Apple／微軟申請付費的數位簽章，所以第一次打開時系統會請你確認：
+          - **Mac**：在 HomeDrop 上按右鍵 →「打開」，再按一次「打開」。之後直接雙擊即可。
+          - **Windows**：如果出現藍色的「Windows 已保護您的電腦」，按「其他資訊」→「執行」。
+          - 防火牆詢問時請選「允許」，手機才連得進來。
+
+          原始碼全部公開在這個 repo，程式不會連到任何雲端伺服器。
+          EOF
       - uses: softprops/action-gh-release@v2
         with:
           name: HomeDrop ${{ github.ref_name }}（最新版）

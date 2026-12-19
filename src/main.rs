@@ -324,6 +324,7 @@ fn main() {
     let _ = listener.set_nonblocking(true);
 
     let st = Arc::new(state::AppState::new(cfg));
+    license::auto_activate(&st);
     diag::startup_banner(port);
 
     println!("HomeDrop {VERSION}（開發者：{DEVELOPER}）已啟動");

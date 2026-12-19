@@ -13,6 +13,12 @@ const PUBLIC_KEY: &str = "k8YU3vvfHo2GNpKl_ksIee4dFtV0xLIJ2yuKllRGGAI";
 
 const PREFIX: &str = "HDPRO-";
 
+/// 已作廢的授權編號（外流時加進來，下一版起就不能用）
+const REVOKED: &[&str] = &[];
+
+/// 放在 App 旁邊、會被自動啟用的授權檔名稱
+pub const AUTO_FILE: &str = "homedrop-license.txt";
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Claims {
     /// 購買者信箱
@@ -42,6 +48,9 @@ pub fn verify(key: &str) -> Result<Claims, String> {
         .verify(&data_bytes, &sig_bytes)
         .map_err(|_| "授權碼無效（可能打錯或被竄改）")?;
     let c: Claims = serde_json::from_slice(&data_bytes).map_err(|_| "授權碼內容損壞")?;
+    if REVOKED.contains(&c.id.as_str()) {
+        return Err("這組授權碼已經被停用".into());
+    }
     if c.x.is_some_and(|x| x < crate::monitor::now_secs()) {
         return Err("這組授權碼已經到期".into());
     }
@@ -51,6 +60,34 @@ pub fn verify(key: &str) -> Result<Claims, String> {
 /// 目前有沒有有效的 Pro 授權
 pub fn active(cfg: &crate::config::Config) -> Option<Claims> {
     cfg.license.as_deref().and_then(|k| verify(k).ok())
+}
+
+/// 還沒啟用 Pro 時，找 App 旁邊的授權檔自動啟用：
+/// Windows／Linux：執行檔同一個資料夾；Mac：HomeDrop.app 裡的 Resources，或 .app 旁邊。
+pub fn auto_activate(st: &crate::state::AppState) {
+    if active(&st.cfg.read().unwrap()).is_some() {
+        return;
+    }
+    let Ok(exe) = std::env::current_exe() else { return };
+    let Some(dir) = exe.parent() else { return };
+    let mut places = vec![dir.join(AUTO_FILE), dir.join("../Resources").join(AUTO_FILE)];
+    if let Some(app_parent) = dir.parent().and_then(|c| c.parent()).and_then(|a| a.parent()) {
+        places.push(app_parent.join(AUTO_FILE)); // HomeDrop.app 旁邊
+    }
+    for p in places {
+        let Ok(text) = std::fs::read_to_string(&p) else { continue };
+        let Some(code) = text.split_whitespace().find(|w| w.starts_with(PREFIX)) else { continue };
+        match verify(code) {
+            Ok(c) => {
+                let code = code.to_string();
+                if st.update(|cfg| { cfg.license = Some(code.clone()); Ok(()) }).is_ok() {
+                    crate::diag::info(format!("已從授權檔自動啟用 HomeDrop Pro（授權 {}）", c.id));
+                }
+                return;
+            }
+            Err(e) => crate::diag::warn(format!("授權檔 {} 無效：{e}", p.display())),
+        }
+    }
 }
 
 // ───────── 開發者工具（產生金鑰、發授權碼）：需要私鑰，一般使用者用不到 ─────────
