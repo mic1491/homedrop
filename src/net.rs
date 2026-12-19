@@ -158,14 +158,59 @@ pub fn mdns_host(name: &str) -> String {
     if s.is_empty() { "homedrop".into() } else { s }
 }
 
+/// 這台 HomeDrop 的固定識別碼（給「附近的 HomeDrop」分辨自己）
+pub fn server_id(secret: &str) -> String {
+    let d = ring::digest::digest(&ring::digest::SHA256, format!("homedrop-id:{secret}").as_bytes());
+    d.as_ref()[..6].iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// 附近的 HomeDrop（Bonjour 搜尋 _homedrop._tcp，約 1.5 秒）
+#[derive(serde::Serialize, Clone)]
+pub struct Nearby {
+    pub id: String,
+    pub name: String,
+    pub host: String,
+    pub ip: String,
+    pub port: u16,
+    pub version: String,
+}
+
+pub fn browse_nearby(wait: std::time::Duration) -> Vec<Nearby> {
+    let Ok(d) = mdns_sd::ServiceDaemon::new() else { return vec![] };
+    let Ok(rx) = d.browse("_homedrop._tcp.local.") else { let _ = d.shutdown(); return vec![] };
+    let end = std::time::Instant::now() + wait;
+    let mut out: Vec<Nearby> = Vec::new();
+    while let Some(left) = end.checked_duration_since(std::time::Instant::now()) {
+        match rx.recv_timeout(left) {
+            Ok(mdns_sd::ServiceEvent::ServiceResolved(s)) => {
+                let prop = |k: &str| s.get_property_val_str(k).unwrap_or("").to_string();
+                let mut v4: Vec<Ipv4Addr> = s.get_addresses_v4().into_iter().collect();
+                v4.sort_by_key(|ip| !ip.is_private());
+                let Some(ip) = v4.first() else { continue };
+                let id = prop("id");
+                let name = s.get_fullname().split("._homedrop").next().unwrap_or("").replace("\\032", " ").to_string();
+                let n = Nearby { id: id.clone(), name: if prop("n").is_empty() { name } else { prop("n") }, host: s.get_hostname().trim_end_matches('.').to_string(), ip: ip.to_string(), port: s.get_port(), version: prop("v") };
+                if let Some(o) = out.iter_mut().find(|o| !id.is_empty() && o.id == id) { *o = n } else { out.push(n) }
+            }
+            Ok(_) => {}
+            Err(_) => break,
+        }
+    }
+    let _ = d.stop_browse("_homedrop._tcp.local.");
+    let _ = d.shutdown();
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    out
+}
+
 /// 啟動 Bonjour 廣播，回傳的 daemon 要保持存活
-pub fn start_mdns(name: &str, port: u16) -> Option<mdns_sd::ServiceDaemon> {
+pub fn start_mdns(name: &str, port: u16, id: &str) -> Option<mdns_sd::ServiceDaemon> {
     let daemon = mdns_sd::ServiceDaemon::new().ok()?;
     let host = format!("{}.local.", mdns_host(name));
     let ips: Vec<IpAddr> = lan_ips().into_iter().map(IpAddr::V4).collect();
     for (ty, props) in [
         ("_http._tcp.local.", vec![("path", "/")]),
         ("_webdav._tcp.local.", vec![("path", "/dav/")]),
+        ("_homedrop._tcp.local.", vec![("id", id), ("v", env!("CARGO_PKG_VERSION")), ("n", name)]),
     ] {
         match mdns_sd::ServiceInfo::new(ty, name, &host, &ips[..], port, &props[..]) {
             Ok(info) => {

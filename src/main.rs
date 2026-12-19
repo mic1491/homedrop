@@ -16,6 +16,7 @@ mod media;
 mod photos;
 mod request;
 mod webbackup;
+mod sync;
 mod tls;
 mod monitor;
 mod trash;
@@ -96,7 +97,9 @@ fn already_running(port: u16) -> bool {
 /// 防 CSRF：會改變資料的 API 必須帶自訂標頭（跨站網頁無法偷帶）
 async fn csrf(req: Request, next: Next) -> Response {
     let safe = matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS)
-        || req.uri().path().ends_with("/backup");
+        || req.uri().path().ends_with("/backup")
+        // 同步 API 用 Bearer 金鑰，不靠 cookie，跨站網頁偷不到
+        || ((req.uri().path().starts_with("/api/sync/") || req.uri().path().starts_with("/sync/")) && req.headers().get(header::AUTHORIZATION).is_some());
     if !safe && req.headers().get("x-hd").is_none() {
         return (StatusCode::FORBIDDEN, "missing x-hd header").into_response();
     }
@@ -181,6 +184,18 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/backup/check", get(photos::backup_check))
         .route("/webbackup", get(webbackup::status).put(webbackup::put))
         .route("/webbackup/info", get(webbackup::info))
+        .route("/nearby", get(sync::nearby))
+        .route("/admin/sync", get(sync::admin_get))
+        .route("/admin/sync/key", post(sync::admin_key))
+        .route("/admin/sync/key/delete", post(sync::admin_key_delete))
+        .route("/admin/sync/job", post(sync::admin_job))
+        .route("/admin/sync/job/act", post(sync::admin_job_act))
+        .route("/sync/hello", get(sync::api_hello))
+        .route("/sync/manifest", get(sync::api_manifest))
+        .route("/sync/file", get(sync::api_get).put(sync::api_put))
+        .route("/sync/file/status", get(sync::api_status))
+        .route("/sync/delete", post(sync::api_delete))
+        .route("/sync/mkdir", post(sync::api_mkdir))
         .route("/admin/backup", get(photos::admin_backup_get).post(photos::admin_backup_set))
         .route("/admin/backup/device", post(photos::admin_backup_device))
         .route("/admin/backup/device/delete", post(photos::admin_backup_device_delete))
@@ -367,12 +382,14 @@ fn run_server(listener: std::net::TcpListener, st: Arc<state::AppState>, name: &
         .expect("tokio");
     rt.block_on(async move {
         let listener = tokio::net::TcpListener::from_std(listener).expect("listener");
-        let _mdns = net::start_mdns(name, port);
+        let sid = net::server_id(&st.cfg.read().unwrap().secret);
+        let _mdns = net::start_mdns(name, port, &sid);
         upload::spawn_cleanup(st.clone());
         api::spawn_trash_cleanup(st.clone());
         tokio::task::spawn_blocking(media::cleanup_thumbs);
         st.monitor.load_recent();
         awake::spawn(st.clone());
+        sync::spawn(st.clone());
         let router = router(st.clone());
         let _ = st.app.set(router.clone());
         if st.cfg.read().unwrap().https {

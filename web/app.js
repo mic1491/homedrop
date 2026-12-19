@@ -60,6 +60,8 @@ const I = {
   mac: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg>',
   win: '<svg viewBox="0 0 24 24"><path d="M3 5.5 10 4.5v7H3zM12 4.2 21 3v8.5h-9zM3 12.5h7v7l-7-1zM12 12.5h9V21l-9-1.2z" class="fill"/></svg>',
   phone: '<svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>',
+  sync: '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 3v5h5M4 13a8 8 0 0 0 14.3 4.9L20 16M20 21v-5h-5"/></svg>',
+  laptop: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg>',
   globe: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
   logout: '<svg viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>',
   emptyBox: '<svg viewBox="0 0 64 64"><path d="M8 24 32 12l24 12v24L32 60 8 48z"/><path d="m8 24 24 12 24-12M32 36v24"/></svg>',
@@ -302,6 +304,7 @@ function route() {
   else if (rest[0] === 'trash') renderTrash();
   else if (rest[0] === 'diag') renderDiag();
   else if (rest[0] === 'links') renderLinks();
+  else if (rest[0] === 'sync') renderSync();
   else if (rest[0] === 'backup') renderBackup();
   else if (rest[0] === 'help') renderHelp();
   else renderSettings();
@@ -1181,6 +1184,10 @@ async function renderConnect(silent) {
     </div>
     <div class="section-foot">連不上？確認兩台裝置在同一個 Wi-Fi，並且電腦的防火牆允許 HomeDrop。已自動略過 VPN 與虛擬網卡。</div>
 
+    <div class="section-title">附近的 HomeDrop</div>
+    <div class="group" id="nearby"><div class="row"><div class="grow sub">尋找中…</div></div></div>
+    <div class="section-foot">同一個網路裡、其他裝了 HomeDrop 的電腦。點一下就能打開它的檔案（要用那台的帳號登入）。</div>
+
     <div class="section-title">用 Finder 直接開啟（Mac）</div>
     <div class="group">
       <ol class="steps">
@@ -1224,7 +1231,19 @@ async function renderConnect(silent) {
   }));
   const fx = $('#fixAddr');
   if (fx) fx.onclick = () => fixedAddressSheet(info);
+  loadNearby();
   if (silent) scrollTo(0, scroll);
+}
+
+async function loadNearby() {
+  const box = $('#nearby');
+  if (!box) return;
+  let d;
+  try { d = await api('GET', '/api/nearby'); } catch { box.innerHTML = '<div class="row"><div class="grow sub">找不到（可能被防火牆擋住）</div></div>'; return; }
+  if (!$('#nearby')) return;
+  box.innerHTML = d.items.length
+    ? d.items.map((n) => `<a class="row has-icon" href="${esc(n.url)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><span class="ic ic-indigo">${I.laptop}</span><div class="grow"><div class="name">${esc(n.name)}</div><div class="sub">${esc(n.url.replace(/^https?:\/\//, ''))}${n.version ? '・v' + esc(n.version) : ''}</div></div>${I.chev}</a>`).join('')
+    : '<div class="row"><div class="grow sub">附近沒有其他 HomeDrop</div></div>';
 }
 
 /** 教學：在路由器保留 IP（DHCP 保留），讓網址永遠不變 */
@@ -1326,6 +1345,7 @@ async function renderSettings() {
       <button class="row has-icon" data-go="#/settings/devices"><span class="ic ic-green">${I.phone}</span><div class="grow">連線中的裝置<div class="sub">誰連進來、正在傳什麼、封鎖</div></div>${I.chev}</button>
       <button class="row has-icon" data-go="#/settings/activity"><span class="ic ic-blue">${I.list}</span><div class="grow">活動紀錄<div class="sub">上傳、刪除、還原、登入…</div></div>${I.chev}</button>
       <button class="row has-icon" data-go="#/settings/backup"><span class="ic ic-pink">${I.phone}</span><div class="grow">手機自動備份<div class="sub">照片影片自動存到這台電腦</div></div>${I.chev}</button>
+      ${S.me.admin ? `<button class="row has-icon" data-go="#/settings/sync"><span class="ic ic-indigo">${I.sync}</span><div class="grow">多台電腦同步 ${PRO}<div class="sub">家裡、公司的電腦，資料夾自動保持一樣</div></div>${I.chev}</button>` : ''}
       <button class="row has-icon" data-go="#/settings/links"><span class="ic ic-teal">${I.shareOut}</span><div class="grow">分享與收件連結<div class="sub">免登入的相簿連結、讓別人傳檔給你</div></div>${I.chev}</button>
       <button class="row has-icon" data-go="#/settings/diag"><span class="ic ic-indigo">${I.code}</span><div class="grow">診斷紀錄<div class="sub">程式的錯誤與狀態，查問題用</div></div>${I.chev}</button>
       <button class="row has-icon" data-go="#/settings/trash"><span class="ic ic-gray">${I.trash}</span><div class="grow">垃圾桶<div class="sub">刪掉的檔案保留 ${A.trash_days ? A.trash_days + ' 天' : '到手動清空'}</div></div>${I.chev}</button>
@@ -1728,6 +1748,117 @@ function wbDraw() {
   if ($('#wbStop')) $('#wbStop').onclick = () => { WB.cancelled = true; WB.items.forEach((i) => i.xhr?.abort()); };
 }
 
+// ───────── 多台電腦同步（Pro）─────────
+async function renderSync(quiet) {
+  setNav({ title: '多台電腦同步', back: { label: '設定', run: () => go('#/settings') } });
+  if (!quiet) view().innerHTML = '<div class="spinner"></div>';
+  let d;
+  try { d = await api('GET', '/api/admin/sync'); } catch (e) { return quiet ? undefined : fail(e); }
+  if (!location.hash.startsWith('#/settings/sync')) return;
+  // 背景更新：內容沒變就不重畫（避免點到一半畫面跳動）
+  const sig = JSON.stringify(d) + Math.floor(Date.now() / 60000);
+  if (quiet && sig === renderSync.sig) return;
+  renderSync.sig = sig;
+  const stateText = (s, j) => {
+    if (!j.enabled) return ['ic-gray', '已暫停'];
+    if (s.state === 'running') return ['ic-blue', '同步中…'];
+    if (s.state === 'confirm') return ['ic-orange', s.message];
+    if (s.state === 'error') return ['ic-red', s.message || '同步失敗'];
+    if (s.state === 'ok') return ['ic-green', `已同步・${s.files} 個檔案・${ago(Math.floor(Date.now() / 1000) - s.last_ok)}`];
+    return ['ic-gray', '等待第一次同步'];
+  };
+  const jobs = d.jobs.map((j, i) => {
+    const [c, t] = stateText(j.status, j);
+    const last = j.status.state === 'ok' && (j.status.pushed + j.status.pulled + j.status.deleted) ? `<div class="sub">上次：傳過去 ${j.status.pushed}、拿回來 ${j.status.pulled}、刪除 ${j.status.deleted}${j.status.conflicts ? `、衝突 ${j.status.conflicts}` : ''}</div>` : '';
+    return `<button class="row has-icon" data-j="${i}"><span class="ic ${c}">${I.sync}</span><div class="grow"><div class="name">${esc(j.share)} ⇄ ${esc(j.remote_name)}・${esc(j.remote_share)}</div><div class="sub" style="${c === 'ic-red' || c === 'ic-orange' ? 'color:var(--' + (c === 'ic-red' ? 'red' : 'orange') + ')' : ''}">${esc(t)}</div>${last}</div>${I.chev}</button>`;
+  }).join('');
+  const keys = d.keys.map((k, i) => `<button class="row has-icon" data-k="${i}"><span class="ic ic-teal">${I.laptop}</span><div class="grow"><div class="name">${esc(k.label)}</div><div class="sub">可同步「${esc(k.share)}」・${k.last_seen ? '最後連線 ' + ago(Math.floor(Date.now() / 1000) - k.last_seen) : '還沒連線過'}</div></div>${I.chev}</button>`).join('');
+  const y = scrollY;
+  view().innerHTML = `
+    <div class="section-title">這台電腦的同步 ${PRO}</div>
+    <div class="group">
+      ${jobs}
+      <button class="row action" id="syAdd" style="justify-content:center">${I.plus ? I.plus.replace('<svg', '<svg width="20" height="20"') : ''} 新增同步（貼上配對碼）</button>
+    </div>
+    <div class="section-foot">每分鐘自動比對一次，兩邊新增、修改、刪除都會同步。刪除的檔案會先進垃圾桶；兩邊同時改了同一個檔案，會保留兩份（較舊的改名成「衝突副本」）。兩台電腦要開著、在同一個網路。</div>
+
+    <div class="section-title">讓別台電腦同步到這裡</div>
+    <div class="group">
+      ${keys}
+      <button class="row action" id="syKey" style="justify-content:center">產生配對碼</button>
+    </div>
+    <div class="section-foot">在這台產生配對碼，貼到另一台 HomeDrop 的「新增同步」。這邊不需要 Pro，主動同步的那台需要。</div>`;
+  if (quiet) scrollTo(0, y);
+  $('#syAdd').onclick = () => (d.pro ? syncAddSheet(d) : proSheet());
+  $('#syKey').onclick = () => syncKeySheet(d);
+  view().querySelectorAll('[data-j]').forEach((b) => (b.onclick = () => {
+    const j = d.jobs[+b.dataset.j];
+    const act = (a) => async () => { try { await api('POST', '/api/admin/sync/job/act', { id: j.id, act: a }); toast(a === 'delete' ? '已移除同步' : a === 'pause' ? '已暫停' : '開始同步'); renderSync(true); } catch (e) { fail(e); } };
+    const acts = [];
+    if (j.status.state === 'confirm') acts.push({ label: `確認並同步（會刪除 ${j.status.pending_deletes} 個檔案，可從垃圾桶救回）`, run: act('run_force') });
+    if (j.enabled) acts.push({ label: '立即同步', run: act('run') }, { label: '暫停同步', run: act('pause') });
+    else acts.push({ label: '繼續同步', run: act('resume') });
+    acts.push({ label: '移除這個同步', danger: true, run: () => confirmSheet('兩邊的檔案都會留著，只是不再自動同步', '移除同步', act('delete')) });
+    actionSheet(`${j.share} ⇄ ${j.remote_name}`, acts);
+  }));
+  view().querySelectorAll('[data-k]').forEach((b) => (b.onclick = () => {
+    const k = d.keys[+b.dataset.k];
+    confirmSheet(`移除「${k.label}」的配對？那台電腦就不能再同步到這裡。`, '移除配對', async () => {
+      try { await api('POST', '/api/admin/sync/key/delete', { id: k.id }); toast('已移除'); renderSync(true); } catch (e) { fail(e); }
+    });
+  }));
+  clearInterval(devicesTimer);
+  devicesTimer = setInterval(() => (location.hash.startsWith('#/settings/sync') && !$('#sheet').classList.contains('on') ? renderSync(true) : null), 3000);
+}
+
+const shareSelect = (id, shares) => `<select id="${id}" style="flex:1;border:0;background:none;color:var(--text2);font-size:17px;text-align:right">${shares.map((s) => `<option>${esc(s)}</option>`).join('')}</select>`;
+
+function syncAddSheet(d) {
+  formSheet('新增同步', `
+    <div class="group" style="margin-top:8px">
+      <div class="row"><div style="width:120px">這台的資料夾</div>${shareSelect('syShare', d.shares)}</div>
+    </div>
+    <div class="section-title">配對碼</div>
+    <div class="group"><div class="row"><textarea id="syCode" rows="4" placeholder="HDSYNC1.…" autocapitalize="off" autocorrect="off" spellcheck="false" style="flex:1;border:0;background:none;font:14px ui-monospace,Menlo,monospace;resize:none;color:var(--text)"></textarea></div></div>
+    <div class="section-foot">到另一台電腦的 HomeDrop：設定 → 多台電腦同步 →「產生配對碼」，複製後貼在這裡。兩邊資料夾裡原有的檔案會合併在一起，不會刪掉任何東西。</div>`, async (sh) => {
+    const code = $('#syCode', sh).value.trim();
+    if (!code) throw new Error('請貼上配對碼');
+    toast('連線中…');
+    const r = await api('POST', '/api/admin/sync/job', { share: $('#syShare', sh).value, code });
+    toast(`已開始和「${r.remote_name}」同步`);
+    setTimeout(() => renderSync(true), 400);
+  }, '開始同步');
+}
+
+function syncKeySheet(d) {
+  formSheet('產生配對碼', `
+    <div class="group" style="margin-top:8px">
+      <div class="row"><div style="width:120px">要同步的資料夾</div>${shareSelect('skShare', d.shares)}</div>
+      <div class="row"><input class="left" id="skLabel" placeholder="另一台電腦的名字（例：公司的電腦）" maxlength="30"></div>
+    </div>`, async (sh) => {
+    const r = await api('POST', '/api/admin/sync/key', { share: $('#skShare', sh).value, label: $('#skLabel', sh).value.trim() });
+    setTimeout(() => showSyncCode(r.code), 350);
+    renderSync(true);
+  }, '產生');
+}
+
+function showSyncCode(code) {
+  const sh = openSheet(`
+    <div class="grabber"></div>
+    <div class="form-head"><span></span><b>配對碼</b><button class="x">完成</button></div>
+    <div class="form-body">
+      <div class="group" style="padding:12px 16px"><div class="mono" style="background:none;padding:0;font-size:12px;word-break:break-all">${esc(code)}</div></div>
+      <div class="group"><button class="row action" id="scCopy" style="justify-content:center">${I.copy.replace('<svg', '<svg width="20" height="20"')} 複製配對碼</button></div>
+      <div class="section-foot">
+        1. 把這段配對碼傳到另一台電腦（例如用訊息、AirDrop 傳給自己）<br>
+        2. 在那台的 HomeDrop：設定 → 多台電腦同步 →「新增同步」，貼上<br>
+        ⚠ 拿到配對碼的電腦可以讀寫這個資料夾，請不要傳給別人。不用了可以在這頁移除。
+      </div>
+    </div>`, 'form');
+  $('.x', sh).onclick = closeSheet;
+  $('#scCopy', sh).onclick = () => copyText(code);
+}
+
 // ───────── 相簿 ─────────
 const PAGE = 240; // 一次畫幾張，捲到底再畫下一批
 
@@ -1886,6 +2017,7 @@ function proSheet() {
     <div class="form-body">
       <div style="text-align:center;margin:6px 0 18px"><img src="/icon.svg" alt="" style="width:64px;height:64px;border-radius:15px"><div style="font-size:22px;font-weight:700;margin-top:8px">升級 HomeDrop Pro</div><div class="sub" style="color:var(--text2)">免費版的功能全部保留，Pro 再多這些：</div></div>
       <div class="group">
+        <div class="row has-icon"><span class="ic ic-indigo">${I.sync}</span><div class="grow">多台電腦資料夾同步<div class="sub">家裡和公司的電腦，指定的資料夾自動保持一樣</div></div></div>
         <div class="row has-icon"><span class="ic ic-indigo">${I.inbox}</span><div class="grow">收件連結<div class="sub">別人不用帳號就能傳檔案給你，例如收客戶資料、收作業、收活動照片</div></div></div>
         <div class="row has-icon"><span class="ic ic-orange">${I.lock}</span><div class="grow">分享連結加密碼<div class="sub">知道密碼的人才看得到</div></div></div>
         <div class="row has-icon"><span class="ic ic-teal">${I.download}</span><div class="grow">限制下載次數<div class="sub">下載完指定次數，連結自動失效</div></div></div>

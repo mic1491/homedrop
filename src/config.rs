@@ -89,6 +89,12 @@ pub struct Config {
     pub backup: crate::photos::BackupCfg,
     #[serde(default)]
     pub backup_devices: Vec<crate::photos::BackupDevice>,
+    /// 資料夾同步：發給別台的配對（被同步端）
+    #[serde(default)]
+    pub sync_keys: Vec<crate::sync::SyncKey>,
+    /// 資料夾同步：這台主動同步的工作
+    #[serde(default)]
+    pub sync_jobs: Vec<crate::sync::SyncJob>,
     /// 封鎖的裝置
     #[serde(default)]
     pub blocked: Vec<Blocked>,

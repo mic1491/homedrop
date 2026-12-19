@@ -42,6 +42,7 @@ tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring
 tokio-util = { version = "0.7.20", features = ["compat", "io"] }
 tower = { version = "0.5.3", features = ["util"] }
 tower-http = { version = "0.7.1", features = ["compression-br", "compression-gzip", "fs"] }
+ureq = { version = "2", default-features = false, features = ["tls", "json"] }
 
 [profile.release]
 opt-level = "s"
