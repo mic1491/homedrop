@@ -953,6 +953,8 @@ pub async fn https_policy(State(st): St, req: axum::extract::Request, next: axum
         || path.starts_with("/ca/")
         || path.starts_with("/s/")
         || path.starts_with("/api/s/")
+        || path.starts_with("/r/")
+        || path.starts_with("/api/r/")
         || path == "/api/ca-info"
         || path == "/api/ping"
         || path == "/app.css"

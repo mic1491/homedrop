@@ -48,12 +48,12 @@ pub struct UploadQ {
     mtime: Option<u64>,
 }
 
-struct Target {
-    final_path: PathBuf,
-    part: PathBuf,
+pub struct Target {
+    pub final_path: PathBuf,
+    pub part: PathBuf,
 }
 
-fn valid_id(id: &str) -> bool {
+pub fn valid_id(id: &str) -> bool {
     (16..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
@@ -83,7 +83,7 @@ fn prepare(st: &AppState, w: &crate::auth::Ident, q: &UploadQ) -> Result<Target,
     Ok(Target { part: parent.join(format!(".{last_name}.{id}.hdpart")), final_path: r.path })
 }
 
-async fn part_len(p: &Path) -> u64 {
+pub async fn part_len(p: &Path) -> u64 {
     tokio::fs::metadata(p).await.map(|m| m.len()).unwrap_or(0)
 }
 
@@ -114,13 +114,49 @@ pub async fn put(
     headers: HeaderMap,
     body: Body,
 ) -> Result<Response, ApiErr> {
-    let gzip = is_gzip(&headers);
-    let resumable = q.id.is_some();
     let t = prepare(&st, &w, &q)?;
+    let opts = Recv { resumable: q.id.is_some(), offset: q.offset, total: q.total, mtime: q.mtime, dedup: !q.overwrite, overwrite: q.overwrite && w.can_write() };
+    match receive(&st, &t, &opts, &headers, body).await? {
+        Got::Conflict(cur) => Ok((StatusCode::CONFLICT, Json(json!({ "error": "offset", "offset": cur }))).into_response()),
+        Got::Partial(n) => Ok(Json(json!({ "done": false, "offset": n })).into_response()),
+        Got::Duplicate { name, size } => Ok(Json(json!({ "done": true, "duplicate": true, "name": name, "size": size })).into_response()),
+        Got::Done { path, size } => {
+            st.monitor.log(&w, "上傳", format!("{}/{}（{}）", q.path.trim_end_matches('/'), q.name, human(size)));
+            crate::photos::invalidate(&st);
+            Ok(Json(json!({ "done": true, "name": path.file_name().unwrap().to_string_lossy(), "size": size })).into_response())
+        }
+    }
+}
+
+/// 寫入一段的選項
+pub struct Recv {
+    pub resumable: bool,
+    pub offset: u64,
+    pub total: Option<u64>,
+    pub mtime: Option<u64>,
+    /// 同資料夾已有一模一樣的檔案就跳過
+    pub dedup: bool,
+    /// 同名時覆蓋（否則自動改名為「(2)」）
+    pub overwrite: bool,
+}
+
+pub enum Got {
+    /// offset 對不上，請從這裡接續
+    Conflict(u64),
+    /// 還沒傳完，目前收到這裡
+    Partial(u64),
+    Duplicate { name: String, size: u64 },
+    Done { path: PathBuf, size: u64 },
+}
+
+/// 寫入一段上傳資料；傳完時把暫存檔改成正式檔名
+pub async fn receive(st: &Arc<AppState>, t: &Target, o: &Recv, headers: &HeaderMap, body: Body) -> Result<Got, ApiErr> {
+    let gzip = is_gzip(headers);
+    let resumable = o.resumable;
     if t.final_path.is_dir() {
         return Err(ApiErr(StatusCode::CONFLICT, "已有同名資料夾".into()));
     }
-    if q.total.is_some_and(|tot| q.offset > tot) {
+    if o.total.is_some_and(|tot| o.offset > tot) {
         return Err(ApiErr::bad("offset 超過檔案大小"));
     }
     let parent = t.part.parent().unwrap().to_path_buf();
@@ -133,8 +169,8 @@ pub async fn put(
     let _active = st.activity();
 
     let cur = if resumable { part_len(&t.part).await } else { 0 };
-    if q.offset != cur {
-        return Ok((StatusCode::CONFLICT, Json(json!({ "error": "offset", "offset": cur }))).into_response());
+    if o.offset != cur {
+        return Ok(Got::Conflict(cur));
     }
     if resumable {
         st.track_part(&t.part);
@@ -150,7 +186,7 @@ pub async fn put(
             .await?;
         let mut out = tokio::io::BufWriter::with_capacity(512 * 1024, file);
         let mut reader = body_reader(body, gzip);
-        let limit = q.total.map(|tot| tot - cur);
+        let limit = o.total.map(|tot| tot - cur);
         let (written, err) = copy_limited(&mut reader, &mut out, limit).await;
         // 就算中斷，也把已收到的部分確實寫進磁碟，下次從這裡接續
         out.flush().await?;
@@ -178,45 +214,32 @@ pub async fn put(
         }
     };
 
-    if q.total.is_some_and(|tot| size < tot) {
-        return Ok(Json(json!({ "done": false, "offset": size })).into_response());
+    if o.total.is_some_and(|tot| size < tot) {
+        return Ok(Got::Partial(size));
     }
 
     // 完成：決定最終檔名（同名就自動加 (2)）、補上原始修改時間、改名
     let mut target = t.final_path.clone();
-    if !q.overwrite {
+    if o.dedup {
         let (st2, dir, part) = (st.clone(), t.final_path.parent().unwrap().to_path_buf(), t.part.clone());
         let dup = tokio::task::spawn_blocking(move || crate::media::find_duplicate(&st2.media, &dir, &part)).await.ok().flatten();
         if let Some(d) = dup {
             let _ = tokio::fs::remove_file(&t.part).await;
             st.untrack_part(&t.part);
-            return Ok(Json(json!({
-                "done": true,
-                "duplicate": true,
-                "name": d.file_name().unwrap_or_default().to_string_lossy(),
-                "size": size,
-            }))
-            .into_response());
+            return Ok(Got::Duplicate { name: d.file_name().unwrap_or_default().to_string_lossy().into_owned(), size });
         }
     }
-    if tokio::fs::try_exists(&target).await.unwrap_or(false) && !(q.overwrite && w.can_write()) {
+    if tokio::fs::try_exists(&target).await.unwrap_or(false) && !o.overwrite {
         target = unique_name(&target);
     }
-    if let Some(ms) = q.mtime {
+    if let Some(ms) = o.mtime {
         if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&t.part) {
             let _ = f.set_modified(UNIX_EPOCH + Duration::from_millis(ms));
         }
     }
     tokio::fs::rename(&t.part, &target).await?;
     st.untrack_part(&t.part);
-    st.monitor.log(&w, "上傳", format!("{}/{}（{}）", q.path.trim_end_matches('/'), q.name, human(size)));
-    crate::photos::invalidate(&st);
-    Ok(Json(json!({
-        "done": true,
-        "name": target.file_name().unwrap().to_string_lossy(),
-        "size": size,
-    }))
-    .into_response())
+    Ok(Got::Done { path: target, size })
 }
 
 /// a.jpg → a (2).jpg → a (3).jpg …

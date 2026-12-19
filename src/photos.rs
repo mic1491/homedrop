@@ -166,14 +166,44 @@ pub struct Link {
     pub downloads: u32,
     #[serde(default)]
     pub last_access: u64,
+    // ── 收件連結（Pro）：別人用這個連結上傳檔案給你 ──
+    /// "" = 相簿分享連結；"request" = 收件連結
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub kind: String,
+    /// 給上傳者看的說明
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub message: String,
+    /// 要求上傳者留名字（檔案會依名字分資料夾）
+    #[serde(default)]
+    pub ask_name: bool,
+    /// 單一檔案大小上限（MB）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_file_mb: Option<u64>,
+    /// 最多收幾個檔案，收滿自動關閉
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_uploads: Option<u32>,
+    #[serde(default)]
+    pub uploads: u32,
+    #[serde(default)]
+    pub upload_bytes: u64,
 }
 
 impl Link {
     pub fn locked(&self) -> bool {
         self.pw_hash.is_some()
     }
-    fn used_up(&self) -> bool {
-        self.max_downloads.is_some_and(|m| self.downloads >= m)
+    pub fn is_request(&self) -> bool {
+        self.kind == "request"
+    }
+    pub fn used_up(&self) -> bool {
+        if self.is_request() {
+            self.max_uploads.is_some_and(|m| self.uploads >= m)
+        } else {
+            self.max_downloads.is_some_and(|m| self.downloads >= m)
+        }
+    }
+    pub fn url(&self, base: &str) -> String {
+        format!("{base}/{}/{}", if self.is_request() { "r" } else { "s" }, self.token)
     }
 }
 
@@ -185,7 +215,7 @@ fn unlock_value(st: &AppState, l: &Link) -> String {
     let secret = st.cfg.read().unwrap().secret.clone();
     crate::auth::sign(&secret, &format!("share|{}|{}", l.token, l.pw_hash.as_deref().unwrap_or("")))
 }
-fn unlocked(st: &AppState, l: &Link, headers: &HeaderMap) -> bool {
+pub fn unlocked(st: &AppState, l: &Link, headers: &HeaderMap) -> bool {
     if !l.locked() {
         return true;
     }
@@ -200,19 +230,28 @@ fn unlocked(st: &AppState, l: &Link, headers: &HeaderMap) -> bool {
         .any(|v| v == want)
 }
 
-fn link_dir(st: &AppState, token: &str) -> Result<(Link, PathBuf), ApiErr> {
+pub fn link_dir(st: &AppState, token: &str) -> Result<(Link, PathBuf), ApiErr> {
     let cfg = st.cfg.read().unwrap();
     let l = cfg.links.iter().find(|l| l.token == token).cloned().ok_or_else(|| ApiErr::bad("分享連結不存在或已被取消"))?;
     if l.expires.is_some_and(|e| e < crate::monitor::now_secs()) {
         return Err(ApiErr(StatusCode::GONE, "這個分享連結已經過期".into()));
     }
     if l.used_up() {
-        return Err(ApiErr(StatusCode::GONE, "這個分享連結的下載次數已經用完".into()));
+        return Err(ApiErr(StatusCode::GONE, if l.is_request() { "這個收件連結已經收滿了".into() } else { "這個分享連結的下載次數已經用完".into() }));
     }
     let share = cfg.share(&l.share).ok_or_else(|| ApiErr::bad("分享資料夾已被移除"))?;
     let mut p = share.path.clone();
     for seg in l.rel.split('/').filter(|s| !s.is_empty()) {
         p.push(seg);
+    }
+    Ok((l, p))
+}
+
+/// 相簿分享頁專用：收件連結不能拿來瀏覽資料夾
+fn album_dir(st: &AppState, token: &str) -> Result<(Link, PathBuf), ApiErr> {
+    let (l, p) = link_dir(st, token)?;
+    if l.is_request() {
+        return Err(ApiErr::bad("分享連結不存在或已被取消"));
     }
     Ok((l, p))
 }
@@ -249,6 +288,17 @@ pub struct NewLink {
     max_downloads: Option<u32>,
     #[serde(default)]
     notify: bool,
+    // ── 收件連結 ──
+    #[serde(default)]
+    kind: String,
+    #[serde(default)]
+    message: String,
+    #[serde(default)]
+    ask_name: bool,
+    #[serde(default)]
+    max_file_mb: Option<u64>,
+    #[serde(default)]
+    max_uploads: Option<u32>,
 }
 
 /// 這些選項需要 Pro
@@ -256,7 +306,7 @@ fn wants_pro(password: &str, max: Option<u32>, notify: bool) -> bool {
     !password.is_empty() || max.is_some_and(|m| m > 0) || notify
 }
 
-fn need_pro(st: &AppState) -> Result<(), ApiErr> {
+pub fn need_pro(st: &AppState) -> Result<(), ApiErr> {
     if crate::license::active(&st.cfg.read().unwrap()).is_some() {
         Ok(())
     } else {
@@ -280,7 +330,19 @@ pub async fn link_create(State(st): St, Who(w): Who, Json(b): Json<NewLink>) -> 
     if !r.path.is_dir() {
         return Err(ApiErr::bad("只能分享資料夾"));
     }
-    if wants_pro(&b.password, b.max_downloads, b.notify) {
+    let request = match b.kind.as_str() {
+        "" | "album" => false,
+        "request" => true,
+        _ => return Err(ApiErr::bad("連結種類不正確")),
+    };
+    if request {
+        if !w.can_upload() {
+            return Err(ApiErr::forbidden());
+        }
+        if crate::license::active(&st.cfg.read().unwrap()).is_none() {
+            return Err(ApiErr(StatusCode::PAYMENT_REQUIRED, "收件連結是 HomeDrop Pro 的功能".into()));
+        }
+    } else if wants_pro(&b.password, b.max_downloads, b.notify) {
         need_pro(&st)?;
     }
     if !b.password.is_empty() && b.password.chars().count() < 4 {
@@ -309,13 +371,21 @@ pub async fn link_create(State(st): St, Who(w): Who, Json(b): Json<NewLink>) -> 
         views: 0,
         downloads: 0,
         last_access: 0,
+        kind: if request { "request".into() } else { String::new() },
+        message: if request { b.message.trim().chars().take(500).collect() } else { String::new() },
+        ask_name: request && b.ask_name,
+        max_file_mb: if request { b.max_file_mb.filter(|m| *m > 0) } else { None },
+        max_uploads: if request { b.max_uploads.filter(|m| *m > 0) } else { None },
+        uploads: 0,
+        upload_bytes: 0,
     };
+
     st.update(|c| {
         c.links.push(link.clone());
         Ok(())
     })?;
-    st.monitor.log(&w, "建立分享連結", format!("{}（{}）", b.path, if b.days > 0 { format!("{} 天後過期", b.days) } else { "不過期".into() }));
-    let url = format!("{}/s/{}", public_base(&st), link.token);
+    st.monitor.log(&w, if request { "建立收件連結" } else { "建立分享連結" }, format!("{}（{}）", b.path, if b.days > 0 { format!("{} 天後過期", b.days) } else { "不過期".into() }));
+    let url = link.url(&public_base(&st));
     Ok(Json(json!({ "ok": true, "link": link_json(&link), "url": url })))
 }
 
@@ -392,7 +462,7 @@ pub async fn link_list(State(st): St, Who(w): Who) -> R {
         .links
         .iter()
         .filter(|l| w.is_admin() || l.by == w.name)
-        .map(|l| json!({ "link": link_json(l), "expired": l.expires.is_some_and(|e| e < now) || l.used_up(), "url": format!("{}/s/{}", public_base(&st), l.token) }))
+        .map(|l| json!({ "link": link_json(l), "expired": l.expires.is_some_and(|e| e < now) || l.used_up(), "url": l.url(&public_base(&st)) }))
         .collect();
     Ok(Json(json!({ "links": links })))
 }
@@ -424,7 +494,7 @@ pub fn public_base(st: &AppState) -> String {
     format!("http://{ip}:{}", st.port)
 }
 
-fn link_visitor(w: &Ident, l: &Link) -> Ident {
+pub fn link_visitor(w: &Ident, l: &Link) -> Ident {
     Ident { name: format!("分享連結「{}」", l.label), ..w.clone() }
 }
 
@@ -530,7 +600,7 @@ pub async fn public_unlock(State(st): St, Who(w): Who, AxPath(token): AxPath<Str
 
 /// GET /api/s/{token}：公開相簿頁要的資料
 pub async fn public_info(State(st): St, AxPath(token): AxPath<String>, headers: HeaderMap) -> R<Response> {
-    let (l, dir) = link_dir(&st, &token)?;
+    let (l, dir) = album_dir(&st, &token)?;
     if !unlocked(&st, &l, &headers) {
         // 只透露名稱，讓頁面顯示密碼輸入框
         return Ok((StatusCode::UNAUTHORIZED, Json(json!({ "locked": true, "label": l.label, "by": l.by }))).into_response());
@@ -578,7 +648,7 @@ pub async fn public_info(State(st): St, AxPath(token): AxPath<String>, headers: 
 
 /// GET /s/{token}/f/... 與 /s/{token}/t/...
 pub async fn public_file(State(st): St, Who(w): Who, AxPath((token, kind, rest)): AxPath<(String, String, String)>, req: Request) -> R<Response> {
-    let (l, dir) = link_dir(&st, &token)?;
+    let (l, dir) = album_dir(&st, &token)?;
     check_unlocked(&st, &l, req.headers())?;
     let p = link_file(&dir, &rest)?;
     if !p.is_file() {
@@ -610,7 +680,7 @@ pub async fn public_file(State(st): St, Who(w): Who, AxPath((token, kind, rest))
 
 /// POST /s/{token}/zip → 整個相簿打包下載
 pub async fn public_zip(State(st): St, Who(w): Who, AxPath(token): AxPath<String>, headers: HeaderMap) -> R {
-    let (l, dir) = link_dir(&st, &token)?;
+    let (l, dir) = album_dir(&st, &token)?;
     check_unlocked(&st, &l, &headers)?;
     notify_download(&st, &l, "整本打包下載", &w);
     bump(&st, &token, true);

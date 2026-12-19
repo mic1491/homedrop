@@ -168,6 +168,15 @@ fn transfer_info(req: &Request) -> Option<(String, &'static str)> {
             .unwrap_or_default();
         return Some((name.rsplit('/').next().unwrap_or("").to_string(), "up"));
     }
+    if path.starts_with("/api/r/") && path.ends_with("/upload") && m == "PUT" {
+        let q = req.uri().query().unwrap_or("");
+        let name = q
+            .split('&')
+            .find_map(|kv| kv.strip_prefix("name="))
+            .map(|v| percent_encoding::percent_decode_str(&v.replace('+', " ")).decode_utf8_lossy().into_owned())
+            .unwrap_or_default();
+        return Some((format!("（收件）{}", name.rsplit('/').next().unwrap_or("")), "up"));
+    }
     if path == "/api/backup" && m == "PUT" {
         return Some(("（手機自動備份）".into(), "up"));
     }

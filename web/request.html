@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>傳檔案給我 · HomeDrop</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css">
+<style>
+  .wrap { max-width: 560px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 28px) 16px 60px; }
+  .top { text-align: center; margin-bottom: 18px; }
+  .top img { width: 64px; height: 64px; border-radius: 15px; }
+  .top h1 { font-size: 24px; margin: 12px 0 4px; line-height: 1.25; }
+  .top p { color: var(--text2); margin: 0; font-size: 15px; }
+  .note { background: var(--card); border-radius: 12px; padding: 14px 16px; margin: 0 0 16px; white-space: pre-wrap; font-size: 15px; line-height: 1.5; }
+  .drop { border: 2px dashed color-mix(in srgb, var(--blue) 45%, transparent); border-radius: 16px; padding: 34px 16px; text-align: center; cursor: pointer; background: color-mix(in srgb, var(--blue) 5%, transparent); transition: background .15s; }
+  .drop.over { background: color-mix(in srgb, var(--blue) 14%, transparent); }
+  .drop b { display: block; font-size: 18px; margin-bottom: 4px; color: var(--blue); }
+  .drop span { color: var(--text2); font-size: 14px; }
+  .limits { color: var(--text2); font-size: 13px; text-align: center; margin: 10px 0 0; }
+  .list { margin-top: 18px; }
+  .f { background: var(--card); border-radius: 12px; padding: 10px 14px 8px; margin-bottom: 8px; }
+  .f .n { display: flex; justify-content: space-between; gap: 10px; font-size: 15px; }
+  .f .n span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .f .s { color: var(--text2); font-size: 13px; margin-top: 2px; }
+  .f .s.ok { color: var(--green); } .f .s.err { color: var(--red); }
+  .f .bar { margin: 8px 0 2px; }
+  .msg { text-align: center; color: var(--text2); padding: 80px 20px; }
+  .msg b { display: block; color: var(--text); font-size: 20px; margin-bottom: 6px; }
+  input.plain { flex: 1; border: 0; background: none; outline: none; font-size: 17px; color: var(--text); text-align: left; }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><div class="spinner"></div></div>
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const token = location.pathname.split('/').filter(Boolean)[1] || '';
+const fmtSize = (b) => { if (b < 1024) return b + ' B'; const u = ['KB', 'MB', 'GB', 'TB']; let i = -1; do { b /= 1024; i++; } while (b >= 1024 && i < 3); return b.toFixed(b >= 100 ? 0 : 1) + ' ' + u[i]; };
+const CHUNK = 8 * 1024 * 1024;
+const PARALLEL = 2;
+let INFO = null;
+const queue = [];
+let running = 0;
+
+// 不需要安全連線也能用的雜湊（產生續傳 id 用）
+function hash53(str, seed) {
+  let h1 = 0xdeadbeef ^ seed, h2 = 0x41c6ce57 ^ seed;
+  for (let i = 0; i < str.length; i++) { const ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
+}
+const fileId = (f, who) => { const k = `${token}|${who}|${f.name}|${f.size}|${f.lastModified}`; return hash53(k, 1) + hash53(k, 2); };
+
+function load() {
+  fetch(`/api/r/${token}`).then(async (r) => {
+    const d = await r.json();
+    if (r.status === 401 && d.locked) return askPassword(d);
+    if (!r.ok) throw new Error(d.error || '無法開啟');
+    INFO = d;
+    draw();
+  }).catch((e) => {
+    $('#app').innerHTML = `<div class="msg"><b>打不開這個收件連結</b>${esc(e.message)}<br><br>請確認連的是同一個 Wi-Fi，或向對方要新的連結。</div>`;
+  });
+}
+load();
+
+function askPassword(d) {
+  document.title = `${d.label} · HomeDrop`;
+  $('#app').innerHTML = `
+    <div class="top"><img src="/icon.svg" alt=""><h1>${esc(d.label)}</h1><p>${esc(d.by)} 想收你的檔案・🔒 需要密碼</p></div>
+    <div class="group" style="margin-bottom:14px"><div class="row"><input id="pw" class="plain left" style="text-align:left" type="password" placeholder="輸入密碼" autocomplete="current-password"></div></div>
+    <button class="btn" id="go">打開</button>
+    <p id="err" style="color:var(--red);min-height:1.4em;margin-top:12px;text-align:center"></p>`;
+  const go = async () => {
+    $('#go').disabled = true;
+    const r = await fetch(`/api/s/${token}/unlock`, { method: 'POST', headers: { 'x-hd': '1', 'content-type': 'application/json' }, body: JSON.stringify({ password: $('#pw').value }) });
+    $('#go').disabled = false;
+    if (r.ok) return load();
+    const j = await r.json().catch(() => ({}));
+    $('#err').textContent = j.error || '密碼不正確';
+    $('#pw').select();
+  };
+  $('#go').onclick = go;
+  $('#pw').onkeydown = (e) => e.key === 'Enter' && go();
+  $('#pw').focus();
+}
+
+function draw() {
+  const d = INFO;
+  document.title = `${d.label} · HomeDrop`;
+  const lim = [];
+  if (d.max_file) lim.push(`單一檔案最大 ${fmtSize(d.max_file)}`);
+  if (d.uploads_left != null) lim.push(`還可以收 ${d.uploads_left} 個檔案`);
+  if (d.expires) lim.push(`${new Date(d.expires * 1000).toLocaleDateString('zh-TW')} 截止`);
+  const saved = localStorage.getItem('hd_who') || '';
+  $('#app').innerHTML = `
+    <div class="top"><img src="/icon.svg" alt=""><h1>${esc(d.label)}</h1><p>${esc(d.by)} 想收你的檔案</p></div>
+    ${d.message ? `<div class="note">${esc(d.message)}</div>` : ''}
+    <div class="group" style="margin-bottom:14px"><div class="row"><div style="width:84px">你的名字</div><input id="who" class="plain left" style="text-align:left" maxlength="40" placeholder="${d.ask_name ? '必填' : '選填'}" value="${esc(saved)}" autocomplete="name"></div></div>
+    <div class="drop" id="drop"><b>選擇檔案</b><span>或把檔案拖到這裡・可以一次選很多個</span></div>
+    <input type="file" id="pick" multiple hidden>
+    ${lim.length ? `<p class="limits">${esc(lim.join('・'))}</p>` : ''}
+    <p class="limits">你看不到其他人傳的檔案，對方也只會收到你傳的這些。</p>
+    <div class="list" id="list"></div>`;
+  const drop = $('#drop'), pick = $('#pick');
+  drop.onclick = () => { if (checkWho()) pick.click(); };
+  pick.onchange = () => { add([...pick.files]); pick.value = ''; };
+  ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', (e) => { if (checkWho()) add([...e.dataTransfer.files].filter((f) => f.size > 0 || f.type)); });
+  document.addEventListener('dragover', (e) => e.preventDefault());
+  document.addEventListener('drop', (e) => e.preventDefault());
+}
+
+function checkWho() {
+  const v = $('#who').value.trim();
+  if (INFO.ask_name && !v) { $('#who').focus(); $('#who').placeholder = '請先填寫名字'; return false; }
+  localStorage.setItem('hd_who', v);
+  return true;
+}
+
+function add(files) {
+  const who = $('#who').value.trim();
+  for (const f of files) {
+    const el = document.createElement('div');
+    el.className = 'f';
+    el.innerHTML = `<div class="n"><span>${esc(f.name)}</span><span>${fmtSize(f.size)}</span></div><div class="bar"><i></i></div><div class="s">等待中…</div>`;
+    $('#list').prepend(el);
+    const job = { f, who, el, bar: el.querySelector('.bar i'), st: el.querySelector('.s') };
+    if (INFO.max_file && f.size > INFO.max_file) { fail(job, `超過單一檔案上限 ${fmtSize(INFO.max_file)}`); continue; }
+    queue.push(job);
+  }
+  pump();
+}
+
+function pump() {
+  while (running < PARALLEL && queue.length) {
+    const job = queue.shift();
+    running++;
+    upload(job).catch((e) => fail(job, e.message)).finally(() => { running--; pump(); });
+  }
+}
+
+function fail(job, msg) { job.st.className = 's err'; job.st.textContent = '沒傳成功：' + msg; job.bar.parentNode.style.display = 'none'; }
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function upload(job) {
+  const { f, who } = job;
+  const q = (extra) => `/api/r/${token}/upload?` + new URLSearchParams({ name: f.name, id: fileId(f, who), who, total: f.size, mtime: f.lastModified, ...extra });
+  let offset = 0, tries = 0;
+  try { const r = await fetch(q({}), { headers: { 'x-hd': '1' } }); if (r.ok) offset = (await r.json()).offset || 0; } catch {}
+  const t0 = Date.now(), start = offset;
+  while (true) {
+    const end = Math.min(offset + CHUNK, f.size);
+    job.st.className = 's';
+    let r;
+    try {
+      r = await fetch(q({ offset }), { method: 'PUT', headers: { 'x-hd': '1', 'content-type': 'application/octet-stream' }, body: f.slice(offset, end) });
+    } catch {
+      if (++tries > 30) throw new Error('連線一直中斷');
+      job.st.textContent = `連線中斷，自動重試中（第 ${tries} 次）…`;
+      await sleep(Math.min(2000 * tries, 15000));
+      try { const s = await fetch(q({}), { headers: { 'x-hd': '1' } }); if (s.ok) offset = (await s.json()).offset || 0; } catch {}
+      continue;
+    }
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 409 && typeof j.offset === 'number') { offset = j.offset; continue; }
+    if (r.status === 401) { setTimeout(load, 300); throw new Error('需要重新輸入密碼'); }
+    if (!r.ok) throw new Error(j.error || `伺服器回應 ${r.status}`);
+    tries = 0;
+    if (j.done) {
+      job.bar.style.width = '100%';
+      job.st.className = 's ok';
+      job.st.textContent = '✓ 已送出';
+      return;
+    }
+    offset = j.offset;
+    job.bar.style.width = (offset / f.size * 100).toFixed(1) + '%';
+    const sec = (Date.now() - t0) / 1000;
+    const speed = sec > 0.5 ? (offset - start) / sec : 0;
+    job.st.textContent = `${fmtSize(offset)} / ${fmtSize(f.size)}${speed ? `・${fmtSize(speed)}/s` : ''}`;
+  }
+}
+</script>
+</body>
+</html>

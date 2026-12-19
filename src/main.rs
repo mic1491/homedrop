@@ -14,6 +14,7 @@ mod upload;
 mod license;
 mod media;
 mod photos;
+mod request;
 mod tls;
 mod monitor;
 mod trash;
@@ -173,6 +174,8 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/admin/license", get(api::license_get).post(api::license_set))
         .route("/admin/license/remove", post(api::license_remove))
         .route("/s/{token}", get(photos::public_info))
+        .route("/r/{token}", get(request::info))
+        .route("/r/{token}/upload", get(request::status).put(request::put))
         .route("/backup", axum::routing::put(photos::backup_put))
         .route("/backup/check", get(photos::backup_check))
         .route("/admin/backup", get(photos::admin_backup_get).post(photos::admin_backup_set))
@@ -196,6 +199,7 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/f/{*path}", get(api::download))
         .route("/t/{*path}", get(photos::thumb))
         .route("/s/{token}", asset!("share.html", "text/html; charset=utf-8"))
+        .route("/r/{token}", asset!("request.html", "text/html; charset=utf-8"))
         .route("/s/{token}/zip", post(photos::public_zip))
         .route("/s/{token}/{kind}/{*rest}", get(photos::public_file))
         .route("/ca", asset!("ca.html", "text/html; charset=utf-8"))

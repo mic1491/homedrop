@@ -41,6 +41,7 @@ const I = {
   grid: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
   list: '<svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1" class="fill"/><circle cx="3.5" cy="12" r="1" class="fill"/><circle cx="3.5" cy="18" r="1" class="fill"/></svg>',
   download: '<svg viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg>',
+  inbox: '<svg viewBox="0 0 24 24"><path d="M4 13l2.5-7h11l2.5 7v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 13h4.5l1.5 2.5h4l1.5-2.5H20"/></svg>',
   trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
   pencil: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14 6 4 4"/></svg>',
   airdrop: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M8.5 15.5a5 5 0 1 1 7 0M5.6 18.4a9 9 0 1 1 12.8 0"/></svg>',
@@ -513,6 +514,7 @@ function addSheet() {
   ];
   if (!isMobile() || !/iPhone|iPad/.test(navigator.userAgent)) acts.push({ label: '上傳資料夾', icon: I.folder, run: () => $('#pickDir').click() });
   acts.push({ label: '新增資料夾', icon: I.newFolder, run: newFolder });
+  if (S.canWrite && S.path.length) acts.push({ label: '請別人傳檔案到這裡（收件連結）', icon: I.inbox, run: () => requestSheet(S.path) });
   actionSheet('', acts);
 }
 
@@ -532,6 +534,7 @@ function itemSheet(e) {
     acts.push({ label: '開啟', icon: I.folder, run: () => goPath(p) });
     acts.push({ label: '以相簿檢視', icon: I.image, run: () => go('#/photos/' + p.map(encodeURIComponent).join('/')) });
     if (S.canWrite) acts.push({ label: '建立分享連結', icon: I.shareOut, run: () => linkSheet(p) });
+    if (S.canWrite) acts.push({ label: '建立收件連結（別人傳檔給你）', icon: I.inbox, run: () => requestSheet(p) });
     acts.push({ label: '下載為 ZIP', icon: I.zip, run: () => zipDownload(S.path, [e.name]) });
   }
   else {
@@ -1322,7 +1325,7 @@ async function renderSettings() {
       <button class="row has-icon" data-go="#/settings/devices"><span class="ic ic-green">${I.phone}</span><div class="grow">連線中的裝置<div class="sub">誰連進來、正在傳什麼、封鎖</div></div>${I.chev}</button>
       <button class="row has-icon" data-go="#/settings/activity"><span class="ic ic-blue">${I.list}</span><div class="grow">活動紀錄<div class="sub">上傳、刪除、還原、登入…</div></div>${I.chev}</button>
       <button class="row has-icon" data-go="#/settings/backup"><span class="ic ic-pink">${I.phone}</span><div class="grow">手機自動備份<div class="sub">照片影片自動存到這台電腦</div></div>${I.chev}</button>
-      <button class="row has-icon" data-go="#/settings/links"><span class="ic ic-teal">${I.shareOut}</span><div class="grow">分享連結<div class="sub">免登入的相簿連結</div></div>${I.chev}</button>
+      <button class="row has-icon" data-go="#/settings/links"><span class="ic ic-teal">${I.shareOut}</span><div class="grow">分享與收件連結<div class="sub">免登入的相簿連結、讓別人傳檔給你</div></div>${I.chev}</button>
       <button class="row has-icon" data-go="#/settings/diag"><span class="ic ic-indigo">${I.code}</span><div class="grow">診斷紀錄<div class="sub">程式的錯誤與狀態，查問題用</div></div>${I.chev}</button>
       <button class="row has-icon" data-go="#/settings/trash"><span class="ic ic-gray">${I.trash}</span><div class="grow">垃圾桶<div class="sub">刪掉的檔案保留 ${A.trash_days ? A.trash_days + ' 天' : '到手動清空'}</div></div>${I.chev}</button>
     </div>
@@ -1469,7 +1472,7 @@ async function renderDevices(silent) {
 }
 
 // ───────── 活動紀錄 ─────────
-const ACTION_ICON = { 上傳: ['ic-blue', 'upload'], 下載: ['ic-teal', 'download'], 打包下載: ['ic-teal', 'zip'], 刪除: ['ic-red', 'trash'], 永久刪除: ['ic-red', 'trash'], 還原: ['ic-green', 'upload'], 重新命名: ['ic-orange', 'pencil'], '搬移 / 改名': ['ic-orange', 'pencil'], 新增資料夾: ['ic-blue', 'newFolder'], 登入: ['ic-green', 'user'], 登入失敗: ['ic-red', 'lock'], 封鎖裝置: ['ic-red', 'lock'], 解除封鎖: ['ic-green', 'lock'], 強制登出: ['ic-orange', 'logout'] };
+const ACTION_ICON = { 上傳: ['ic-blue', 'upload'], 收件: ['ic-indigo', 'inbox'], 建立收件連結: ['ic-indigo', 'inbox'], 下載: ['ic-teal', 'download'], 打包下載: ['ic-teal', 'zip'], 刪除: ['ic-red', 'trash'], 永久刪除: ['ic-red', 'trash'], 還原: ['ic-green', 'upload'], 重新命名: ['ic-orange', 'pencil'], '搬移 / 改名': ['ic-orange', 'pencil'], 新增資料夾: ['ic-blue', 'newFolder'], 登入: ['ic-green', 'user'], 登入失敗: ['ic-red', 'lock'], 封鎖裝置: ['ic-red', 'lock'], 解除封鎖: ['ic-green', 'lock'], 強制登出: ['ic-orange', 'logout'] };
 
 async function renderActivity() {
   setNav({ title: '活動紀錄', back: { label: '設定', run: () => go('#/settings') }, search: true });
@@ -1622,6 +1625,41 @@ function linkSheet(parts) {
   bindProOptions(sh);
 }
 
+// ───────── 收件連結（Pro）─────────
+function requestSheet(parts) {
+  if (!S.me.pro) return proSheet();
+  const folder = parts[parts.length - 1];
+  const sh = formSheet('建立收件連結', `
+    <div class="section-foot" style="margin:6px 4px 12px">拿到連結的人<b>不用帳號</b>就能把檔案傳到「${esc(folder)}」。他們<b>看不到</b>資料夾裡的任何檔案，每個人傳的會放在各自的子資料夾。要在同一個 Wi-Fi 才打得開。</div>
+    <div class="group">
+      <div class="row"><div style="width:70px">標題</div><input class="left" id="rn" placeholder="例：請上傳婚禮照片" value="請上傳檔案"></div>
+      <div class="row" style="align-items:flex-start"><div style="width:70px;padding-top:2px">說明</div><textarea id="rm" rows="3" placeholder="選填，例：請在週五前上傳，檔名寫上你的名字" style="flex:1;border:0;background:none;color:var(--text);font:inherit;font-size:17px;resize:vertical;outline:none"></textarea></div>
+    </div>
+    <div class="section-title">有效期限</div>
+    <div class="segmented" id="rd">${[[1, '1 天'], [7, '7 天'], [30, '30 天'], [0, '不過期']].map(([v, l]) => `<button type="button" data-d="${v}" class="${v === 7 ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <div class="section-title">收件設定</div>
+    <div class="group">
+      <div class="row"><div class="grow">要求對方留名字<div class="sub">檔案會依名字分資料夾，比較好整理</div></div>${sw('rask', true)}</div>
+      <div class="row"><div style="width:120px">單檔大小上限</div><select id="rmax" style="flex:1;border:0;background:none;color:var(--text2);font-size:17px;text-align:right">
+        ${[[0, '不限'], [100, '100 MB'], [1024, '1 GB'], [10240, '10 GB']].map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>
+      <div class="row"><div style="width:120px">最多收幾個檔案</div><select id="rcnt" style="flex:1;border:0;background:none;color:var(--text2);font-size:17px;text-align:right">
+        ${[[0, '不限'], [10, '10 個'], [50, '50 個'], [200, '200 個'], [1000, '1000 個']].map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>
+      <div class="row"><div style="width:96px">密碼</div><input class="left" id="rpw" type="password" autocomplete="new-password" placeholder="不設定"></div>
+      <div class="row"><div class="grow">收到檔案時通知我<div class="sub">在這台電腦跳出通知</div></div>${sw('rnotify', true)}</div>
+    </div>
+    <div class="section-foot">收滿指定的檔案數，或過了期限，連結就會自動關閉。</div>
+  `, async (sh) => {
+    const r = await api('POST', '/api/links', {
+      kind: 'request', path: vpath(parts), days: +$('#rd .on', sh).dataset.d,
+      label: $('#rn', sh).value.trim(), message: $('#rm', sh).value.trim(), ask_name: $('#rask', sh).checked,
+      max_file_mb: +$('#rmax', sh).value || null, max_uploads: +$('#rcnt', sh).value || null,
+      password: $('#rpw', sh).value, notify: $('#rnotify', sh).checked,
+    });
+    setTimeout(() => showLink(r.url, r.link.label, r.link.expires, true), 350);
+  }, '建立');
+  sh.querySelectorAll('#rd button').forEach((b) => (b.onclick = () => sh.querySelectorAll('#rd button').forEach((x) => x.classList.toggle('on', x === b))));
+}
+
 const PRO = '<span class="pro-badge">PRO</span>';
 
 /** 分享連結的 Pro 選項（沒有 Pro 時看得到但不能用，點了會介紹升級） */
@@ -1655,6 +1693,7 @@ function proSheet() {
     <div class="form-body">
       <div style="text-align:center;margin:6px 0 18px"><img src="/icon.svg" alt="" style="width:64px;height:64px;border-radius:15px"><div style="font-size:22px;font-weight:700;margin-top:8px">升級 HomeDrop Pro</div><div class="sub" style="color:var(--text2)">免費版的功能全部保留，Pro 再多這些：</div></div>
       <div class="group">
+        <div class="row has-icon"><span class="ic ic-indigo">${I.inbox}</span><div class="grow">收件連結<div class="sub">別人不用帳號就能傳檔案給你，例如收客戶資料、收作業、收活動照片</div></div></div>
         <div class="row has-icon"><span class="ic ic-orange">${I.lock}</span><div class="grow">分享連結加密碼<div class="sub">知道密碼的人才看得到</div></div></div>
         <div class="row has-icon"><span class="ic ic-teal">${I.download}</span><div class="grow">限制下載次數<div class="sub">下載完指定次數，連結自動失效</div></div></div>
         <div class="row has-icon"><span class="ic ic-pink">${I.phone}</span><div class="grow">有人下載時通知你<div class="sub">誰、什麼時候、下載了哪個檔案</div></div></div>
@@ -1678,14 +1717,14 @@ function enterLicense() {
   }, '啟用');
 }
 
-function showLink(url, label, expires) {
+function showLink(url, label, expires, request) {
   const sh = openSheet(`
     <div class="grabber"></div>
     <div class="form-head"><span></span><b>${esc(label)}</b><button class="x">完成</button></div>
     <div class="form-body" style="text-align:center">
       <img src="/api/qr?text=${encodeURIComponent(url)}" alt="" style="width:200px;height:200px;border-radius:10px;background:#fff;padding:4px;margin:6px auto 10px;display:block">
       <div class="mono" style="display:inline-block;margin-bottom:8px">${esc(url)}</div>
-      <div class="section-foot" style="margin:0 0 14px">${expires ? `${new Date(expires * 1000).toLocaleDateString('zh-TW')} 到期` : '不會過期'}・對方掃 QR Code 或打開連結就能看</div>
+      <div class="section-foot" style="margin:0 0 14px">${expires ? `${new Date(expires * 1000).toLocaleDateString('zh-TW')} 到期` : '不會過期'}・${request ? '對方掃 QR Code 或打開連結就能傳檔案給你' : '對方掃 QR Code 或打開連結就能看'}</div>
       <div class="group"><button class="row action" id="lcopy" style="justify-content:center">${I.copy.replace('<svg', '<svg width="20" height="20"')} 複製連結</button></div>
     </div>`, 'form');
   $('.x', sh).onclick = closeSheet;
@@ -1705,23 +1744,29 @@ function editLinkSheet(l) {
 }
 
 async function renderLinks() {
-  setNav({ title: '分享連結', back: { label: '設定', run: () => go('#/settings') } });
+  setNav({ title: '分享與收件連結', back: { label: '設定', run: () => go('#/settings') } });
   view().innerHTML = '<div class="spinner"></div>';
   let d;
   try { d = await api('GET', '/api/links'); } catch (e) { return fail(e); }
-  const stat = (l) => `瀏覽 ${l.views} 次・下載 ${l.downloads}${l.max_downloads ? ' / ' + l.max_downloads : ''} 次${l.last_access ? '・最近 ' + fmtDate(l.last_access) : ''}`;
-  view().innerHTML = d.links.length ? `<div class="group">${d.links.map((x, i) => `<button class="row has-icon" data-i="${i}"><span class="ic ${x.expired ? 'ic-gray' : x.link.locked ? 'ic-orange' : 'ic-teal'}">${x.link.locked ? I.lock : I.shareOut}</span><div class="grow"><div class="name">${esc(x.link.label)}${x.link.notify ? ' 🔔' : ''}</div><div class="sub">/${esc(x.link.share)}${x.link.rel ? '/' + esc(x.link.rel) : ''}・${esc(x.link.by)} 建立・${x.expired ? '已失效' : x.link.expires ? new Date(x.link.expires * 1000).toLocaleDateString('zh-TW') + ' 到期' : '不過期'}</div><div class="sub">${stat(x.link)}</div></div>${I.chev}</button>`).join('')}</div>
-    <div class="section-foot">在「檔案」或「相簿」裡的資料夾選單可以建立新的分享連結。</div>`
-    : `<div class="empty">${I.shareOut.replace('<svg', '<svg width="64" height="64" style="stroke-width:1.5;color:#c4c4c7"')}<b>還沒有分享連結</b>在資料夾的選單選「建立分享連結」</div>`;
+  const stat = (l) => l.kind === 'request'
+    ? `收到 ${l.uploads}${l.max_uploads ? ' / ' + l.max_uploads : ''} 個檔案（${fmtSize(l.upload_bytes || 0)}）${l.last_access ? '・最近 ' + fmtDate(l.last_access) : ''}`
+    : `瀏覽 ${l.views} 次・下載 ${l.downloads}${l.max_downloads ? ' / ' + l.max_downloads : ''} 次${l.last_access ? '・最近 ' + fmtDate(l.last_access) : ''}`;
+  const kindIcon = (x) => x.link.kind === 'request' ? I.inbox : x.link.locked ? I.lock : I.shareOut;
+  const kindColor = (x) => x.expired ? 'ic-gray' : x.link.kind === 'request' ? 'ic-indigo' : x.link.locked ? 'ic-orange' : 'ic-teal';
+  view().innerHTML = d.links.length ? `<div class="group">${d.links.map((x, i) => `<button class="row has-icon" data-i="${i}"><span class="ic ${kindColor(x)}">${kindIcon(x)}</span><div class="grow"><div class="name">${esc(x.link.label)}${x.link.kind === 'request' ? ' <span class="sub" style="display:inline">・收件</span>' : ''}${x.link.locked && x.link.kind === 'request' ? ' 🔒' : ''}${x.link.notify ? ' 🔔' : ''}</div><div class="sub">/${esc(x.link.share)}${x.link.rel ? '/' + esc(x.link.rel) : ''}・${esc(x.link.by)} 建立・${x.expired ? '已失效' : x.link.expires ? new Date(x.link.expires * 1000).toLocaleDateString('zh-TW') + ' 到期' : '不過期'}</div><div class="sub">${stat(x.link)}</div></div>${I.chev}</button>`).join('')}</div>
+    <div class="section-foot">在「檔案」裡的資料夾選單可以建立新的分享連結或收件連結。</div>`
+    : `<div class="empty">${I.shareOut.replace('<svg', '<svg width="64" height="64" style="stroke-width:1.5;color:#c4c4c7"')}<b>還沒有分享連結</b>在資料夾的選單選「建立分享連結」或「建立收件連結」</div>`;
   view().querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => {
     const x = d.links[+b.dataset.i];
     actionSheet(x.link.label, [
-      ...(x.expired ? [] : [{ label: '顯示連結與 QR Code', icon: I.shareOut, run: () => showLink(x.url, x.link.label, x.link.expires) }]),
-      { label: S.me.pro ? '密碼、下載次數、通知' : '加上密碼、下載限制（PRO）', icon: I.lock, run: () => (S.me.pro ? editLinkSheet(x.link) : proSheet()) },
+      ...(x.expired ? [] : [{ label: '顯示連結與 QR Code', icon: I.shareOut, run: () => showLink(x.url, x.link.label, x.link.expires, x.link.kind === 'request') }]),
+      ...(x.link.kind === 'request'
+        ? [{ label: '打開收件資料夾', icon: I.folder, run: () => goPath([x.link.share, ...x.link.rel.split('/').filter(Boolean)]) }]
+        : [{ label: S.me.pro ? '密碼、下載次數、通知' : '加上密碼、下載限制（PRO）', icon: I.lock, run: () => (S.me.pro ? editLinkSheet(x.link) : proSheet()) }]),
       ...(x.link.locked ? [{ label: '移除密碼', icon: I.lock, run: async () => {
         try { await api('POST', '/api/links/update', { token: x.link.token, password: '' }); toast('已移除密碼'); renderLinks(); } catch (e) { fail(e); }
       } }] : []),
-      { label: '取消分享', icon: I.trash, danger: true, run: async () => {
+      { label: x.link.kind === 'request' ? '關閉收件連結' : '取消分享', icon: I.trash, danger: true, run: async () => {
         try { await api('POST', '/api/links/delete', { token: x.link.token }); toast('已取消，連結立即失效'); renderLinks(); } catch (e) { fail(e); }
       } },
     ]);
