@@ -283,7 +283,7 @@ addEventListener('hashchange', route);
 function route() {
   const h = decodeURIComponent(location.hash.slice(1) || '/files');
   const [, tab, ...rest] = h.split('/');
-  S.tab = ['files', 'photos', 'connect', 'settings'].includes(tab) ? tab : 'files';
+  S.tab = tab === 'backup' ? 'photos' : ['files', 'photos', 'connect', 'settings'].includes(tab) ? tab : 'files';
   document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.tab === S.tab));
   exitSelect(false);
   clearInterval(devicesTimer);
@@ -294,7 +294,8 @@ function route() {
     S.path = np;
     $('#search').value = S.search;
     renderFiles();
-  } else if (S.tab === 'photos') renderPhotos(rest.filter(Boolean));
+  } else if (tab === 'backup') renderWebBackup();
+  else if (S.tab === 'photos') renderPhotos(rest.filter(Boolean));
   else if (S.tab === 'connect') renderConnect();
   else if (rest[0] === 'devices') renderDevices();
   else if (rest[0] === 'activity') renderActivity();
@@ -1472,7 +1473,7 @@ async function renderDevices(silent) {
 }
 
 // ───────── 活動紀錄 ─────────
-const ACTION_ICON = { 上傳: ['ic-blue', 'upload'], 收件: ['ic-indigo', 'inbox'], 建立收件連結: ['ic-indigo', 'inbox'], 下載: ['ic-teal', 'download'], 打包下載: ['ic-teal', 'zip'], 刪除: ['ic-red', 'trash'], 永久刪除: ['ic-red', 'trash'], 還原: ['ic-green', 'upload'], 重新命名: ['ic-orange', 'pencil'], '搬移 / 改名': ['ic-orange', 'pencil'], 新增資料夾: ['ic-blue', 'newFolder'], 登入: ['ic-green', 'user'], 登入失敗: ['ic-red', 'lock'], 封鎖裝置: ['ic-red', 'lock'], 解除封鎖: ['ic-green', 'lock'], 強制登出: ['ic-orange', 'logout'] };
+const ACTION_ICON = { 上傳: ['ic-blue', 'upload'], 收件: ['ic-indigo', 'inbox'], 備份照片: ['ic-green', 'image'], 自動備份: ['ic-green', 'image'], 建立收件連結: ['ic-indigo', 'inbox'], 下載: ['ic-teal', 'download'], 打包下載: ['ic-teal', 'zip'], 刪除: ['ic-red', 'trash'], 永久刪除: ['ic-red', 'trash'], 還原: ['ic-green', 'upload'], 重新命名: ['ic-orange', 'pencil'], '搬移 / 改名': ['ic-orange', 'pencil'], 新增資料夾: ['ic-blue', 'newFolder'], 登入: ['ic-green', 'user'], 登入失敗: ['ic-red', 'lock'], 封鎖裝置: ['ic-red', 'lock'], 解除封鎖: ['ic-green', 'lock'], 強制登出: ['ic-orange', 'logout'] };
 
 async function renderActivity() {
   setNav({ title: '活動紀錄', back: { label: '設定', run: () => go('#/settings') }, search: true });
@@ -1538,6 +1539,195 @@ async function renderTrash() {
   });
 }
 
+// ───────── 備份照片（網頁版）─────────
+// 在手機網頁選照片 → 依拍攝日期存到「備份資料夾 / 帳號 / 年 / 月」；備份過的自動跳過；斷線、切出去回來都能接著傳。
+const WB = { running: false, items: [], done: 0, skipped: 0, failed: 0, bytes: 0, total: 0, cancelled: false, lock: null };
+const WB_PARALLEL = 2;
+const canWebBackup = () => S.me?.signed_in && S.me?.can_upload;
+
+function wbCard() {
+  if (!canWebBackup()) return '';
+  const busy = WB.running ? `<div class="sub">備份中 ${WB.done + WB.skipped}/${WB.items.length}</div>` : '<div class="sub">把這支手機的照片、影片存到這台電腦</div>';
+  return `<div class="group" style="margin-bottom:14px"><button class="row has-icon" id="wbGo"><span class="ic ic-green">${I.upload}</span><div class="grow">備份照片${busy}</div>${I.chev}</button></div>`;
+}
+function wbBind() { const b = $('#wbGo'); if (b) b.onclick = () => go('#/backup'); }
+
+// 已備份過的檔案（記在這個瀏覽器裡，再選到就不用重傳）
+let wbSeen = null, wbSaveTimer = 0;
+const wbKey = () => 'hd_wb_' + (S.me?.name || '');
+function wbSeenSet() {
+  if (!wbSeen) { try { wbSeen = new Set(JSON.parse(localStorage.getItem(wbKey()) || '[]')); } catch { wbSeen = new Set(); } }
+  return wbSeen;
+}
+function wbRemember(id) {
+  wbSeenSet().add(id);
+  clearTimeout(wbSaveTimer);
+  wbSaveTimer = setTimeout(() => { try { localStorage.setItem(wbKey(), JSON.stringify([...wbSeen].slice(-30000))); } catch { /* 空間不足就算了：伺服器也會擋重複 */ } }, 800);
+}
+
+async function renderWebBackup() {
+  const back = { label: '相簿', run: () => go('#/photos/' + (S.photoPath || []).map(encodeURIComponent).join('/')) };
+  setNav({ title: '備份照片', back });
+  if (!S.me.signed_in) {
+    view().innerHTML = `<div class="empty">${I.lock}<b>請先登入</b>登入後才能把照片備份到自己的資料夾</div><div class="group"><button class="row action" id="wbLogin" style="justify-content:center">登入</button></div>`;
+    $('#wbLogin').onclick = showLogin;
+    return;
+  }
+  if (!S.me.can_upload) {
+    view().innerHTML = `<div class="empty">${I.lock}<b>這個帳號不能上傳</b>請管理員把你的帳號改成「可編輯」</div>`;
+    return;
+  }
+  view().innerHTML = '<div class="spinner"></div>';
+  let d;
+  try { d = await api('GET', '/api/webbackup/info'); } catch (e) { return fail(e); }
+  if (S.tab !== 'photos' || !location.hash.startsWith('#/backup')) return;
+  if (!d.ready) {
+    view().innerHTML = `<div class="empty">${I.upload.replace('<svg', '<svg width="56" height="56" style="color:#c4c4c7"')}<b>還不能備份</b>${esc(d.error || '')}</div>${S.me.role === 'admin' ? `<div class="group"><button class="row action" id="wbSet" style="justify-content:center">設定備份位置</button></div>` : ''}`;
+    if ($('#wbSet')) $('#wbSet').onclick = () => go('#/settings/backup');
+    return;
+  }
+  const last = d.last ? new Date(d.last * 1000) : null;
+  const lastText = last ? `${last.getFullYear()} 年 ${last.getMonth() + 1} 月 ${last.getDate()} 日 ${String(last.getHours()).padStart(2, '0')}:${String(last.getMinutes()).padStart(2, '0')}` : '還沒備份過';
+  view().innerHTML = `
+    <div class="group">
+      <div class="row has-icon"><span class="ic ic-blue">${I.folder}</span><div class="grow">存到<div class="sub">${esc(d.dir)} / 年 / 月</div></div></div>
+      <div class="row has-icon"><span class="ic ic-green">${I.image}</span><div class="grow">上次備份到<div class="sub" id="wbLast">${esc(lastText)}</div></div></div>
+    </div>
+    <div class="section-foot">${last ? `這次請選 <b>${last.getMonth() + 1}/${last.getDate()}</b> 之後拍的照片。多選一些也沒關係，備份過的會自動跳過。` : '第一次備份：可以一次選很多張，傳不完下次再選，備份過的會自動跳過。'}</div>
+    <div class="group"><button class="row action" id="wbPick" style="justify-content:center;font-weight:600">${I.upload.replace('<svg', '<svg width="20" height="20"')} 選擇要備份的照片和影片</button></div>
+    <div id="wbProg"></div>
+    <div class="section-foot">
+      ・照片會依<b>拍攝日期</b>整理到「年 / 月」資料夾。<br>
+      ・上傳時請讓這個畫面開著；切到別的 App 或鎖螢幕會暫停，回來會從中斷的地方接著傳。<br>
+      ・可以把這個網頁「加入主畫面」，下次點一下就能備份。
+    </div>
+    <input type="file" id="wbFiles" accept="image/*,video/*" multiple hidden>`;
+  $('#wbPick').onclick = () => { if (WB.running) return toast('正在備份，請等這批傳完'); $('#wbFiles').click(); };
+  $('#wbFiles').onchange = (e) => { const f = [...e.target.files]; e.target.value = ''; if (f.length) wbStart(f); };
+  wbDraw();
+}
+
+function wbStart(files) {
+  const seen = wbSeenSet();
+  Object.assign(WB, { running: true, items: [], done: 0, skipped: 0, failed: 0, bytes: 0, total: 0, cancelled: false, started: Date.now() });
+  for (const file of files) {
+    const it = { file, rel: file.name, dest: '/~webbackup/' + S.me.name, loaded: 0, state: 'wait' };
+    it.id = uploadId(it);
+    if (seen.has(it.id)) { it.state = 'skip'; WB.skipped++; }
+    else WB.total += file.size;
+    WB.items.push(it);
+  }
+  wbWake(true);
+  wbDraw();
+  const queue = WB.items.filter((x) => x.state === 'wait');
+  const worker = async () => { for (let it; (it = queue.shift()); ) { if (WB.cancelled) { it.state = 'err'; it.err = '已取消'; WB.failed++; continue; } await wbOne(it); wbDraw(); } };
+  Promise.all(Array.from({ length: WB_PARALLEL }, worker)).then(wbFinished);
+}
+
+function wbFinished() {
+  WB.running = false;
+  wbWake(false);
+  wbDraw();
+  const added = WB.done, skip = WB.skipped, bad = WB.failed;
+  toast(bad ? `完成：新增 ${added}、略過 ${skip}、${bad} 個失敗` : added ? `備份完成：新增 ${added} 個${skip ? `，略過 ${skip} 個已備份的` : ''}` : `這些都備份過了（${skip} 個），不用再傳`, bad > 0);
+  // 更新「上次備份到」
+  api('GET', '/api/webbackup/info').then((d) => {
+    const el = $('#wbLast');
+    if (el && d.last) { const x = new Date(d.last * 1000); el.textContent = `${x.getFullYear()} 年 ${x.getMonth() + 1} 月 ${x.getDate()} 日 ${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`; }
+  }).catch(() => {});
+}
+
+// 傳的時候不讓螢幕自動關掉（支援的瀏覽器才有）
+async function wbWake(on) {
+  try {
+    if (on && 'wakeLock' in navigator && !WB.lock) { WB.lock = await navigator.wakeLock.request('screen'); WB.lock.addEventListener?.('release', () => (WB.lock = null)); }
+    if (!on && WB.lock) { await WB.lock.release(); WB.lock = null; }
+  } catch { WB.lock = null; }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && WB.running) wbWake(true); });
+
+function wbPut(it, q, blob) {
+  return new Promise((resolve) => {
+    const x = new XMLHttpRequest();
+    x.open('PUT', '/api/webbackup?' + q);
+    x.setRequestHeader('x-hd', '1');
+    x.setRequestHeader('content-type', 'application/octet-stream');
+    const base = it.offset;
+    x.upload.onprogress = (e) => { WB.bytes += base + e.loaded - it.loaded; it.loaded = base + e.loaded; wbThrottle(); };
+    x.onload = () => { let data = null; try { data = JSON.parse(x.responseText); } catch { /* 非 JSON */ } resolve({ status: x.status, data }); };
+    x.onerror = x.ontimeout = () => resolve({ status: 0 });
+    x.onabort = () => resolve({ status: -1 });
+    x.timeout = 5 * 60 * 1000;
+    it.xhr = x;
+    x.send(blob);
+  });
+}
+
+async function wbOne(it) {
+  it.state = 'up';
+  const size = it.file.size;
+  const base = { name: it.file.name, id: it.id };
+  const ask = async () => { try { const r = await fetch('/api/webbackup?' + new URLSearchParams(base)); if (r.ok) return Math.min((await r.json()).offset || 0, size); } catch { /* 下一輪再問 */ } return null; };
+  it.offset = (await ask()) || 0;
+  WB.bytes += it.offset - it.loaded; it.loaded = it.offset;
+  let tries = 0;
+  for (;;) {
+    if (WB.cancelled) { it.state = 'err'; it.err = '已取消'; WB.failed++; return; }
+    const end = Math.min(it.offset + CHUNK, size);
+    const q = new URLSearchParams({ ...base, offset: it.offset, total: size, mtime: String(it.file.lastModified || '') });
+    const { status, data } = await wbPut(it, q, it.file.slice(it.offset, end));
+    if (status === -1) { it.state = 'err'; it.err = '已取消'; WB.failed++; return; }
+    if (status >= 200 && status < 300) {
+      tries = 0;
+      if (data?.done) {
+        WB.bytes += size - it.loaded; it.loaded = size;
+        if (data.duplicate) { it.state = 'skip'; WB.skipped++; } else { it.state = 'done'; WB.done++; }
+        wbRemember(it.id);
+        return;
+      }
+      it.offset = data.offset;
+      continue;
+    }
+    if (status === 409 && data?.error === 'offset') { it.offset = data.offset; continue; }
+    if (status >= 400 && status < 500 && ![408, 409, 429].includes(status)) { it.state = 'err'; it.err = data?.error || '錯誤 ' + status; WB.failed++; return; }
+    tries++;
+    if (tries > 40) { it.state = 'err'; it.err = '連線一直中斷，請稍後再選一次（會接著傳）'; WB.failed++; return; }
+    it.state = 'retry';
+    wbDraw();
+    await sleep(Math.min(30000, 1000 * 2 ** Math.min(tries - 1, 5)));
+    it.state = 'up';
+    const cur = await ask();
+    if (cur !== null) it.offset = cur;
+  }
+}
+
+let wbDrawPending = false;
+function wbThrottle() { if (wbDrawPending) return; wbDrawPending = true; setTimeout(() => { wbDrawPending = false; wbDraw(); }, 300); }
+
+function wbDraw() {
+  const el = $('#wbProg');
+  if (!el || !WB.items.length) { if (el) el.innerHTML = ''; return; }
+  const n = WB.items.length, fin = WB.done + WB.skipped + WB.failed;
+  const pct = WB.total ? Math.min(100, (WB.bytes / WB.total) * 100) : (fin / n) * 100;
+  const retry = WB.items.some((i) => i.state === 'retry');
+  const cur = WB.items.filter((i) => i.state === 'up' || i.state === 'retry').map((i) => i.file.name).slice(0, 2).join('、');
+  const title = WB.running ? (retry ? '連線中斷，自動重試中…' : `備份中 ${fin}/${n}`) : (WB.failed ? `完成，${WB.failed} 個失敗` : '備份完成');
+  const errs = WB.items.filter((i) => i.state === 'err').slice(0, 5).map((i) => `<div class="sub" style="color:var(--red)">${esc(i.file.name)}：${esc(i.err || '')}</div>`).join('');
+  el.innerHTML = `
+    <div class="section-title">${esc(title)}</div>
+    <div class="group" style="padding:14px 16px">
+      <div style="height:6px;border-radius:3px;background:var(--fill);overflow:hidden"><div style="height:100%;width:${pct.toFixed(1)}%;background:var(--green);transition:width .3s"></div></div>
+      <div style="display:flex;justify-content:space-between;margin-top:10px;font-size:14px">
+        <span>新增 <b>${WB.done}</b></span><span>略過 <b>${WB.skipped}</b></span><span>失敗 <b style="${WB.failed ? 'color:var(--red)' : ''}">${WB.failed}</b></span><span>共 ${n}</span>
+      </div>
+      ${WB.running && cur ? `<div class="sub" style="margin-top:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">正在傳：${esc(cur)}</div>` : ''}
+      ${WB.total ? `<div class="sub" style="margin-top:4px">${fmtSize(Math.min(WB.bytes, WB.total))} / ${fmtSize(WB.total)}</div>` : ''}
+      ${errs}
+    </div>
+    ${WB.running ? '<div class="group"><button class="row action" id="wbStop" style="justify-content:center;color:var(--red)">停止備份</button></div>' : ''}`;
+  if ($('#wbStop')) $('#wbStop').onclick = () => { WB.cancelled = true; WB.items.forEach((i) => i.xhr?.abort()); };
+}
+
 // ───────── 相簿 ─────────
 const PAGE = 240; // 一次畫幾張，捲到底再畫下一批
 
@@ -1549,9 +1739,10 @@ async function renderPhotos(parts) {
     try { shares = (await api('GET', '/api/shares')).shares; } catch (e) { return fail(e); }
     if (shares.length === 1) return go('#/photos/' + encodeURIComponent(shares[0].name));
     setNav({ title: '相簿' });
-    view().innerHTML = shares.length
+    view().innerHTML = wbCard() + (shares.length
       ? `<div class="section-title">選擇要瀏覽的分享</div><div class="group">${shares.map((x) => `<button class="row has-icon" data-s="${esc(x.name)}"><span class="ic ic-green">${I.image}</span><div class="grow">${esc(x.name)}</div>${I.chev}</button>`).join('')}</div>`
-      : `<div class="empty">${I.emptyBox}<b>沒有可瀏覽的分享</b></div>`;
+      : `<div class="empty">${I.emptyBox}<b>沒有可瀏覽的分享</b></div>`);
+    wbBind();
     view().querySelectorAll('[data-s]').forEach((b) => (b.onclick = () => go('#/photos/' + encodeURIComponent(b.dataset.s))));
     return;
   }
@@ -1567,11 +1758,13 @@ async function renderPhotos(parts) {
   if (S.tab !== 'photos' || S.photoPath !== parts) return;
   const items = d.items.map((x) => ({ name: x.p.split('/').pop(), parts: [...parts, ...x.p.split('/')], t: x.t, v: x.v, size: x.s, dir: false }));
   if (!items.length) {
-    view().innerHTML = `<div class="empty">${I.image.replace('<svg', '<svg width="64" height="64" style="stroke-width:1.5;color:#c4c4c7"')}<b>這裡還沒有照片或影片</b>${S.canWrite || S.me.can_upload ? '到「檔案」上傳，或設定「手機自動備份」' : ''}</div>`;
+    view().innerHTML = wbCard() + `<div class="empty">${I.image.replace('<svg', '<svg width="64" height="64" style="stroke-width:1.5;color:#c4c4c7"')}<b>這裡還沒有照片或影片</b>${S.canWrite || S.me.can_upload ? '到「檔案」上傳，或用上面的「備份照片」' : ''}</div>`;
+    wbBind();
     return;
   }
   const nV = items.filter((x) => x.v).length;
-  view().innerHTML = `<div class="section-foot" style="margin:0 4px 10px">${items.length - nV} 張照片${nV ? `・${nV} 部影片` : ''}・依拍攝時間排列</div><div id="tl"></div><div id="more" style="height:40px"></div>`;
+  view().innerHTML = wbCard() + `<div class="section-foot" style="margin:0 4px 10px">${items.length - nV} 張照片${nV ? `・${nV} 部影片` : ''}・依拍攝時間排列</div><div id="tl"></div><div id="more" style="height:40px"></div>`;
+  wbBind();
   const tl = $('#tl');
   let shown = 0, lastMonth = '', grid = null;
   const month = (t) => { const x = new Date(t * 1000); return `${x.getFullYear()} 年 ${x.getMonth() + 1} 月`; };

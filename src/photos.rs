@@ -746,6 +746,46 @@ fn backup_target(st: &AppState, key: &str) -> Result<(String, PathBuf), ApiErr> 
     Ok((dev.name.clone(), root))
 }
 
+/// 把收好的檔案依拍攝日期歸檔到 root/年/月/；同一個月裡已有一模一樣的檔案就刪掉它、回報重複。
+/// 回傳（相對 root 的路徑, 是否重複）
+pub fn file_backup(st: &AppState, root: &Path, tmp: &Path, name_in: Option<&str>, head: &[u8], mtime: Option<u64>) -> std::io::Result<(String, bool)> {
+    // 檔名：沒給就用時間＋從內容判斷的副檔名
+    let mut name = name_in.map(clean_name).filter(|n| !n.is_empty()).unwrap_or_default();
+    let auto_name = name.is_empty(); // 沒給檔名：等知道拍攝時間後用「拍攝時間」命名
+    if auto_name || !name.contains('.') {
+        let stem = if auto_name { "photo".to_string() } else { name.clone() };
+        name = format!("{stem}.{}", crate::media::sniff_ext(head));
+    }
+    if let Some(ms) = mtime {
+        if let Ok(f) = std::fs::OpenOptions::new().write(true).open(tmp) {
+            let _ = f.set_modified(std::time::UNIX_EPOCH + Duration::from_millis(ms));
+        }
+    }
+    // 依拍攝日期歸檔（EXIF → 影片檔頭 → 修改時間）
+    let probe = tmp.with_file_name(format!(".probe-{}", name));
+    let _ = std::fs::rename(tmp, &probe); // 讓副檔名正確，判斷影片 / 照片
+    let md = std::fs::metadata(&probe)?;
+    let t = st.media.taken(&probe, &md);
+    let dt = chrono::DateTime::from_timestamp(t, 0).map(|d| d.with_timezone(&chrono::Local)).unwrap_or_else(chrono::Local::now);
+    if auto_name {
+        let ext = name.rsplit_once('.').map(|(_, e)| e.to_string()).unwrap_or_else(|| "bin".into());
+        name = format!("{}.{ext}", dt.format("%Y%m%d_%H%M%S"));
+    }
+    let dir = root.join(dt.format("%Y").to_string()).join(dt.format("%m").to_string());
+    std::fs::create_dir_all(&dir)?;
+    if let Some(dup) = crate::media::find_duplicate(&st.media, &dir, &probe) {
+        let _ = std::fs::remove_file(&probe);
+        return Ok((dup.file_name().unwrap_or_default().to_string_lossy().into_owned(), true));
+    }
+    let mut dest = dir.join(&name);
+    if dest.exists() {
+        dest = crate::upload::unique_name(&dest);
+    }
+    std::fs::rename(&probe, &dest)?;
+    let rel = dest.strip_prefix(root).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or(name);
+    Ok((rel, false))
+}
+
 #[derive(Deserialize)]
 pub struct BackupQ {
     name: Option<String>,
@@ -802,45 +842,7 @@ pub async fn backup_put(State(st): St, Who(w): Who, Query(q): Query<BackupQ>, re
     }
 
     let st2 = st.clone();
-    let device2 = device.clone();
-    let result = tokio::task::spawn_blocking(move || -> std::io::Result<(String, bool)> {
-        // 檔名：沒給就用時間＋從內容判斷的副檔名
-        let mut name = q.name.as_deref().map(clean_name).filter(|n| !n.is_empty()).unwrap_or_default();
-        let auto_name = name.is_empty(); // 沒給檔名：等知道拍攝時間後用「拍攝時間」命名
-        if auto_name || !name.contains('.') {
-            let stem = if auto_name { "photo".to_string() } else { name.clone() };
-            name = format!("{stem}.{}", crate::media::sniff_ext(&head));
-        }
-        if let Some(ms) = q.mtime {
-            if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&tmp) {
-                let _ = f.set_modified(std::time::UNIX_EPOCH + Duration::from_millis(ms));
-            }
-        }
-        // 依拍攝日期歸檔（EXIF → 影片檔頭 → 修改時間）
-        let probe = tmp.with_file_name(format!(".probe-{}", name));
-        let _ = std::fs::rename(&tmp, &probe); // 讓副檔名正確，判斷影片 / 照片
-        let md = std::fs::metadata(&probe)?;
-        let t = st2.media.taken(&probe, &md);
-        let dt = chrono::DateTime::from_timestamp(t, 0).map(|d| d.with_timezone(&chrono::Local)).unwrap_or_else(chrono::Local::now);
-        if auto_name {
-            let ext = name.rsplit_once('.').map(|(_, e)| e.to_string()).unwrap_or_else(|| "bin".into());
-            name = format!("{}.{ext}", dt.format("%Y%m%d_%H%M%S"));
-        }
-        let dir = root.join(dt.format("%Y").to_string()).join(dt.format("%m").to_string());
-        std::fs::create_dir_all(&dir)?;
-        if let Some(dup) = crate::media::find_duplicate(&st2.media, &dir, &probe) {
-            let _ = std::fs::remove_file(&probe);
-            return Ok((dup.file_name().unwrap_or_default().to_string_lossy().into_owned(), true));
-        }
-        let mut dest = dir.join(&name);
-        if dest.exists() {
-            dest = crate::upload::unique_name(&dest);
-        }
-        std::fs::rename(&probe, &dest)?;
-        let rel = dest.strip_prefix(&root).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or(name);
-        let _ = &device2;
-        Ok((rel, false))
-    })
+    let result = tokio::task::spawn_blocking(move || file_backup(&st2, &root, &tmp, q.name.as_deref(), &head, q.mtime))
     .await
     .map_err(|e| ApiErr::internal(e.to_string()))?;
 

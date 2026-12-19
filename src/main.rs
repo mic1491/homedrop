@@ -15,6 +15,7 @@ mod license;
 mod media;
 mod photos;
 mod request;
+mod webbackup;
 mod tls;
 mod monitor;
 mod trash;
@@ -178,6 +179,8 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/r/{token}/upload", get(request::status).put(request::put))
         .route("/backup", axum::routing::put(photos::backup_put))
         .route("/backup/check", get(photos::backup_check))
+        .route("/webbackup", get(webbackup::status).put(webbackup::put))
+        .route("/webbackup/info", get(webbackup::info))
         .route("/admin/backup", get(photos::admin_backup_get).post(photos::admin_backup_set))
         .route("/admin/backup/device", post(photos::admin_backup_device))
         .route("/admin/backup/device/delete", post(photos::admin_backup_device_delete))
