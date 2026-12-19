@@ -338,3 +338,9 @@ kbd { font: 13px ui-monospace, Menlo, monospace; border: 1px solid var(--sep); b
 .hover-preview .hp-badge { position: absolute; left: 8px; bottom: 8px; padding: 2px 8px; border-radius: 6px; background: rgba(0,0,0,.55); color: #fff; font-size: 12px; }
 .hover-preview.playing .hp-badge { display: none; }
 @keyframes hp-in { from { opacity: 0; transform: scale(.97); } }
+
+/* 投影片播放：隱藏按鈕，照片淡入 */
+.viewer.sliding .viewer-top, .viewer.sliding .viewer-bottom, .viewer.sliding .viewer-nav { opacity: 0; pointer-events: none; transition: opacity .4s; }
+.viewer.sliding .viewer-body { cursor: none; }
+.viewer.sliding .viewer-body img { animation: slide-in .8s ease; }
+@keyframes slide-in { from { opacity: 0; } }

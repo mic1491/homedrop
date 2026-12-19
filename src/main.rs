@@ -20,6 +20,7 @@ mod sync;
 mod drivebackup;
 mod extras;
 mod userdata;
+mod rotate;
 mod tls;
 mod monitor;
 mod trash;
@@ -143,6 +144,7 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/shares", get(api::shares))
         .route("/list", get(api::list))
         .route("/search", get(extras::search))
+        .route("/rotate", post(rotate::rotate))
         .route("/me/prefs", get(userdata::get))
         .route("/me/fav", post(userdata::fav))
         .route("/me/recent", post(userdata::recent))

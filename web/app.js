@@ -62,6 +62,9 @@ const I = {
   phone: '<svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>',
   sync: '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 3v5h5M4 13a8 8 0 0 0 14.3 4.9L20 16M20 21v-5h-5"/></svg>',
   drive: '<svg viewBox="0 0 24 24"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5 13l2.5-8h9L19 13M7 16.5h.01"/></svg>',
+  play: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg>',
+  rotL: '<svg viewBox="0 0 24 24"><path d="M4 4v5h5"/><path d="M4.6 9A8 8 0 1 1 6 17.5"/></svg>',
+  rotR: '<svg viewBox="0 0 24 24"><path d="M20 4v5h-5"/><path d="M19.4 9A8 8 0 1 0 18 17.5"/></svg>',
   star: '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>',
   clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   laptop: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg>',
@@ -94,7 +97,7 @@ const MEDIA = new Set('jpg jpeg png gif webp heic heif avif tif tiff bmp dng cr2
 const isMediaName = (n) => MEDIA.has(ext(n));
 const isVideoName = (n) => KINDS.video.split(' ').includes(ext(n)) || ['mts', 'm2ts'].includes(ext(n));
 const canThumb = (e) => !e.dir && isMediaName(e.name);
-const thumbUrl = (parts) => '/t/' + parts.map(encodeURIComponent).join('/');
+const thumbUrl = (parts, v) => '/t/' + parts.map(encodeURIComponent).join('/') + (v ? '?v=' + v : '');
 const isSafari = () => /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
 const isMobile = () => matchMedia('(pointer: coarse)').matches;
 
@@ -499,7 +502,7 @@ function drawEntries() {
       .map((e, i) => {
         const k = kindOf(e);
         const thumb = canThumb(e);
-        return `<button class="cell ${thumb ? 'thumb' : ''}" data-i="${i}"${thumb ? ` data-src="${esc(thumbUrl([...S.path, e.name]))}"` : ''}><span class="ic ic-${k}">${I[k]}</span><span>${esc(e.name)}</span>${thumb && k === 'video' ? '<b class="vbadge">▶</b>' : ''}${sel ? `<i class="check ${S.selected.has(e.name) ? 'on' : ''}"></i>` : ''}</button>`;
+        return `<button class="cell ${thumb ? 'thumb' : ''}" data-i="${i}"${thumb ? ` data-src="${esc(thumbUrl([...S.path, e.name], e.mtime))}"` : ''}><span class="ic ic-${k}">${I[k]}</span><span>${esc(e.name)}</span>${thumb && k === 'video' ? '<b class="vbadge">▶</b>' : ''}${sel ? `<i class="check ${S.selected.has(e.name) ? 'on' : ''}"></i>` : ''}</button>`;
       })
       .join('')}</div>${foot}`;
     lazyThumbs();
@@ -508,7 +511,7 @@ function drawEntries() {
       .map((e, i) => {
         const k = kindOf(e);
         const icon = canThumb(e)
-          ? `<span class="ic ic-${k} thumb" data-src="${esc(thumbUrl([...S.path, e.name]))}">${I[k]}</span>`
+          ? `<span class="ic ic-${k} thumb" data-src="${esc(thumbUrl([...S.path, e.name], e.mtime))}">${I[k]}</span>`
           : `<span class="ic ic-${k}">${I[k]}</span>`;
         const sub = e.dir ? fmtDate(e.mtime) : `${fmtSize(e.size)}・${fmtDate(e.mtime)}`;
         return `<div class="row file tap" data-i="${i}">${sel ? `<i class="check ${S.selected.has(e.name) ? 'on' : ''}"></i>` : ''}${icon}<div class="grow"><div class="name">${esc(e.name)}</div><div class="sub">${sub}</div></div>${
@@ -568,7 +571,7 @@ function hoverPreview(el, e, parts) {
     hoverTimer = setTimeout(() => {
       const box = document.createElement('div');
       box.className = 'hover-preview';
-      const thumb = thumbUrl(parts);
+      const thumb = thumbUrl(parts, e.mtime);
       if (k === 'video') {
         // 用縮圖當封面，影片載入好就無聲自動播放
         box.innerHTML = `<img src="${esc(thumb)}" alt=""><video muted autoplay loop playsinline preload="auto" src="${esc(fileUrl(parts))}"></video><span class="hp-badge">▶ 預覽</span>`;
@@ -707,6 +710,7 @@ function sortSheet() {
     ...opts.map(([k, l]) => ({ label: (S.sort === k ? '✓ ' : '') + l, run: () => { S.sort = localStorage.hdSort = k; drawEntries(); } })),
     { label: S.layout === 'grid' ? '以列表顯示' : '以圖示顯示', icon: S.layout === 'grid' ? I.list : I.grid, run: () => { S.layout = localStorage.hdLayout = S.layout === 'grid' ? 'list' : 'grid'; drawEntries(); } },
     { label: '整個資料夾下載為 ZIP', icon: I.zip, run: () => zipDownload(S.path) },
+    { label: '照片投影片播放', icon: I.play, run: slideshowHere },
     { label: Prefs.isFav(vpath(S.path)) ? '把這個資料夾從我的最愛移除' : '把這個資料夾加入我的最愛', icon: I.star, run: () => Prefs.toggle(vpath(S.path), true).catch(fail) },
   ]);
 }
@@ -920,31 +924,76 @@ async function open(e, list) {
   viewer(list.filter((x) => !x.dir), e);
 }
 
-function viewer(files, cur) {
+const fmtTime = (t) => { t = Math.floor(t); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = String(t % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+/** 影片看到哪（存在這台裝置的瀏覽器，最多記 200 部） */
+const Resume = {
+  all() { try { return JSON.parse(localStorage.hd_resume || '{}'); } catch { return {}; } },
+  get(k) { return this.all()[k]?.t || 0; },
+  set(k, t) {
+    const a = this.all();
+    if (t) a[k] = { t, at: Date.now() }; else delete a[k];
+    const keys = Object.keys(a);
+    if (keys.length > 200) keys.sort((x, y) => a[x].at - a[y].at).slice(0, keys.length - 200).forEach((x) => delete a[x]);
+    localStorage.hd_resume = JSON.stringify(a);
+  },
+};
+
+function viewer(files, cur, opts = {}) {
   let idx = files.indexOf(cur);
+  let rotated = false;
+  let slide = null; // 投影片計時器
+  const bust = {};  // 旋轉過的檔案：重新載入圖片
   const v = document.createElement('div');
   v.className = 'viewer';
   document.body.appendChild(v);
   document.body.style.overflow = 'hidden';
-  const close = () => { v.remove(); document.body.style.overflow = ''; removeEventListener('keydown', key); };
+  const close = () => {
+    stopSlide();
+    saveVideo();
+    v.remove(); document.body.style.overflow = ''; removeEventListener('keydown', key);
+    if (rotated && S.tab === 'files' && S.path.length) renderFiles(); // 更新列表縮圖
+  };
+  const images = () => files.filter((f) => kindOf(f) === 'image');
+  const stopSlide = () => { clearInterval(slide); slide = null; v.classList.remove('sliding'); };
+  const startSlide = () => {
+    if (!images().length) return toast('這裡沒有照片');
+    if (kindOf(files[idx]) !== 'image') { idx = files.indexOf(images()[0]); }
+    v.classList.add('sliding');
+    draw();
+    slide = setInterval(() => {
+      let n = idx;
+      do { n = (n + 1) % files.length; } while (kindOf(files[n]) !== 'image');
+      idx = n;
+      draw();
+    }, 4000);
+    toast('投影片播放中・點一下畫面或按 Esc 停止');
+  };
+  const saveVideo = () => {
+    const vid = $('video', v);
+    if (!vid || !vid.duration || vid.duration < 60) return;
+    const key = vpath(files[idx].parts || [...S.path, files[idx].name]);
+    // 快看完了就不記
+    Resume.set(key, vid.currentTime > 5 && vid.currentTime < vid.duration - 15 ? Math.floor(vid.currentTime) : 0);
+  };
   const key = (ev) => {
-    if (ev.key === 'Escape') close();
+    if (ev.key === 'Escape') { if (slide) return stopSlide(); close(); }
+    if (ev.key === ' ' && images().length && kindOf(files[idx]) === 'image') { ev.preventDefault(); slide ? stopSlide() : startSlide(); }
     if (ev.key === 'ArrowLeft') step(-1);
     if (ev.key === 'ArrowRight') step(1);
   };
   addEventListener('keydown', key);
-  const step = (d) => { const n = idx + d; if (n >= 0 && n < files.length) { idx = n; draw(); } };
+  const step = (d) => { const n = idx + d; if (n >= 0 && n < files.length) { saveVideo(); idx = n; draw(); } };
   function draw() {
     const e = files[idx];
     const parts = e.parts || [...S.path, e.name];
-    const url = fileUrl(parts);
+    const url = fileUrl(parts) + (bust[vpath(parts)] ? '?r=' + bust[vpath(parts)] : '');
     const k = kindOf(e);
     $('#vinfo', v)?.remove();
     let body;
     // 瀏覽器看不懂的格式（HEIC、RAW…）先顯示伺服器做的縮圖
     const webOk = WEB_IMG.has(ext(e.name)) || (isSafari() && ['heic', 'heif'].includes(ext(e.name)));
-    if (k === 'image' && !webOk) body = `<img src="${esc(thumbUrl(parts))}" alt=""><div style="position:absolute;bottom:12px;left:0;right:0;text-align:center;color:#aaa;font-size:13px">這個格式只能顯示預覽，下載後可看原圖</div>`;
-    else if (k === 'image') body = `<img src="${esc(url)}" alt="" onerror="this.onerror=null;this.src='${esc(thumbUrl(parts))}'">`;
+    if (k === 'image' && !webOk) body = `<img src="${esc(thumbUrl(parts, e.mtime))}" alt=""><div style="position:absolute;bottom:12px;left:0;right:0;text-align:center;color:#aaa;font-size:13px">這個格式只能顯示預覽，下載後可看原圖</div>`;
+    else if (k === 'image') body = `<img src="${esc(url)}" alt="" onerror="this.onerror=null;this.src='${esc(thumbUrl(parts, e.mtime))}'">`;
     else if (k === 'video') body = `<video src="${esc(url)}" controls autoplay playsinline></video>`;
     else if (k === 'audio') body = `<audio src="${esc(url)}" controls autoplay></audio>`;
     else body = `<iframe src="${esc(url)}"></iframe>`;
@@ -956,6 +1005,8 @@ function viewer(files, cur) {
       </div>
       <div class="viewer-bottom">
         <button id="vdl" title="下載">${I.download}</button>
+        ${k === 'image' && images().length > 1 ? `<button id="vslide" title="投影片播放（空白鍵）">${I.play}</button>` : ''}
+        ${k === 'image' && canRotate(e) ? `<button id="vrl" title="向左轉">${I.rotL}</button><button id="vrr" title="向右轉">${I.rotR}</button>` : ''}
         ${S.me.local && S.me.os === 'macos' ? `<button id="vad" title="AirDrop">${I.airdrop}</button>` : ''}
         ${canShareFiles() ? `<button id="vsh" title="分享">${I.shareOut}</button>` : ''}
         <button id="vmore" title="${e.parts ? '在檔案中顯示' : '更多'}">${e.parts ? I.folder.replace('class="fill"', '') : I.more}</button>
@@ -964,6 +1015,29 @@ function viewer(files, cur) {
     $('.prev', v) && ($('.prev', v).onclick = () => step(-1));
     $('.next', v) && ($('.next', v).onclick = () => step(1));
     $('#vdl', v).onclick = () => download(parts);
+    $('#vslide', v) && ($('#vslide', v).onclick = () => (slide ? stopSlide() : startSlide()));
+    if (slide) $('.viewer-body', v).onclick = stopSlide;
+    const rot = (cw) => async () => {
+      try {
+        await api('POST', '/api/rotate', { path: vpath(parts), cw });
+        rotated = true;
+        bust[vpath(parts)] = Date.now();
+        e.mtime = Math.floor(Date.now() / 1000);
+        draw();
+      } catch (err) { fail(err); }
+    };
+    $('#vrl', v) && ($('#vrl', v).onclick = rot(false));
+    $('#vrr', v) && ($('#vrr', v).onclick = rot(true));
+    // 影片：接著上次看到的地方
+    const vid = $('video', v);
+    if (vid) {
+      const rkey = vpath(parts);
+      const at = Resume.get(rkey);
+      if (at) vid.addEventListener('loadedmetadata', () => { if (at < vid.duration - 15) { vid.currentTime = at; toast(`從 ${fmtTime(at)} 繼續播放`); } }, { once: true });
+      let last = 0;
+      vid.addEventListener('timeupdate', () => { if (Date.now() - last > 5000) { last = Date.now(); saveVideo(); } });
+      vid.addEventListener('ended', () => Resume.set(rkey, 0));
+    }
     $('#vad', v) && ($('#vad', v).onclick = () => airdrop([vpath(parts)]));
     $('#vsh', v) && ($('#vsh', v).onclick = () => shareFiles([e]));
     $('#vmore', v).onclick = () => {
@@ -983,6 +1057,17 @@ function viewer(files, cur) {
     });
   }
   draw();
+  if (opts.slideshow) startSlide();
+}
+
+/** 只有能改檔案的人、而且是 JPG / PNG 才能旋轉 */
+const canRotate = (e) => (e.parts ? S.me.can_write : S.canWrite) && ['jpg', 'jpeg', 'png'].includes(ext(e.name));
+
+/** 從資料夾選單開始投影片 */
+function slideshowHere() {
+  const imgs = visibleEntries().filter((e) => !e.dir && kindOf(e) === 'image');
+  if (!imgs.length) return toast('這個資料夾沒有照片');
+  viewer(imgs, imgs[0], { slideshow: true });
 }
 
 // ───────── 上傳 ─────────
