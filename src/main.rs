@@ -2,6 +2,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod api;
+mod cloud;
 mod auth;
 mod autostart;
 mod config;
@@ -202,6 +203,15 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/admin/sync/key/delete", post(sync::admin_key_delete))
         .route("/admin/sync/job", post(sync::admin_job))
         .route("/admin/sync/job/act", post(sync::admin_job_act))
+        .route("/admin/cloud", get(cloud::status))
+        .route("/admin/cloud/connect", post(cloud::connect))
+        .route("/admin/cloud/disconnect", post(cloud::disconnect))
+        .route("/admin/cloud/mount", post(cloud::pick_mount))
+        .route("/admin/cloud/unmount", post(cloud::unmount))
+        .route("/admin/cloud/list", get(cloud::list))
+        .route("/admin/cloud/download", get(cloud::download))
+        .route("/admin/cloud/upload", axum::routing::put(cloud::upload))
+        .route("/admin/cloud/mkdir", post(cloud::mkdir))
         .route("/admin/drives", get(drivebackup::admin_get))
         .route("/admin/drives/job", post(drivebackup::admin_job))
         .route("/admin/drives/act", post(drivebackup::admin_act))

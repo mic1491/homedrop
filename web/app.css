@@ -347,3 +347,16 @@ kbd { font: 13px ui-monospace, Menlo, monospace; border: 1px solid var(--sep); b
 
 .media-fallback { max-width:480px; margin:auto; padding:24px; text-align:center; color:#fff; }
 .media-fallback button { padding:10px 18px; border:1px solid #777; border-radius:12px; color:#fff; background:#303036; }
+
+/* Cloud connection and file browser, using existing adaptive color tokens. */
+.cloud-tabs{display:flex;background:var(--fill);padding:4px;border-radius:13px;margin:0 0 16px;gap:4px}
+.cloud-tabs button{flex:1;padding:10px 6px;border-radius:10px;font-size:15px;font-weight:600}
+.cloud-tabs button[aria-pressed="true"]{background:var(--card);box-shadow:0 1px 4px #0002;color:var(--blue)}
+.cloud-connect{padding:18px}.cloud-connect h2{margin:0 0 8px;font-size:22px}.cloud-connect p{color:var(--text2);font-size:14px;line-height:1.5}
+.cloud-connect label{display:block;font-size:14px;font-weight:600;margin:15px 0;color:var(--text2)}
+.cloud-connect input{display:block;width:100%;margin-top:7px;background:var(--fill);border:0;border-radius:9px;padding:11px;color:var(--text);font-size:14px}
+.cloud-connect button{margin-top:18px}
+.cloud-tools{padding:18px 0 4px}.cloud-crumb{display:flex;align-items:center;flex-wrap:wrap;gap:10px;font-size:14px;color:var(--text2);margin-bottom:12px;overflow-wrap:anywhere}
+.cloud-buttons{display:flex;gap:10px}.cloud-buttons .btn{flex:1;font-size:15px}
+.cloud-file{text-align:left;cursor:pointer;min-width:0}.cloud-file .name,.cloud-file .sub{overflow:hidden;text-overflow:ellipsis}
+#cloudMore{margin-top:14px}#cloudProgress{overflow-wrap:anywhere;white-space:normal}

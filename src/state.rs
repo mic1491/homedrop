@@ -14,6 +14,7 @@ use std::sync::{Mutex, RwLock};
 
 pub struct AppState {
     pub cfg: RwLock<Config>,
+    pub cloud: Mutex<crate::cloud::Cloud>,
     /// 每個分享一個 WebDAV handler（內含鎖定表，要跨請求保留）
     pub dav: Mutex<HashMap<String, dav_server::DavHandler>>,
     /// Basic Auth 驗證結果快取：key → (使用者, gen)
@@ -56,6 +57,7 @@ impl AppState {
         let port = cfg.port;
         AppState {
             cfg: RwLock::new(cfg),
+            cloud: Mutex::new(crate::cloud::Cloud::default()),
             dav: Mutex::new(HashMap::new()),
             basic_cache: Mutex::new(HashMap::new()),
             port,

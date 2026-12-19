@@ -291,12 +291,13 @@ addEventListener('hashchange', route);
 function route() {
   const h = decodeURIComponent(location.hash.slice(1) || '/files');
   const [, tab, ...rest] = h.split('/');
-  S.tab = tab === 'backup' ? 'photos' : ['files', 'photos', 'connect', 'settings'].includes(tab) ? tab : 'files';
-  document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.tab === S.tab));
+  S.tab = tab === 'cloud' ? 'cloud' : tab === 'backup' ? 'photos' : ['files', 'photos', 'connect', 'settings'].includes(tab) ? tab : 'files';
+  document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.tab === (S.tab === 'cloud' ? 'files' : S.tab)));
   exitSelect(false);
   clearInterval(devicesTimer);
   scrollTo(0, 0);
-  if (S.tab === 'files') {
+  if (S.tab === 'cloud') { renderCloud(); }
+  else if (S.tab === 'files') {
     const np = rest.filter(Boolean);
     if (np.join('/') !== S.path.join('/')) S.search = '';
     S.path = np;
@@ -439,6 +440,123 @@ function sortEntries(list) {
 function visibleEntries() {
   const q = S.search.trim().toLowerCase();
   return sortEntries(q ? S.entries.filter((e) => e.name.toLowerCase().includes(q)) : S.entries);
+}
+
+
+// ── 雲端儲存空間（v0.13.0 原生 API / 本機掛載，電腦管理員專用） ──
+const Cloud = { provider:'google', trail:[], files:[], page:'', busy:false, seq:0 };
+const cloudBase = '/api/admin/cloud';
+const cloudHere = () => location.hash.startsWith('#/cloud');
+const cloudParent = () => Cloud.trail.at(-1)?.id || '';
+const cloudQuery = (data) => new URLSearchParams(data).toString();
+function cloudLink(id) { return /^[A-Za-z0-9_-]{1,256}$/.test(id) ? 'https://drive.google.com/open?id=' + encodeURIComponent(id) : null; }
+function cloudReset() { Cloud.trail=[]; Cloud.files=[]; Cloud.page=''; }
+async function renderCloud() {
+  const seq=++Cloud.seq;
+  setNav({title:'Google Drive',back:{label:'檔案',run:()=>go('#/files')}});
+  if (!S.me?.local || !S.me?.admin) {
+    view().innerHTML='<div class="empty"><b>僅限電腦本機管理員</b>雲端權限需由電腦端管理。</div>';return;
+  }
+  view().innerHTML='<div class="spinner"></div>';
+  let d;
+  try { d=await api('GET',cloudBase); } catch(e) { if(cloudHere())view().innerHTML='<div class="empty">'+esc(e.message)+'</div>';return; }
+  if(!cloudHere()||seq!==Cloud.seq)return;
+  const connected=Cloud.provider==='google'?d.connected:!!d.mount;
+  view().innerHTML=`
+    <div class="cloud-tabs" role="group" aria-label="連線方式">
+      <button id="cloudGoogle" aria-pressed="${Cloud.provider==='google'}">Google Drive API</button>
+      <button id="cloudMount" aria-pressed="${Cloud.provider==='mount'}">本機掛載</button>
+    </div>
+    ${Cloud.provider==='google' ?
+      (d.connected ? `<div class="group"><div class="row has-icon"><span class="ic ic-green">${I.user}</span><div class="grow"><div class="name">${esc(d.email||'Google Drive')}</div><div class="sub">已連線・本次執行期間有效</div></div><button class="link" id="cloudDisconnect">中斷</button></div></div>`
+      : d.pending ? `<div class="group"><div class="row"><div class="grow">等待 Google 授權<div class="sub">請到系統瀏覽器完成登入，再回這裡。</div></div><button class="link" id="cloudDisconnect">取消</button></div></div>`
+      : `<div class="group"><div class="cloud-connect"><h2>連接 Google 帳號</h2><p class="sub">目前為開發預覽，需要 Google Cloud Console 建立桌面 OAuth 憑證，並啟用 Drive API。</p>
+      <form id="cloudLogin" autocomplete="off"><label>OAuth Client ID<input id="cloudClientId" type="text" required autocomplete="off" placeholder="…apps.googleusercontent.com"></label>
+      <label>OAuth Client Secret<input id="cloudSecret" type="password" autocomplete="off" placeholder="若你的桌面憑證有此欄位"></label>
+      <button class="btn" type="submit">在瀏覽器登入 Google</button></form></div></div>
+      <div class="section-foot">只讀寫 HomeDrop 建立或已授權給 HomeDrop 的檔案。憑證只留在本次執行記憶體，不會存進設定檔。<br>不能瀏覽整個私人 Google Drive；若需完整檔案瀏覽，請用本機掛載。</div>`)
+      : `<div class="group"><div class="row has-icon"><span class="ic ic-folder">${I.folder}</span><div class="grow"><div class="name">${d.mount?'已掛載資料夾':'尚未選擇資料夾'}</div><div class="sub">${esc(d.mount||'選擇 Google Drive 桌面版的 My Drive 或任一已掛載資料夾')}</div></div><button class="link" id="cloudPick">選擇</button>${d.mount?'<button class="link" id="cloudUnmount">卸除</button>':''}</div></div><div class="section-foot">使用作業系統已掛載的磁碟或資料夾，是否同步至雲端由 Google Drive 桌面版負責。HomeDrop 不會自動將此資料夾分享給其他使用者。</div>`}
+    ${d.error&&Cloud.provider==='google'?`<div class="section-foot" role="alert" style="color:var(--red)">${esc(d.error)}</div>`:''}
+    ${connected?`<div class="cloud-tools"><div class="cloud-crumb"><button class="link" id="cloudRoot">根目錄</button><span>${Cloud.trail.map(x=>esc(x.name)).join(' / ')}</span></div>
+    <div class="cloud-buttons"><button class="btn gray" id="cloudNewFolder">新增資料夾</button><button class="btn" id="cloudUpload">上傳檔案</button></div></div>
+    <input type="file" id="cloudFiles" multiple hidden><div id="cloudProgress" class="section-foot" role="status"></div><div id="cloudList"><div class="spinner"></div></div>`:''}`;
+  $('#cloudGoogle').onclick=()=>{if(Cloud.provider!=='google'){Cloud.provider='google';cloudReset();renderCloud()}};
+  $('#cloudMount').onclick=()=>{if(Cloud.provider!=='mount'){Cloud.provider='mount';cloudReset();renderCloud()}};
+  const login=$('#cloudLogin');
+  if(login)login.onsubmit=async e=>{
+    e.preventDefault();
+    const btn=$('button',login);btn.disabled=true;
+    try{
+      await api('POST',cloudBase+'/connect',{client_id:$('#cloudClientId').value.trim(),client_secret:$('#cloudSecret').value});
+      $('#cloudSecret').value='';toast('請在系統瀏覽器登入');renderCloud();
+    }catch(e){fail(e);btn.disabled=false;}
+  };
+  if(d.pending&&Cloud.provider==='google'){clearInterval(devicesTimer);devicesTimer=setInterval(()=>{if(cloudHere())renderCloud();else clearInterval(devicesTimer)},2000);}
+  else clearInterval(devicesTimer);
+  if($('#cloudDisconnect'))$('#cloudDisconnect').onclick=async()=>{try{await api('POST',cloudBase+'/disconnect');cloudReset();renderCloud();}catch(e){fail(e)}};
+  if($('#cloudPick'))$('#cloudPick').onclick=async()=>{try{await api('POST',cloudBase+'/mount');cloudReset();renderCloud()}catch(e){fail(e)}};
+  if($('#cloudUnmount'))$('#cloudUnmount').onclick=async()=>{try{await api('POST',cloudBase+'/unmount');cloudReset();renderCloud()}catch(e){fail(e)}};
+  if(!connected)return;
+  $('#cloudRoot').onclick=()=>{cloudReset();renderCloud()};
+  $('#cloudNewFolder').onclick=()=>prompt2('新增雲端資料夾','資料夾名稱','',async name=>{
+    await api('POST',cloudBase+'/mkdir',{provider:Cloud.provider,parent:cloudParent(),name:name.trim()});renderCloud();
+  });
+  $('#cloudUpload').disabled=Cloud.busy;
+  $('#cloudUpload').onclick=()=>$('#cloudFiles').click();
+  $('#cloudFiles').onchange=e=>cloudUpload([...e.target.files]);
+  if(Cloud.trail.length) {
+    const btn=document.createElement('button');btn.className='link';btn.textContent='返回上層';
+    btn.onclick=()=>{Cloud.trail.pop();renderCloud()};$('.cloud-crumb').prepend(btn);
+  }
+  await cloudList(false,seq);
+}
+async function cloudList(next,seq=Cloud.seq) {
+  const parent=cloudParent(), provider=Cloud.provider;
+  try {
+    const d=await api('GET',cloudBase+'/list?'+cloudQuery({provider,parent,page:next?Cloud.page:''}));
+    if(!cloudHere()||seq!==Cloud.seq||provider!==Cloud.provider||parent!==cloudParent())return;
+    Cloud.files=next?Cloud.files.concat(d.files||[]):d.files||[];Cloud.page=d.nextPageToken||'';
+    const files=Cloud.files;
+    const list=$('#cloudList');if(!list)return;
+    list.innerHTML=files.length?`<div class="group">${files.map((f,i)=>{
+      const k=kindOf({name:f.name,dir:f.dir});const sub=f.dir?'資料夾':f.size==null?'Google 文件':fmtSize(Number(f.size)||0);
+      return `<div class="row file"><span class="ic ic-${k}">${I[k]}</span><button class="grow cloud-file" data-cloud-item="${i}"><div class="name">${esc(f.name)}</div><div class="sub">${esc(sub)}</div></button>${f.dir?I.chev:`<button class="more" aria-label="檔案操作" data-cloud-more="${i}">${I.more}</button>`}</div>`;
+    }).join('')}</div>`:'<div class="empty"><b>這裡沒有檔案</b>可以新增資料夾或上傳檔案。</div>';
+    if(Cloud.page){list.insertAdjacentHTML('beforeend','<button class="btn gray" id="cloudMore">載入更多</button>');$('#cloudMore').onclick=()=>cloudList(true)}
+    const open=f=>{if(f.dir){Cloud.trail.push({id:f.id,name:f.name});renderCloud()}else cloudFileActions(f,provider)};
+    list.querySelectorAll('[data-cloud-item]').forEach(b=>b.onclick=()=>open(files[Number(b.dataset.cloudItem)]));
+    list.querySelectorAll('[data-cloud-more]').forEach(b=>b.onclick=()=>cloudFileActions(files[Number(b.dataset.cloudMore)],provider));
+  } catch(e){if(cloudHere()&&seq===Cloud.seq&&$('#cloudList'))$('#cloudList').innerHTML='<div class="empty"><b>無法讀取檔案</b>'+esc(e.message)+'</div>'}
+}
+function cloudFileActions(f,provider){
+  const link=provider==='google'?cloudLink(f.id):null;
+  const nativeDoc=provider==='google'&&String(f.mimeType||'').startsWith('application/vnd.google-apps.');
+  const actions=[];
+  if(!nativeDoc)actions.push({label:'下載檔案',icon:I.download,run:()=>{
+    const a=document.createElement('a');a.href=cloudBase+'/download?'+cloudQuery({provider,id:f.id});a.download=f.name;document.body.appendChild(a);a.click();a.remove();
+  }});
+  if(link){actions.push({label:'在 Google Drive 開啟',icon:I.shareOut,run:()=>window.open(link,'_blank','noopener')});actions.push({label:'複製原有連結（不變更分享權限）',icon:I.copy,run:()=>navigator.clipboard.writeText(link).then(()=>toast('已複製連結')).catch(fail)})}
+  actionSheet(f.name,actions);
+}
+async function cloudUpload(files){
+  if(Cloud.busy||!files.length)return;
+  const provider=Cloud.provider,parent=cloudParent(),seq=Cloud.seq;
+  Cloud.busy=true;
+  if($('#cloudUpload'))$('#cloudUpload').disabled=true;
+  let done=0,errors=[];
+  for(const file of files){
+    try{
+      const progress=$('#cloudProgress');
+      if(progress)progress.textContent=`上傳 ${done+errors.length+1}/${files.length}：${file.name}`;
+      const r=await fetch(cloudBase+'/upload?'+cloudQuery({provider,parent,name:file.name}),{method:'PUT',headers:{'x-hd':'1','Content-Type':'application/octet-stream'},body:file});
+      if(!r.ok){let d;try{d=await r.json()}catch{}throw new Error(d?.error||'上傳失敗 '+r.status)}
+      done++;
+    }catch(e){errors.push(file.name+': '+e.message)}
+  }
+  Cloud.busy=false;
+  toast(errors.length?`完成 ${done}，失敗 ${errors.length}`:`已上傳 ${done} 個檔案`,!!errors.length);
+  if(cloudHere()&&seq===Cloud.seq){await cloudList(false,seq);if($('#cloudUpload'))$('#cloudUpload').disabled=false;if($('#cloudProgress'))$('#cloudProgress').textContent=errors.length?errors.join('；'):`已上傳 ${done} 個檔案`;}
+  else if(cloudHere())renderCloud();
 }
 
 async function renderFiles() {
@@ -677,7 +795,7 @@ async function renderShares() {
     S.shares = (await api('GET', '/api/shares')).shares;
   } catch (e) { return fail(e); }
   await Prefs.load();
-  if (S.shares.length === 1 && !S.autoEntered && !Prefs.fav.length && !Prefs.recent.length) {
+  if (!S.me.local && S.shares.length === 1 && !S.autoEntered && !Prefs.fav.length && !Prefs.recent.length) {
     S.autoEntered = true;
     return goPath([S.shares[0].name]);
   }
@@ -691,6 +809,10 @@ async function renderShares() {
         .map((s, i) => `<button class="row has-icon" data-i="${i}"><span class="ic ic-folder">${I.folder}</span><div class="grow"><div class="name">${esc(s.name)}</div>${s.ok ? '' : '<div class="sub" style="color:var(--red)">資料夾不存在</div>'}</div>${I.chev}</button>`)
         .join('')}</div><div class="section-foot">${esc(who)}</div>`
     : `<div class="empty">${I.emptyBox}<b>沒有可瀏覽的分享</b>${S.me.admin ? '到「設定」新增一個分享資料夾' : '請聯絡管理員'}</div>`);
+  if (S.me.local && S.me.admin) {
+    view().insertAdjacentHTML('beforeend', `<div class="section-title">雲端與磁碟</div><div class="group"><button class="row has-icon" id="cloudOpen"><span class="ic ic-blue">${I.drive}</span><div class="grow">Google Drive<div class="sub">原生連線・本機掛載</div></div>${I.chev}</button></div>`);
+    $('#cloudOpen').onclick = () => go('#/cloud');
+  }
   view().querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => goPath([S.shares[+b.dataset.i].name])));
   view().querySelectorAll('[data-fv]').forEach((b) => {
     const it = Prefs.fav[+b.dataset.fv];
@@ -1739,6 +1861,7 @@ async function renderSettings() {
       <button class="row has-icon" data-go="#/settings/devices"><span class="ic ic-green">${I.phone}</span><div class="grow">連線中的裝置<div class="sub">誰連進來、正在傳什麼、封鎖</div></div>${I.chev}</button>
       <button class="row has-icon" data-go="#/settings/activity"><span class="ic ic-blue">${I.list}</span><div class="grow">活動紀錄<div class="sub">上傳、刪除、還原、登入…</div></div>${I.chev}</button>
       <button class="row has-icon" data-go="#/settings/backup"><span class="ic ic-pink">${I.phone}</span><div class="grow">手機自動備份<div class="sub">照片影片自動存到這台電腦</div></div>${I.chev}</button>
+      ${S.me.local && S.me.admin ? `<button class="row has-icon" data-go="#/cloud"><span class="ic ic-blue">${I.drive}</span><div class="grow">Google Drive<div class="sub">原生連線・本機掛載・免費版可用</div></div>${I.chev}</button>` : ''}
       ${S.me.admin ? `<button class="row has-icon" data-go="#/settings/drives"><span class="ic ic-indigo">${I.drive}</span><div class="grow">外接硬碟自動備份 ${PRO}<div class="sub">插上硬碟就自動備份，保留舊版本</div></div>${I.chev}</button>` : ''}
       ${S.me.admin ? `<button class="row has-icon" data-go="#/settings/sync"><span class="ic ic-indigo">${I.sync}</span><div class="grow">多台電腦同步 ${PRO}<div class="sub">家裡、公司的電腦，資料夾自動保持一樣</div></div>${I.chev}</button>` : ''}
       <button class="row has-icon" data-go="#/settings/links"><span class="ic ic-teal">${I.shareOut}</span><div class="grow">分享與收件連結<div class="sub">免登入的相簿連結、讓別人傳檔給你</div></div>${I.chev}</button>
