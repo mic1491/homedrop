@@ -19,6 +19,7 @@ mod webbackup;
 mod sync;
 mod drivebackup;
 mod extras;
+mod userdata;
 mod tls;
 mod monitor;
 mod trash;
@@ -142,6 +143,10 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/shares", get(api::shares))
         .route("/list", get(api::list))
         .route("/search", get(extras::search))
+        .route("/me/prefs", get(userdata::get))
+        .route("/me/fav", post(userdata::fav))
+        .route("/me/recent", post(userdata::recent))
+        .route("/me/recent/clear", post(userdata::recent_clear))
         .route("/update", get(extras::update))
         .route("/admin/storage", get(extras::storage))
         .route("/upload", get(upload::status).put(upload::put))

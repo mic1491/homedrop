@@ -328,3 +328,13 @@ kbd { font: 13px ui-monospace, Menlo, monospace; border: 1px solid var(--sep); b
 .pro-badge { display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: .5px; color: #fff; background: linear-gradient(135deg, #ff9f0a, #ff375f); padding: 2px 6px; border-radius: 5px; vertical-align: 2px; }
 .pro-locked { opacity: .55; cursor: pointer; }
 .pro-locked * { pointer-events: none; }
+
+/* 滑鼠移上去預覽 */
+.hover-preview { position: fixed; left: 0; top: 0; z-index: 60; pointer-events: none; width: 340px; max-width: 45vw; border-radius: 12px; overflow: hidden; background: #000; box-shadow: 0 12px 40px rgba(0,0,0,.35); animation: hp-in .15s ease-out; }
+.hover-preview img, .hover-preview video { display: block; width: 100%; max-height: 60vh; object-fit: contain; background: #000; }
+.hover-preview video { position: absolute; inset: 0; height: 100%; opacity: 0; transition: opacity .2s; }
+.hover-preview.playing video { opacity: 1; }
+.hover-preview.no-video video { display: none; }
+.hover-preview .hp-badge { position: absolute; left: 8px; bottom: 8px; padding: 2px 8px; border-radius: 6px; background: rgba(0,0,0,.55); color: #fff; font-size: 12px; }
+.hover-preview.playing .hp-badge { display: none; }
+@keyframes hp-in { from { opacity: 0; transform: scale(.97); } }

@@ -62,6 +62,8 @@ const I = {
   phone: '<svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>',
   sync: '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 3v5h5M4 13a8 8 0 0 0 14.3 4.9L20 16M20 21v-5h-5"/></svg>',
   drive: '<svg viewBox="0 0 24 24"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5 13l2.5-8h9L19 13M7 16.5h.01"/></svg>',
+  star: '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>',
+  clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   laptop: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg>',
   globe: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
   logout: '<svg viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>',
@@ -316,6 +318,68 @@ function route() {
 const view = () => $('#view');
 const goPath = (parts) => go('#/files/' + parts.map(encodeURIComponent).join('/'));
 
+// ───────── 我的最愛、最近使用 ─────────
+// 登入的帳號存在伺服器（換裝置也看得到）；訪客存在這個瀏覽器
+const Prefs = {
+  fav: [], recent: [], loaded: false,
+  local() { return !S.me?.signed_in; },
+  async load() {
+    try {
+      if (this.local()) {
+        const d = JSON.parse(localStorage.hd_prefs_guest || '{}');
+        this.fav = (d.favorites || []).map((x) => ({ ...x, ok: true, name: x.path.split('/').pop() }));
+        this.recent = (d.recent || []).map((x) => ({ ...x, ok: true, name: x.path.split('/').pop() }));
+      } else {
+        const d = await api('GET', '/api/me/prefs');
+        this.fav = d.favorites; this.recent = d.recent;
+      }
+    } catch { this.fav = []; this.recent = []; }
+    this.loaded = true;
+  },
+  saveLocal() { localStorage.hd_prefs_guest = JSON.stringify({ favorites: this.fav.map(({ path, dir, t }) => ({ path, dir, t })), recent: this.recent.slice(0, 30).map(({ path, dir, t }) => ({ path, dir, t })) }); },
+  isFav(path) { return this.fav.some((f) => f.path === path); },
+  async toggle(path, dir) {
+    const on = !this.isFav(path);
+    if (this.local()) {
+      this.fav = this.fav.filter((f) => f.path !== path);
+      if (on) this.fav.push({ path, dir, t: Date.now() / 1000 | 0, ok: true, name: path.split('/').pop() });
+      this.saveLocal();
+    } else {
+      await api('POST', '/api/me/fav', { path, dir, on });
+      await this.load();
+    }
+    toast(on ? '已加入我的最愛' : '已從我的最愛移除');
+  },
+  add(path, dir = false) {
+    const item = { path, dir, t: Date.now() / 1000 | 0, ok: true, name: path.split('/').pop() };
+    this.recent = [item, ...this.recent.filter((r) => r.path !== path)].slice(0, 30);
+    if (this.local()) this.saveLocal();
+    else api('POST', '/api/me/recent', { path, dir }).catch(() => {});
+  },
+  async clearRecent() {
+    this.recent = [];
+    if (this.local()) this.saveLocal();
+    else await api('POST', '/api/me/recent/clear', {});
+  },
+};
+
+/** 打開最愛或最近使用的項目 */
+function openPref(it) {
+  if (!it.ok) return toast('這個項目已經不在了（被搬走、改名或刪除）');
+  const parts = it.path.split('/').filter(Boolean);
+  if (it.dir) return goPath(parts);
+  S.openAfter = parts.pop();
+  goPath(parts);
+}
+
+function prefRows(items, kind) {
+  return items.map((it, i) => {
+    const k = kindOf({ name: it.name, dir: it.dir });
+    const where = it.path.split('/').filter(Boolean).slice(0, -1).join(' › ');
+    return `<button class="row has-icon" data-${kind}="${i}" style="${it.ok ? '' : 'opacity:.45'}"><span class="ic ic-${k}">${I[k]}</span><div class="grow"><div class="name">${esc(it.name)}</div><div class="sub">${it.ok ? esc(where) || '分享資料夾' : '已經不在了'}${kind === 'rc' ? '・' + ago(Math.floor(Date.now() / 1000) - it.t) : ''}</div></div>${I.chev}</button>`;
+  }).join('');
+}
+
 // ───────── 登入 ─────────
 function showLogin() {
   setNav({ title: '登入' });
@@ -352,6 +416,7 @@ function showLogin() {
 
 async function loadMe() {
   S.me = await api('GET', '/api/me');
+  Prefs.load();
   return S.me;
 }
 
@@ -460,7 +525,9 @@ function drawEntries() {
 
   view().querySelectorAll('[data-i]').forEach((el) => {
     const e = list[+el.dataset.i];
+    hoverPreview(el, e, [...S.path, e.name]);
     el.onclick = (ev) => {
+      hidePreview();
       const more = ev.target.closest('[data-more]');
       if (more) { ev.stopPropagation(); return itemSheet(e); }
       if (S.selecting) return toggleSel(e.name);
@@ -470,6 +537,63 @@ function drawEntries() {
     longPress(el, () => !S.selecting && itemSheet(e));
   });
 }
+
+// ───────── 滑鼠移上去預覽（只在有滑鼠的電腦上）─────────
+const canHover = matchMedia('(hover: hover) and (pointer: fine)').matches;
+let hoverTimer, hoverEl;
+function hidePreview() {
+  clearTimeout(hoverTimer);
+  if (hoverEl) { hoverEl.querySelector('video')?.pause(); hoverEl.remove(); hoverEl = null; }
+}
+function hoverPreview(el, e, parts) {
+  if (!canHover || e.dir) return;
+  const k = kindOf(e);
+  if (k !== 'image' && k !== 'video') return;
+  el.addEventListener('mouseenter', (ev) => {
+    hidePreview();
+    if (S.selecting) return;
+    let mx = ev.clientX, my = ev.clientY;
+    const move = (m) => { mx = m.clientX; my = m.clientY; place(); };
+    el.addEventListener('mousemove', move);
+    el.addEventListener('mouseleave', () => { el.removeEventListener('mousemove', move); hidePreview(); }, { once: true });
+    const place = () => {
+      if (!hoverEl) return;
+      const w = hoverEl.offsetWidth, h = hoverEl.offsetHeight;
+      let x = mx + 18, y = my + 18;
+      if (x + w > innerWidth - 8) x = mx - w - 18;
+      if (y + h > innerHeight - 8) y = Math.max(8, innerHeight - h - 8);
+      hoverEl.style.transform = `translate(${Math.max(8, x)}px, ${y}px)`;
+    };
+    // 停留一下才出現，滑過去不會一直跳
+    hoverTimer = setTimeout(() => {
+      const box = document.createElement('div');
+      box.className = 'hover-preview';
+      const thumb = thumbUrl(parts);
+      if (k === 'video') {
+        // 用縮圖當封面，影片載入好就無聲自動播放
+        box.innerHTML = `<img src="${esc(thumb)}" alt=""><video muted autoplay loop playsinline preload="auto" src="${esc(fileUrl(parts))}"></video><span class="hp-badge">▶ 預覽</span>`;
+        const v = box.querySelector('video');
+        v.addEventListener('playing', () => box.classList.add('playing'));
+        v.addEventListener('error', () => box.classList.add('no-video'));
+      } else {
+        box.innerHTML = `<img src="${esc(thumb)}" alt="">`;
+        // 一般網頁格式、又不會太大的照片，再換成清楚的原圖
+        if (WEB_IMG.has(ext(e.name)) && e.size < 15 * 1024 * 1024) {
+          const big = new Image();
+          big.onload = () => { const im = box.querySelector('img'); if (im) im.src = big.src; };
+          big.src = fileUrl(parts);
+        }
+      }
+      box.querySelector('img').addEventListener('error', () => { if (k === 'image') hidePreview(); });
+      document.body.appendChild(box);
+      hoverEl = box;
+      box.querySelector('img').addEventListener('load', place);
+      place();
+    }, 350);
+  });
+}
+addEventListener('scroll', hidePreview, { passive: true });
+addEventListener('hashchange', hidePreview);
 
 function longPress(el, fn) {
   let t;
@@ -549,18 +673,32 @@ async function renderShares() {
   try {
     S.shares = (await api('GET', '/api/shares')).shares;
   } catch (e) { return fail(e); }
-  if (S.shares.length === 1 && !S.autoEntered) {
+  await Prefs.load();
+  if (S.shares.length === 1 && !S.autoEntered && !Prefs.fav.length && !Prefs.recent.length) {
     S.autoEntered = true;
     return goPath([S.shares[0].name]);
   }
   S.autoEntered = true;
   const who = S.me.signed_in ? `已登入：${S.me.name}` : '訪客模式';
-  view().innerHTML = S.shares.length
+  const favHtml = Prefs.fav.length ? `<div class="section-title">${I.star.replace('<svg', '<svg width="13" height="13" style="vertical-align:-1px;fill:var(--orange);stroke:var(--orange)"')} 我的最愛</div><div class="group">${prefRows(Prefs.fav, 'fv')}</div>` : '';
+  const rcShow = Prefs.recent.slice(0, S.recentAll ? 30 : 5);
+  const rcHtml = Prefs.recent.length ? `<div class="section-title" style="display:flex">最近使用<span style="flex:1"></span><button class="link" id="rcClear" style="font-size:13px;text-transform:none">清除</button></div><div class="group">${prefRows(rcShow, 'rc')}${Prefs.recent.length > 5 && !S.recentAll ? '<button class="row action" id="rcMore" style="justify-content:center">顯示全部</button>' : ''}</div>` : '';
+  view().innerHTML = favHtml + rcHtml + (S.shares.length
     ? `<div class="section-title">分享資料夾</div><div class="group">${S.shares
         .map((s, i) => `<button class="row has-icon" data-i="${i}"><span class="ic ic-folder">${I.folder}</span><div class="grow"><div class="name">${esc(s.name)}</div>${s.ok ? '' : '<div class="sub" style="color:var(--red)">資料夾不存在</div>'}</div>${I.chev}</button>`)
         .join('')}</div><div class="section-foot">${esc(who)}</div>`
-    : `<div class="empty">${I.emptyBox}<b>沒有可瀏覽的分享</b>${S.me.admin ? '到「設定」新增一個分享資料夾' : '請聯絡管理員'}</div>`;
+    : `<div class="empty">${I.emptyBox}<b>沒有可瀏覽的分享</b>${S.me.admin ? '到「設定」新增一個分享資料夾' : '請聯絡管理員'}</div>`);
   view().querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => goPath([S.shares[+b.dataset.i].name])));
+  view().querySelectorAll('[data-fv]').forEach((b) => {
+    const it = Prefs.fav[+b.dataset.fv];
+    b.onclick = () => openPref(it);
+    const menu = () => actionSheet(it.name, [{ label: '打開', run: () => openPref(it) }, { label: '從我的最愛移除', danger: true, run: async () => { await Prefs.toggle(it.path, it.dir); renderShares(); } }]);
+    b.oncontextmenu = (ev) => { ev.preventDefault(); menu(); };
+    longPress(b, menu);
+  });
+  view().querySelectorAll('[data-rc]').forEach((b) => (b.onclick = () => openPref(rcShow[+b.dataset.rc])));
+  if ($('#rcMore')) $('#rcMore').onclick = () => { S.recentAll = true; renderShares(); };
+  if ($('#rcClear')) $('#rcClear').onclick = () => confirmSheet('清除最近使用的紀錄？檔案本身不受影響。', '清除', async () => { await Prefs.clearRecent(); renderShares(); });
 }
 
 function sortSheet() {
@@ -569,6 +707,7 @@ function sortSheet() {
     ...opts.map(([k, l]) => ({ label: (S.sort === k ? '✓ ' : '') + l, run: () => { S.sort = localStorage.hdSort = k; drawEntries(); } })),
     { label: S.layout === 'grid' ? '以列表顯示' : '以圖示顯示', icon: S.layout === 'grid' ? I.list : I.grid, run: () => { S.layout = localStorage.hdLayout = S.layout === 'grid' ? 'list' : 'grid'; drawEntries(); } },
     { label: '整個資料夾下載為 ZIP', icon: I.zip, run: () => zipDownload(S.path) },
+    { label: Prefs.isFav(vpath(S.path)) ? '把這個資料夾從我的最愛移除' : '把這個資料夾加入我的最愛', icon: I.star, run: () => Prefs.toggle(vpath(S.path), true).catch(fail) },
   ]);
 }
 
@@ -594,6 +733,8 @@ function newFolder() {
 function itemSheet(e) {
   const p = [...S.path, e.name];
   const acts = [];
+  const fav = Prefs.isFav(vpath(p));
+  acts.push({ label: fav ? '從我的最愛移除' : '加入我的最愛', icon: I.star, run: () => Prefs.toggle(vpath(p), !!e.dir).catch(fail) });
   if (e.dir) {
     acts.push({ label: '開啟', icon: I.folder, run: () => goPath(p) });
     acts.push({ label: '以相簿檢視', icon: I.image, run: () => go('#/photos/' + p.map(encodeURIComponent).join('/')) });
@@ -630,6 +771,7 @@ async function zipDownload(dirParts, names) {
 
 async function download(parts) {
   if (!(await readable(parts))) return;
+  Prefs.add(vpath(parts), false);
   const a = document.createElement('a');
   a.href = fileUrl(parts, true);
   a.download = parts[parts.length - 1];
@@ -771,6 +913,7 @@ async function open(e, list) {
   const p = [...S.path, e.name];
   if (e.dir) return goPath(p);
   if (!(await readable(p))) return;
+  Prefs.add(vpath(p), false);
   const k = kindOf(e);
   const previewable = k === 'image' || k === 'video' || k === 'audio' || k === 'pdf' || ['txt', 'md', 'json', 'csv', 'log'].includes(ext(e.name)) || k === 'code';
   if (!previewable) return itemSheet(e);
