@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HomeDrop：電腦裡的檔案，手機直接拿</title>
-<meta name="description" content="不用 LINE、不用雲端、不用隨身碟。在同一個 Wi-Fi 裡直傳，比雲端快好幾倍；手機掃一下就能拿電腦裡的照片、影片和文件，原檔不壓縮。免費使用；1.0.0 首波支援 Intel Mac。">
+<meta name="description" content="不用 LINE、不用雲端、不用隨身碟。在同一個 Wi-Fi 裡直傳，比雲端快好幾倍；手機掃一下就能拿電腦裡的照片、影片和文件，原檔不壓縮。免費使用；1.0.1 首波支援 Intel Mac。">
 <meta property="og:title" content="HomeDrop：電腦裡的檔案，手機直接拿">
 <meta property="og:description" content="手機掃一下就能拿電腦裡的照片、影片和文件。區網直傳超快、原檔不壓縮、區網傳輸不經雲端，並可選擇連接 Google Drive。免費使用。">
 <meta property="og:image" content="https://mic1491.github.io/homedrop/img/desktop-files.png">
@@ -38,9 +38,9 @@
     <h1>電腦裡的檔案，<br>手機直接拿。</h1>
     <p class="lead">不用傳 LINE、不用雲端、不用隨身碟，也不用找傳輸線。<br>只要在同一個 Wi-Fi，手機掃一下就能直傳照片、4K 影片與文件，比上傳雲端再下載快好幾倍。</p>
     <div class="dl">
-      <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest">免費下載<small>1.0.0・Intel Mac（macOS 11 以上）</small></a>
+      <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest">免費下載<small>1.0.1・Intel Mac（macOS 11 以上）</small></a>
     </div>
-    <p class="dl-note">1.0.0 首波提供 Intel Mac 免費版；其他平台可下載先前版本。<a href="https://github.com/mic1491/homedrop/releases/tag/1.0.0">查看更新內容</a>。</p>
+    <p class="dl-note">1.0.1 首波提供 Intel Mac 免費版；其他平台可下載先前版本。<a href="https://github.com/mic1491/homedrop/releases/tag/1.0.1">查看更新內容</a>。</p>
     <div class="trust">
       <span>完全免費</span>
       <span>免費使用</span>
@@ -315,6 +315,7 @@
 
   <!-- 免費版 vs Pro -->
   <section id="plans">
+    <div id="pricing"></div>
     <h2>免費版就夠用，Pro 讓收送檔案更專業。</h2>
     <p class="sub">免費版沒有期限、沒有廣告、不用註冊，現在所有功能都永久免費。Pro 只會「多」出新功能，不會把原本的拿走。</p>
     <div class="plans">
@@ -334,8 +335,8 @@
         <a class="plan-btn" href="#download">免費下載</a>
       </div>
       <div class="plan pro">
-        <div class="plan-name">HomeDrop Pro <span class="plan-tag">尚未開放購買</span></div>
-        <div class="plan-price">US$9.99<small>・一次買斷（規劃）</small></div>
+        <div class="plan-name">HomeDrop Pro <span class="plan-tag">購買 Pro</span></div>
+        <div class="plan-price">US$9.99<small>・一次買斷</small></div>
         <p class="plan-for">適合要跟客戶、學生、賓客收送檔案的人</p>
         <p class="plan-plus">免費版全部功能，再加上：</p>
         <ul>
@@ -346,11 +347,11 @@
           <li><b>⬇️ 限制下載次數</b>：下載完指定次數，連結自動失效</li>
           <li><b>🔔 有人下載就通知你</b>：誰、什麼時候、下載了哪個檔案</li>
         </ul>
-        <p class="plan-soon">已有 Pro 授權碼可直接啟用；公開付款尚未開放。</p>
-        <span class="plan-btn disabled">尚未開放購買</span>
+        <p class="plan-soon">Gumroad 付款後立即取得專屬授權碼。請先試用 Intel Mac 免費版。</p>
+        <a class="plan-btn" href="https://micronaut4.gumroad.com/l/homedrop-pro">購買 HomeDrop Pro</a>
       </div>
     </div>
-    <p class="note">同一個 App 就有免費版和 Pro，不用另外下載。買了 Pro 之後，把授權碼貼到「設定 → HomeDrop Pro」就會解鎖，驗證不需要連網。</p>
+    <p class="note">同一個 App 就有免費版和 Pro，不用另外下載。買了 Pro 之後，把授權碼貼到「設定 → HomeDrop Pro」就會解鎖，Gumroad 購買碼每次啟動需要網路驗證；成功後當次執行暫時斷線最多保留 24 小時。既有離線授權碼不受影響。</p>
   </section>
 
   <!-- 安心 -->
@@ -358,7 +359,7 @@
     <h2>放心用。</h2>
     <p class="sub">區域網路功能預設在自己的電腦和 Wi-Fi 內運作，Google Drive 由你選擇連接。</p>
     <div class="safe">
-      <div><b>🏠 本機優先</b><span>區網傳輸不經雲端；選用 Google Drive 時才會透過網路操作授權檔案。</span></div>
+      <div><b>🏠 本機優先</b><span>區網傳輸不經雲端；選用 Google Drive 時才會透過網路操作授權檔案。Gumroad Pro 另需連網驗證授權。</span></div>
       <div><b>🔑 可以設帳號密碼</b><span>只有你允許的人才能進來，訪客能看哪些資料夾、能不能上傳也由你決定。</span></div>
       <div><b>🗑️ 刪錯救得回來</b><span>不小心刪掉的檔案會先放進垃圾桶，30 天內都能還原到原本位置。</span></div>
       <div><b>👀 誰來過都知道</b><span>看得到誰連進來、上傳或刪除了什麼；可疑的裝置一鍵封鎖並立刻中斷傳輸。</span></div>
@@ -435,7 +436,7 @@
 
     <details><summary>真的免費嗎？之後會不會變成要付錢？</summary><div class="a">免費版永久免費：不用註冊、沒有廣告、沒有使用期限，現在所有的功能都不會被改成付費。之後推出的 Pro 只會<strong>多</strong>出新功能（例如分享連結加密碼），不需要的人完全不用買。先前公開版本的原始碼仍可檢查。</div></details>
     <details><summary>傳檔速度大概多快？</summary><div class="a">因為檔案不經過外網、只在自家 Wi-Fi 裡直傳，通常能跑滿家裡 Wi-Fi 或網路線的實際速度，比雲端「上傳再下載」快好幾倍。你可以用上方的<a href="#speed">傳檔時間試算</a>依檔案大小快速感受。</div></details>
-    <details><summary>為什麼第一次打開時，系統會請我確認？</summary><div class="a">因為 HomeDrop 目前還沒有向 Apple / 微軟申請付費的數位簽章，系統會請你確認是否要開啟。1.0.0 採安裝包發佈，尚未取得 Apple 公證。區網傳輸不經雲端，選用 Google Drive 則需要網際網路。詳細步驟請見 <a href="https://github.com/mic1491/homedrop/releases/latest">下載頁</a>。</div></details>
+    <details><summary>為什麼第一次打開時，系統會請我確認？</summary><div class="a">因為 HomeDrop 目前還沒有向 Apple / 微軟申請付費的數位簽章，系統會請你確認是否要開啟。1.0.1 採安裝包發佈，尚未取得 Apple 公證。區網傳輸不經雲端，選用 Google Drive 則需要網際網路。詳細步驟請見 <a href="https://github.com/mic1491/homedrop/releases/latest">下載頁</a>。</div></details>
     <details><summary>需要連上網際網路嗎？</summary><div class="a">不需要。只要手機和電腦連的是<strong>同一個 Wi-Fi</strong>（同一台路由器）就能用。就算家裡斷網，照樣可以傳檔案；Google Drive 功能需要網際網路。</div></details>
     <details><summary>手機要裝 App 嗎？</summary><div class="a">不用。手機用相機掃 QR Code，會直接在瀏覽器打開。iPhone 可以按「分享 → 加入主畫面」，之後就像一個 App 一樣，點了就開。</div></details>
     <details><summary>可以多少人同時用？看照片和影片會互相影響嗎？</summary><div class="a">一般家庭或 30 人以內的辦公室都沒問題，我們測過 100～150 台裝置同時使用也 0 失敗。正常看 1080p 影片同時十幾人通常很順；但若有很多人同時狂滑超大原圖（或多人同時看 4K 高畫質影片），速度會先卡在 Wi-Fi 與硬碟，建議把放檔案的主機插網路線。</div></details>
@@ -447,14 +448,14 @@
       <li>重新掃一次 QR Code（電腦的網址偶爾會變，或改用「用名稱」連線 <code>.local</code>）。</li>
     </ul></div></details>
     <details><summary>安全嗎？別人會不會看到我的檔案？</summary><div class="a">區網檔案預設只在自己的裝置傳輸；只有使用者使用 Google Drive 時才會經網路處理雲端檔案。只有連在同一個 Wi-Fi、而且你允許的人才進得來。可以設帳號密碼、關閉訪客，也能隨時封鎖不認識的裝置。在公司或公共網路，建議到設定裡打開「安全連線（HTTPS）」，傳輸會加密。</div></details>
-    <details><summary>支援哪些裝置？</summary><div class="a">1.0.0 首波提供 <strong>Intel Mac</strong>（macOS 11 以上）；Windows、Apple Silicon 通用版的 1.0.0 尚未驗收，先前版本仍可下載。連進來的可以是任何有瀏覽器的手機、平板、電腦。</div></details>
+    <details><summary>支援哪些裝置？</summary><div class="a">1.0.1 首波提供 <strong>Intel Mac</strong>（macOS 11 以上）；Windows、Apple Silicon 通用版的 1.0.1 尚未驗收，先前版本仍可下載。連進來的可以是任何有瀏覽器的手機、平板、電腦。</div></details>
   </section>
 
   <div class="final">
     <h2>今天就試試看。</h2>
     <p class="sub" style="margin-bottom:22px">五分鐘裝好，從此不用再等雲端、也不用找人借隨身碟。</p>
     <div class="dl" style="margin:0">
-      <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest">免費下載<small>1.0.0・Intel Mac</small></a>
+      <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest">免費下載<small>1.0.1・Intel Mac</small></a>
     </div>
     <p class="note" id="ver">免費下載・區網功能不用註冊</p>
   </div>

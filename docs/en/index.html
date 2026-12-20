@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HomeDrop — Grab computer files straight from your phone</title>
-<meta name="description" content="Skip messaging apps, cloud storage, and USB drives. Transfer original-quality photos, videos, and files directly over your own Wi-Fi — way faster than the cloud. Free to use; version 1.0.0 is initially available on Intel Mac.">
+<meta name="description" content="Skip messaging apps, cloud storage, and USB drives. Transfer original-quality photos, videos, and files directly over your own Wi-Fi — way faster than the cloud. Free to use; version 1.0.1 is initially available on Intel Mac.">
 <meta property="og:title" content="HomeDrop — Grab computer files straight from your phone">
 <meta property="og:description" content="Scan a QR code on the same Wi-Fi to browse, download, and upload files in original quality. No mobile app needed; local transfers are direct, Google Drive is optional.">
 <meta property="og:image" content="https://mic1491.github.io/homedrop/img/desktop-files.png">
@@ -38,9 +38,9 @@
     <h1>Files on your computer,<br>ready on your phone.</h1>
     <p class="lead">No chat apps, no cloud storage, no USB sticks, and no cables.<br>On the same Wi-Fi, scan a QR code to browse and transfer photos, 4K videos, and docs — much faster than uploading to the cloud and downloading back.</p>
     <div class="dl">
-      <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest">Free download<small>1.0.0 · Intel Mac (macOS 11+)</small></a>
+      <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest">Free download<small>1.0.1 · Intel Mac (macOS 11+)</small></a>
     </div>
-    <p class="dl-note">Version 1.0.0 is initially available for Intel Mac. Earlier releases remain available for other platforms.</p>
+    <p class="dl-note">Version 1.0.1 is initially available for Intel Mac. Earlier releases remain available for other platforms.</p>
     <div class="trust">
       <span>100% Free</span>
       <span>Free to use</span>
@@ -315,6 +315,7 @@
 
   <!-- Free vs Pro -->
   <section id="plans">
+    <div id="pricing"></div>
     <h2>Free does the job. Pro makes sending and collecting files professional.</h2>
     <p class="sub">The free version has no time limit, no ads, and no sign-up — every feature it has today stays free forever. Pro only adds new features; nothing is taken away.</p>
     <div class="plans">
@@ -334,11 +335,13 @@
         <a class="plan-btn" href="#download">Download free</a>
       </div>
       <div class="plan pro">
-        <div class="plan-name">HomeDrop Pro <span class="plan-tag">Coming soon</span></div>
-        <div class="plan-price">US$9.99<small> · one-time (planned)</small></div>
+        <div class="plan-name">HomeDrop Pro <span class="plan-tag">One-time license</span></div>
+        <div class="plan-price">US$9.99<small> · one-time</small></div>
         <p class="plan-for">For collecting and delivering files with clients, students, or guests</p>
         <p class="plan-plus">Everything in Free, plus:</p>
         <ul>
+          <li><b>☁️ Google Drive album backup</b>: keep local originals and back up authorized albums</li>
+          <li><b>🔎 Exact duplicate photo scan</b>: identify identical files without deleting them automatically</li>
           <li><b>💾 Automatic external-drive backup</b>: plug in a drive and HomeDrop backs up only what changed. Overwritten or deleted files stay in “old versions” so you can get them back</li>
           <li><b>🔄 Folder sync between computers</b>: keep a folder identical on two computers on the same network. Deletions go to the trash first, and if both sides change a file, both versions are kept</li>
           <li><b>📥 File request links</b>: anyone with the link can send you files without an account — collect client documents, homework, or event photos. They can’t see anything else in the folder</li>
@@ -346,11 +349,11 @@
           <li><b>⬇️ Download limits</b>: the link expires after a set number of downloads</li>
           <li><b>🔔 Download alerts</b>: who downloaded which file, and when</li>
         </ul>
-        <p class="plan-soon">Existing Pro license codes work; public checkout is not open yet.</p>
-        <span class="plan-btn disabled">Checkout not yet available</span>
+        <p class="plan-soon">Get a unique license key instantly after Gumroad checkout. Try the Intel Mac free edition first.</p>
+        <a class="plan-btn" href="https://micronaut4.gumroad.com/l/homedrop-pro">Buy HomeDrop Pro</a>
       </div>
     </div>
-    <p class="note">Free and Pro are the same app — no separate download. After buying, paste your license code into Settings → HomeDrop Pro to unlock it. No internet needed to verify.</p>
+    <p class="note">Free and Pro are the same app — no separate download. After buying, paste your license code into Settings → HomeDrop Pro to unlock it. Gumroad keys require an internet check at each launch; temporary outages are tolerated for up to 24 hours in the running session after verification. Existing offline keys still work.</p>
   </section>
 
   <!-- Peace of Mind -->
@@ -358,7 +361,7 @@
     <h2>Private by design.</h2>
     <p class="sub">Local transfers stay on your devices and Wi-Fi; Google Drive is optional.</p>
     <div class="safe">
-      <div><b>🏠 Local first</b><span>Local transfers work offline. Google Drive uses the internet only when you use that service.</span></div>
+      <div><b>🏠 Local first</b><span>Local transfers work offline. Google Drive uses the internet when requested. Gumroad Pro also requires online license verification.</span></div>
       <div><b>🔑 Accounts &amp; guest rules</b><span>Control who can sign in, which folders guests see, and whether they can upload.</span></div>
       <div><b>🗑️ 30-day trash</b><span>Deleted files move to trash first and can be restored to their original location.</span></div>
       <div><b>👀 Full visibility</b><span>See active devices, uploads, and deletes; block suspicious devices in one click.</span></div>
@@ -435,7 +438,7 @@
 
     <details><summary>Is it really free? Will it start charging later?</summary><div class="a">The free version is free forever: no sign-up, no ads, no time limit, and none of today's features will ever become paid. The upcoming Pro version only <strong>adds</strong> new features (such as password-protected links) — if you don't need them, you never have to buy it. The full source code is public.</div></details>
     <details><summary>How fast are transfers?</summary><div class="a">Because files stay on your local Wi-Fi instead of going out to the internet, transfers run near your network’s real speed — typically several times faster than uploading to and downloading from the cloud. Try the <a href="#speed">estimator above</a> for a quick feel.</div></details>
-    <details><summary>Why does my system ask me to confirm the first time?</summary><div class="a">HomeDrop doesn’t have a paid Apple / Microsoft code-signing certificate yet, so your system asks you to confirm before opening it. Version 1.0.0 is distributed as a binary, without Apple notarization. Google Drive is optional and requires internet access. See the <a href="https://github.com/mic1491/homedrop/releases/latest">download page</a> for step-by-step instructions.</div></details>
+    <details><summary>Why does my system ask me to confirm the first time?</summary><div class="a">HomeDrop doesn’t have a paid Apple / Microsoft code-signing certificate yet, so your system asks you to confirm before opening it. Version 1.0.1 is distributed as a binary, without Apple notarization. Google Drive is optional and requires internet access. See the <a href="https://github.com/mic1491/homedrop/releases/latest">download page</a> for step-by-step instructions.</div></details>
     <details><summary>Does it need internet access?</summary><div class="a">No. Your phone and computer only need to be on the <strong>same Wi-Fi</strong> (same router). Local transfers work without internet. Google Drive requires internet access.</div></details>
     <details><summary>Do I need to install an app on my phone?</summary><div class="a">No. Scan the QR code and it opens in your browser. On iPhone, tap Share → Add to Home Screen for an app-like icon.</div></details>
     <details><summary>How many people can use it at once? Do photos affect video playback?</summary><div class="a">Families and offices under 30 people are easy; we stress-tested 100–150 concurrent devices with zero failures. Multiple 1080p streams run smoothly, though many people rapidly scrolling full-res original photos or streaming 4K simultaneously will eventually hit Wi-Fi or disk limits — Ethernet on the host helps a lot.</div></details>
@@ -453,7 +456,7 @@
     <h2>Give it a try today.</h2>
     <p class="sub" style="margin-bottom:22px">Five minutes to set up. No more waiting on the cloud or borrowing USB sticks.</p>
     <div class="dl" style="margin:0">
-      <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest">Free download<small>1.0.0 · Intel Mac</small></a>
+      <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest">Free download<small>1.0.1 · Intel Mac</small></a>
     </div>
     <p class="note" id="ver">Free download · No account required for local transfers</p>
   </div>
