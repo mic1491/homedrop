@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HomeDrop — Grab computer files straight from your phone</title>
-<meta name="description" content="Skip messaging apps, cloud storage, and USB drives. Transfer original-quality photos, videos, and files directly over your own Wi-Fi — way faster than the cloud. Free to use, source available, for Mac and Windows.">
+<meta name="description" content="Skip messaging apps, cloud storage, and USB drives. Transfer original-quality photos, videos, and files directly over your own Wi-Fi — way faster than the cloud. Free to use; version 1.0.0 is initially available on Intel Mac.">
 <meta property="og:title" content="HomeDrop — Grab computer files straight from your phone">
-<meta property="og:description" content="Scan a QR code on the same Wi-Fi to browse, download, and upload files in original quality. No mobile app, no cloud, free to use, source available.">
+<meta property="og:description" content="Scan a QR code on the same Wi-Fi to browse, download, and upload files in original quality. No mobile app needed; local transfers are direct, Google Drive is optional.">
 <meta property="og:image" content="https://mic1491.github.io/homedrop/img/desktop-files.png">
 <meta property="og:type" content="website">
 <link rel="alternate" hreflang="zh-Hant" href="https://mic1491.github.io/homedrop/">
@@ -38,12 +38,12 @@
     <h1>Files on your computer,<br>ready on your phone.</h1>
     <p class="lead">No chat apps, no cloud storage, no USB sticks, and no cables.<br>On the same Wi-Fi, scan a QR code to browse and transfer photos, 4K videos, and docs — much faster than uploading to the cloud and downloading back.</p>
     <div class="dl">
-      <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest">Free download<small>Mac (macOS 11+) · Windows 10 / 11</small></a>
+      <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest">Free download<small>1.0.0 · Intel Mac (macOS 11+)</small></a>
     </div>
-    <p class="dl-note">Downloads are on the official GitHub release page — pick the Mac or Windows file.</p>
+    <p class="dl-note">Version 1.0.0 is initially available for Intel Mac. Earlier releases remain available for other platforms.</p>
     <div class="trust">
       <span>100% Free</span>
-      <span>Source Available</span>
+      <span>Free to use</span>
       <span>No Account</span>
       <span>No Mobile App</span>
       <span>Never Touches the Cloud</span>
@@ -346,8 +346,8 @@
           <li><b>⬇️ Download limits</b>: the link expires after a set number of downloads</li>
           <li><b>🔔 Download alerts</b>: who downloaded which file, and when</li>
         </ul>
-        <p class="plan-soon">Planned: access from anywhere, background backup with a phone app</p>
-        <span class="plan-btn disabled">Available soon</span>
+        <p class="plan-soon">Existing Pro license codes work; public checkout is not open yet.</p>
+        <span class="plan-btn disabled">Checkout not yet available</span>
       </div>
     </div>
     <p class="note">Free and Pro are the same app — no separate download. After buying, paste your license code into Settings → HomeDrop Pro to unlock it. No internet needed to verify.</p>
@@ -356,9 +356,9 @@
   <!-- Peace of Mind -->
   <section>
     <h2>Private by design.</h2>
-    <p class="sub">Your files never leave your computer and local Wi-Fi.</p>
+    <p class="sub">Local transfers stay on your devices and Wi-Fi; Google Drive is optional.</p>
     <div class="safe">
-      <div><b>🏠 Zero cloud</b><span>Nothing is uploaded to the internet, and it keeps working even when offline.</span></div>
+      <div><b>🏠 Local first</b><span>Local transfers work offline. Google Drive uses the internet only when you use that service.</span></div>
       <div><b>🔑 Accounts &amp; guest rules</b><span>Control who can sign in, which folders guests see, and whether they can upload.</span></div>
       <div><b>🗑️ 30-day trash</b><span>Deleted files move to trash first and can be restored to their original location.</span></div>
       <div><b>👀 Full visibility</b><span>See active devices, uploads, and deletes; block suspicious devices in one click.</span></div>
@@ -409,7 +409,7 @@
           <li><b>Optional HTTPS</b>: Per-install local CA with <code>Name Constraints</code> (RFC 1918, <code>127/8</code>, <code>.local</code>, <code>localhost</code> only); 397-day leaf certs auto-renewed on IP change.</li>
           <li><b>Hardening</b>: PBKDF2 passwords, HMAC stateless sessions, CSRF (<code>x-hd</code>) &amp; DNS rebinding checks, canonical path + symlink escape checks, and <code>CSP: sandbox</code> for uploaded HTML.</li>
           <li><b>Monitoring</b>: Live device list, transfer speeds, instant block/disconnect, guest device &amp; speed limits, searchable activity log, and <code>homedrop.log</code> export.</li>
-          <li><b>Source available</b>: Full source at <a href="https://github.com/mic1491/homedrop">github.com/mic1491/homedrop</a> (macOS / Windows / Linux).</li>
+          <li><b>Earlier public source</b>: Previous public versions at <a href="https://github.com/mic1491/homedrop">github.com/mic1491/homedrop</a> (macOS / Windows / Linux).</li>
         </ul>
       </div>
     </div>
@@ -435,8 +435,8 @@
 
     <details><summary>Is it really free? Will it start charging later?</summary><div class="a">The free version is free forever: no sign-up, no ads, no time limit, and none of today's features will ever become paid. The upcoming Pro version only <strong>adds</strong> new features (such as password-protected links) — if you don't need them, you never have to buy it. The full source code is public.</div></details>
     <details><summary>How fast are transfers?</summary><div class="a">Because files stay on your local Wi-Fi instead of going out to the internet, transfers run near your network’s real speed — typically several times faster than uploading to and downloading from the cloud. Try the <a href="#speed">estimator above</a> for a quick feel.</div></details>
-    <details><summary>Why does my system ask me to confirm the first time?</summary><div class="a">HomeDrop doesn’t have a paid Apple / Microsoft code-signing certificate yet, so your system asks you to confirm before opening it. All source code is public on <a href="https://github.com/mic1491/homedrop">GitHub</a>, and it never connects to any cloud server. See the <a href="https://github.com/mic1491/homedrop/releases/latest">download page</a> for step-by-step instructions.</div></details>
-    <details><summary>Does it need internet access?</summary><div class="a">No. Your phone and computer only need to be on the <strong>same Wi-Fi</strong> (same router). It still works if your internet is down.</div></details>
+    <details><summary>Why does my system ask me to confirm the first time?</summary><div class="a">HomeDrop doesn’t have a paid Apple / Microsoft code-signing certificate yet, so your system asks you to confirm before opening it. Version 1.0.0 is distributed as a binary, without Apple notarization. Google Drive is optional and requires internet access. See the <a href="https://github.com/mic1491/homedrop/releases/latest">download page</a> for step-by-step instructions.</div></details>
+    <details><summary>Does it need internet access?</summary><div class="a">No. Your phone and computer only need to be on the <strong>same Wi-Fi</strong> (same router). Local transfers work without internet. Google Drive requires internet access.</div></details>
     <details><summary>Do I need to install an app on my phone?</summary><div class="a">No. Scan the QR code and it opens in your browser. On iPhone, tap Share → Add to Home Screen for an app-like icon.</div></details>
     <details><summary>How many people can use it at once? Do photos affect video playback?</summary><div class="a">Families and offices under 30 people are easy; we stress-tested 100–150 concurrent devices with zero failures. Multiple 1080p streams run smoothly, though many people rapidly scrolling full-res original photos or streaming 4K simultaneously will eventually hit Wi-Fi or disk limits — Ethernet on the host helps a lot.</div></details>
     <details><summary>Does the computer need to stay on?</summary><div class="a">Yes, since the files live there. HomeDrop keeps the computer awake while transferring and lets it sleep 1 minute after finishing. You can also enable launch at startup and close the window while it stays in the background.</div></details>
@@ -446,16 +446,16 @@
       <li>Allow HomeDrop through your computer’s firewall on first launch.</li>
       <li>Rescan the QR code (or switch it to hostname mode using <code>.local</code>).</li>
     </ul></div></details>
-    <details><summary>Is it safe? Can strangers see my files?</summary><div class="a">Files stay on your computer and never touch the cloud. Only devices on the same Wi-Fi that you permit can access them. You can require accounts, disable guest access, block devices anytime, and enable optional HTTPS encryption for office or shared networks.</div></details>
+    <details><summary>Is it safe? Can strangers see my files?</summary><div class="a">Local files transfer between your devices. Only the optional Google Drive feature sends data to Google. Only devices on the same Wi-Fi that you permit can access them. You can require accounts, disable guest access, block devices anytime, and enable optional HTTPS encryption for office or shared networks.</div></details>
   </section>
 
   <div class="final">
     <h2>Give it a try today.</h2>
     <p class="sub" style="margin-bottom:22px">Five minutes to set up. No more waiting on the cloud or borrowing USB sticks.</p>
     <div class="dl" style="margin:0">
-      <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest">Free download<small>Mac · Windows</small></a>
+      <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest">Free download<small>1.0.0 · Intel Mac</small></a>
     </div>
-    <p class="note" id="ver">Free download · Source available · No account required</p>
+    <p class="note" id="ver">Free download · No account required for local transfers</p>
   </div>
 </div>
 

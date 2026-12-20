@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HomeDrop：電腦裡的檔案，手機直接拿</title>
-<meta name="description" content="不用 LINE、不用雲端、不用隨身碟。在同一個 Wi-Fi 裡直傳，比雲端快好幾倍；手機掃一下就能拿電腦裡的照片、影片和文件，原檔不壓縮。免費使用、原始碼公開，Mac 與 Windows 都能用。">
+<meta name="description" content="不用 LINE、不用雲端、不用隨身碟。在同一個 Wi-Fi 裡直傳，比雲端快好幾倍；手機掃一下就能拿電腦裡的照片、影片和文件，原檔不壓縮。免費使用；1.0.0 首波支援 Intel Mac。">
 <meta property="og:title" content="HomeDrop：電腦裡的檔案，手機直接拿">
-<meta property="og:description" content="手機掃一下就能拿電腦裡的照片、影片和文件。區網直傳超快、原檔不壓縮、檔案不經過雲端。免費使用、原始碼公開。">
+<meta property="og:description" content="手機掃一下就能拿電腦裡的照片、影片和文件。區網直傳超快、原檔不壓縮、區網傳輸不經雲端，並可選擇連接 Google Drive。免費使用。">
 <meta property="og:image" content="https://mic1491.github.io/homedrop/img/desktop-files.png">
 <meta property="og:type" content="website">
 <link rel="alternate" hreflang="zh-Hant" href="https://mic1491.github.io/homedrop/">
@@ -38,15 +38,15 @@
     <h1>電腦裡的檔案，<br>手機直接拿。</h1>
     <p class="lead">不用傳 LINE、不用雲端、不用隨身碟，也不用找傳輸線。<br>只要在同一個 Wi-Fi，手機掃一下就能直傳照片、4K 影片與文件，比上傳雲端再下載快好幾倍。</p>
     <div class="dl">
-      <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest">免費下載<small>Mac（macOS 11 以上）・Windows 10 / 11</small></a>
+      <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest">免費下載<small>1.0.0・Intel Mac（macOS 11 以上）</small></a>
     </div>
-    <p class="dl-note">下載檔放在 GitHub 的官方發佈頁，請選 Mac 或 Windows 版。</p>
+    <p class="dl-note">1.0.0 首波提供 Intel Mac 免費版；其他平台可下載先前版本。<a href="https://github.com/mic1491/homedrop/releases/tag/1.0.0">查看更新內容</a>。</p>
     <div class="trust">
       <span>完全免費</span>
-      <span>原始碼公開</span>
+      <span>免費使用</span>
       <span>不用註冊</span>
       <span>手機不用裝 App</span>
-      <span>檔案不經過雲端</span>
+      <span>區網傳輸不經雲端</span>
     </div>
     <div class="hero-links">
       <span>幫公司、家人或客戶安裝？<a href="#it">直接看 IT 評估重點 ↓</a></span>
@@ -328,26 +328,26 @@
           <li>Finder／檔案總管直接連線</li>
           <li>照片時間軸相簿、手機自動備份</li>
           <li>相簿分享連結（可設 1～30 天到期）</li>
-          <li>帳號權限、訪客、垃圾桶、活動紀錄</li>
-          <li>斷線續傳、HTTPS 加密</li>
+          <li>家庭私人空間、帳號權限、垃圾桶、活動紀錄</li>
+          <li>斷線續傳、HTTPS 加密</li><li>本機與硬碟搜尋、照片 GPS 位置、歷年今日</li><li>Google Drive 手動連接（可自行設定 OAuth 或使用桌面掛載）</li>
         </ul>
         <a class="plan-btn" href="#download">免費下載</a>
       </div>
       <div class="plan pro">
-        <div class="plan-name">HomeDrop Pro <span class="plan-tag">即將推出</span></div>
+        <div class="plan-name">HomeDrop Pro <span class="plan-tag">尚未開放購買</span></div>
         <div class="plan-price">US$9.99<small>・一次買斷（規劃）</small></div>
         <p class="plan-for">適合要跟客戶、學生、賓客收送檔案的人</p>
         <p class="plan-plus">免費版全部功能，再加上：</p>
         <ul>
-          <li><b>💾 外接硬碟自動備份</b>：插上外接硬碟就自動備份，只複製有變動的檔案；檔案改壞、刪錯，都能從「舊版本」找回來</li>
+          <li><b>☁️ Google Drive 相簿雙重備份</b>：保留本機原檔，將相簿備份至已授權的 Google Drive</li><li><b>🔎 重複照片檢查</b>：比對內容完全相同的照片，不會自動刪除</li><li><b>💾 外接硬碟自動備份</b>：插上外接硬碟就自動備份，只複製有變動的檔案；檔案改壞、刪錯，都能從「舊版本」找回來</li>
           <li><b>🔄 多台電腦資料夾同步</b>：家裡和公司（或兩台筆電）的指定資料夾自動保持一樣；刪除會先進垃圾桶，兩邊同時改了會保留兩份</li>
           <li><b>📥 收件連結</b>：開一個連結，別人不用帳號就能傳檔案給你，例如收客戶資料、收作業、收活動照片；他們看不到資料夾裡的其他檔案</li>
           <li><b>🔒 分享連結加密碼</b>：知道密碼的人才看得到，猜密碼會被擋下</li>
           <li><b>⬇️ 限制下載次數</b>：下載完指定次數，連結自動失效</li>
           <li><b>🔔 有人下載就通知你</b>：誰、什麼時候、下載了哪個檔案</li>
         </ul>
-        <p class="plan-soon">規劃中：出門在外也能連、手機 App 背景即時備份</p>
-        <span class="plan-btn disabled">即將開放購買</span>
+        <p class="plan-soon">已有 Pro 授權碼可直接啟用；公開付款尚未開放。</p>
+        <span class="plan-btn disabled">尚未開放購買</span>
       </div>
     </div>
     <p class="note">同一個 App 就有免費版和 Pro，不用另外下載。買了 Pro 之後，把授權碼貼到「設定 → HomeDrop Pro」就會解鎖，驗證不需要連網。</p>
@@ -356,9 +356,9 @@
   <!-- 安心 -->
   <section>
     <h2>放心用。</h2>
-    <p class="sub">你的檔案，只在你自己的電腦和 Wi-Fi 裡。</p>
+    <p class="sub">區域網路功能預設在自己的電腦和 Wi-Fi 內運作，Google Drive 由你選擇連接。</p>
     <div class="safe">
-      <div><b>🏠 不經過任何雲端</b><span>檔案不會上傳到網路，也沒有人能從外面看到，斷網也能正常工作。</span></div>
+      <div><b>🏠 本機優先</b><span>區網傳輸不經雲端；選用 Google Drive 時才會透過網路操作授權檔案。</span></div>
       <div><b>🔑 可以設帳號密碼</b><span>只有你允許的人才能進來，訪客能看哪些資料夾、能不能上傳也由你決定。</span></div>
       <div><b>🗑️ 刪錯救得回來</b><span>不小心刪掉的檔案會先放進垃圾桶，30 天內都能還原到原本位置。</span></div>
       <div><b>👀 誰來過都知道</b><span>看得到誰連進來、上傳或刪除了什麼；可疑的裝置一鍵封鎖並立刻中斷傳輸。</span></div>
@@ -409,7 +409,7 @@
           <li><b>可選 HTTPS</b>：每個安裝自建帶 <code>Name Constraints</code> 的本機 CA（僅限 RFC 1918、<code>127/8</code>、<code>.local</code>、<code>localhost</code>），外洩也無法冒充公網網站；葉憑證 397 天、IP 變動自動換發。</li>
           <li><b>存取控制</b>：PBKDF2 密碼、HMAC 無狀態 session、CSRF（<code>x-hd</code>）與 Host 標頭 DNS rebinding 防護；路徑與符號連結嚴格檢查；上傳 HTML 以 <code>CSP: sandbox</code> 提供。</li>
           <li><b>監控與控管</b>：即時連線裝置、傳輸速度、一鍵封鎖（立刻斷線）、訪客併發數與限速、活動紀錄與 <code>homedrop.log</code> 診斷匯出。</li>
-          <li><b>原始碼公開</b>：完整程式碼於 <a href="https://github.com/mic1491/homedrop">github.com/mic1491/homedrop</a>（macOS / Windows / Linux）。</li>
+          <li><b>舊版原始碼</b>：先前公開版本仍可於 <a href="https://github.com/mic1491/homedrop">github.com/mic1491/homedrop</a>（macOS / Windows / Linux）。</li>
         </ul>
       </div>
     </div>
@@ -433,10 +433,10 @@
     <h2>常見問題</h2>
     <p class="sub">還有疑問？打開 HomeDrop 的「設定 → 使用說明」也能離線查看。</p>
 
-    <details><summary>真的免費嗎？之後會不會變成要付錢？</summary><div class="a">免費版永久免費：不用註冊、沒有廣告、沒有使用期限，現在所有的功能都不會被改成付費。之後推出的 Pro 只會<strong>多</strong>出新功能（例如分享連結加密碼），不需要的人完全不用買。程式碼也公開可檢查。</div></details>
+    <details><summary>真的免費嗎？之後會不會變成要付錢？</summary><div class="a">免費版永久免費：不用註冊、沒有廣告、沒有使用期限，現在所有的功能都不會被改成付費。之後推出的 Pro 只會<strong>多</strong>出新功能（例如分享連結加密碼），不需要的人完全不用買。先前公開版本的原始碼仍可檢查。</div></details>
     <details><summary>傳檔速度大概多快？</summary><div class="a">因為檔案不經過外網、只在自家 Wi-Fi 裡直傳，通常能跑滿家裡 Wi-Fi 或網路線的實際速度，比雲端「上傳再下載」快好幾倍。你可以用上方的<a href="#speed">傳檔時間試算</a>依檔案大小快速感受。</div></details>
-    <details><summary>為什麼第一次打開時，系統會請我確認？</summary><div class="a">因為 HomeDrop 目前還沒有向 Apple / 微軟申請付費的數位簽章，系統會請你確認是否要開啟。程式碼全部公開在 <a href="https://github.com/mic1491/homedrop">GitHub</a>，也不會連到任何雲端伺服器。詳細步驟請見 <a href="https://github.com/mic1491/homedrop/releases/latest">下載頁</a>。</div></details>
-    <details><summary>需要連上網際網路嗎？</summary><div class="a">不需要。只要手機和電腦連的是<strong>同一個 Wi-Fi</strong>（同一台路由器）就能用。就算家裡斷網，照樣可以傳檔案。</div></details>
+    <details><summary>為什麼第一次打開時，系統會請我確認？</summary><div class="a">因為 HomeDrop 目前還沒有向 Apple / 微軟申請付費的數位簽章，系統會請你確認是否要開啟。1.0.0 採安裝包發佈，尚未取得 Apple 公證。區網傳輸不經雲端，選用 Google Drive 則需要網際網路。詳細步驟請見 <a href="https://github.com/mic1491/homedrop/releases/latest">下載頁</a>。</div></details>
+    <details><summary>需要連上網際網路嗎？</summary><div class="a">不需要。只要手機和電腦連的是<strong>同一個 Wi-Fi</strong>（同一台路由器）就能用。就算家裡斷網，照樣可以傳檔案；Google Drive 功能需要網際網路。</div></details>
     <details><summary>手機要裝 App 嗎？</summary><div class="a">不用。手機用相機掃 QR Code，會直接在瀏覽器打開。iPhone 可以按「分享 → 加入主畫面」，之後就像一個 App 一樣，點了就開。</div></details>
     <details><summary>可以多少人同時用？看照片和影片會互相影響嗎？</summary><div class="a">一般家庭或 30 人以內的辦公室都沒問題，我們測過 100～150 台裝置同時使用也 0 失敗。正常看 1080p 影片同時十幾人通常很順；但若有很多人同時狂滑超大原圖（或多人同時看 4K 高畫質影片），速度會先卡在 Wi-Fi 與硬碟，建議把放檔案的主機插網路線。</div></details>
     <details><summary>電腦要一直開著嗎？</summary><div class="a">要。檔案放在那台電腦上，所以那台電腦要開著、也不能睡著。HomeDrop 傳檔案時會自動讓電腦保持清醒，傳完 1 分鐘後恢復休眠。也可以設定「開機自動啟動」，關掉視窗它仍會在背景執行。</div></details>
@@ -446,22 +446,22 @@
       <li>第一次打開 HomeDrop 時，電腦問「是否允許連線」要選<strong>允許</strong>。</li>
       <li>重新掃一次 QR Code（電腦的網址偶爾會變，或改用「用名稱」連線 <code>.local</code>）。</li>
     </ul></div></details>
-    <details><summary>安全嗎？別人會不會看到我的檔案？</summary><div class="a">檔案只在你的電腦裡，不會上傳到網路。只有連在同一個 Wi-Fi、而且你允許的人才進得來。可以設帳號密碼、關閉訪客，也能隨時封鎖不認識的裝置。在公司或公共網路，建議到設定裡打開「安全連線（HTTPS）」，傳輸會加密。</div></details>
-    <details><summary>支援哪些裝置？</summary><div class="a">安裝在 <strong>Mac</strong>（macOS 11 以上）或 <strong>Windows 電腦</strong>（Windows 10 / 11），另支援 Linux 無視窗模式（<code>--headless</code>）。連進來的可以是任何有瀏覽器的手機、平板、電腦。</div></details>
+    <details><summary>安全嗎？別人會不會看到我的檔案？</summary><div class="a">區網檔案預設只在自己的裝置傳輸；只有使用者使用 Google Drive 時才會經網路處理雲端檔案。只有連在同一個 Wi-Fi、而且你允許的人才進得來。可以設帳號密碼、關閉訪客，也能隨時封鎖不認識的裝置。在公司或公共網路，建議到設定裡打開「安全連線（HTTPS）」，傳輸會加密。</div></details>
+    <details><summary>支援哪些裝置？</summary><div class="a">1.0.0 首波提供 <strong>Intel Mac</strong>（macOS 11 以上）；Windows、Apple Silicon 通用版的 1.0.0 尚未驗收，先前版本仍可下載。連進來的可以是任何有瀏覽器的手機、平板、電腦。</div></details>
   </section>
 
   <div class="final">
     <h2>今天就試試看。</h2>
     <p class="sub" style="margin-bottom:22px">五分鐘裝好，從此不用再等雲端、也不用找人借隨身碟。</p>
     <div class="dl" style="margin:0">
-      <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest">免費下載<small>Mac・Windows</small></a>
+      <a class="btn" href="https://github.com/mic1491/homedrop/releases/latest">免費下載<small>1.0.0・Intel Mac</small></a>
     </div>
-    <p class="note" id="ver">免費下載・原始碼公開・不用註冊</p>
+    <p class="note" id="ver">免費下載・區網功能不用註冊</p>
   </div>
 </div>
 
 <footer>
-  HomeDrop・開發者 matt・<a href="https://github.com/mic1491/homedrop">GitHub 原始碼</a>・<a href="https://github.com/mic1491/homedrop/releases">所有版本</a>・<a href="en/" lang="en" hreflang="en">English</a>
+  HomeDrop・開發者 matt・<a href="https://github.com/mic1491/homedrop">GitHub（歷史公開原始碼）</a>・<a href="https://github.com/mic1491/homedrop/releases">所有版本</a>・<a href="en/" lang="en" hreflang="en">English</a>
 <div><a href="pricing.html">版本與價格</a>・<a href="terms.html">服務條款</a>・<a href="privacy.html">隱私權政策</a>・<a href="refund.html">退款政策</a>・<a href="https://github.com/mic1491/homedrop/issues/new">聯絡支援</a></div>
 </footer>
 
