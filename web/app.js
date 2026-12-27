@@ -95,7 +95,6 @@ const kindOf = (e) => (e.dir ? 'folder' : EXT2KIND[ext(e.name)] || 'file');
 const WEB_IMG = new Set('jpg jpeg png gif webp svg avif bmp'.split(' '));
 const MEDIA = new Set('jpg jpeg png gif webp heic heif avif tif tiff bmp dng cr2 cr3 nef arw raf orf rw2 mp4 mov m4v 3gp mkv webm avi mts m2ts'.split(' '));
 const isMediaName = (n) => MEDIA.has(ext(n));
-const isVideoName = (n) => KINDS.video.split(' ').includes(ext(n)) || ['mts', 'm2ts'].includes(ext(n));
 const canThumb = (e) => !e.dir && isMediaName(e.name);
 const thumbUrl = (parts, v) => '/t/' + parts.map(encodeURIComponent).join('/') + (v ? '?v=' + v : '');
 const isSafari = () => /^((?!chrome|android).)*safari/i.test(navigator.userAgent);

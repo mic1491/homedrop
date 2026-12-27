@@ -216,7 +216,6 @@ button.row:active, .row.tap:active { background: var(--fill); }
 .bar { height: 4px; background: var(--fill); margin: 0 14px 8px; border-radius: 2px; overflow: hidden; }
 .bar i { display: block; height: 100%; width: 0; background: var(--blue); transition: width .2s; }
 .uploads ul { list-style: none; margin: 0; padding: 0 0 6px; max-height: 220px; overflow: auto; }
-.uploads.collapsed ul { display: none; }
 .uploads li { display: flex; align-items: center; gap: 8px; padding: 6px 14px; font-size: 13px; }
 .uploads li .n { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .uploads li .s { color: var(--text2); white-space: nowrap; }
