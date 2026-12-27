@@ -2,9 +2,29 @@ name: build
 on:
   push:
     tags: ["v*"]
+  pull_request:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+# 同一個 PR 有新的推送時，取消還在跑的舊編譯，節省額度
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked
+      - run: node --test tests/zip-share.test.cjs
+
   windows:
     runs-on: windows-latest
     steps:
