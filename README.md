@@ -119,6 +119,8 @@ homedrop [--background] [--port 8090]
 
 ```bash
 cargo run -- --port 18090             # 開發
+cargo test                            # 後端測試
+node --test tests/zip-share.test.cjs  # 前端測試
 cargo build --release                 # 正式版
 ./packaging/build-macos.sh            # 打包 macOS 通用版 .app
 ```
@@ -138,6 +140,14 @@ src/
   trash.rs      垃圾桶
   media.rs      縮圖、拍攝日期、內容雜湊
   photos.rs     相簿時間軸、分享連結、手機自動備份
+  rotate.rs     照片旋轉後存檔
+  webbackup.rs  網頁版「備份照片」
+  userdata.rs   我的最愛、最近使用
+  extras.rs     全部資料夾搜尋、檢查更新、硬碟空間總覽
+  request.rs    收件連結（Pro）
+  sync.rs       附近的 HomeDrop、多台電腦資料夾同步（Pro）
+  drivebackup.rs 外接硬碟自動備份（Pro）
+  license.rs    HomeDrop Pro 授權碼
   tls.rs        HTTPS：本機憑證機構、自動換憑證
   diag.rs       診斷紀錄
   awake.rs      傳輸中防止睡眠
@@ -155,7 +165,7 @@ packaging/      打包腳本
 ## 之後可以做
 
 - 桌面 client：Bonjour 自動找伺服器、自動掛載與重連
-- 磁碟空間警告、跨資料夾搜尋、原生手機 App（背景即時備份）
+- 原生手機 App（背景即時備份）
 - Windows 當機自動重啟（工作排程器）
 
 ## 第一次打開

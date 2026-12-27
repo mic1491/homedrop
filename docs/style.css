@@ -185,23 +185,6 @@ h2 {
   color: var(--text2);
 }
 .hero-links a { font-weight: 500; }
-.hero-reassure {
-  max-width: 660px;
-  margin: 16px auto 0;
-  text-align: left;
-  background: var(--card);
-  border: 1px solid color-mix(in srgb, var(--sep) 70%, transparent);
-  border-radius: 14px;
-  padding: 2px 16px;
-  font-size: 14px;
-}
-.hero-reassure summary {
-  padding: 11px 0;
-  font-weight: 600;
-  font-size: 14px;
-  color: var(--text2);
-}
-.hero-reassure .a { padding: 0 0 12px; font-size: 14px; }
 
 .showcase {
   display: flex;
@@ -541,15 +524,6 @@ ol.steps span { color: var(--text2); font-size: 15px; }
 }
 .warn-box h3 { margin: 0 0 6px; font-size: 17px; }
 .warn-box > p { margin: 0 0 14px; color: var(--text2); font-size: 14px; }
-.warn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.warn-os {
-  background: var(--bg);
-  border-radius: 12px;
-  padding: 14px 16px;
-  font-size: 14px;
-}
-.warn-os b { display: block; margin-bottom: 4px; font-size: 15px; }
-.warn-os span { color: var(--text2); }
 
 .note {
   text-align: center;
@@ -697,7 +671,7 @@ footer {
 }
 
 @media (max-width: 820px) {
-  .pains, ol.steps, .safe, .speed-flow, .speed-facts, .est-controls, .warn-grid, .it-cols {
+  .pains, ol.steps, .safe, .speed-flow, .speed-facts, .est-controls, .it-cols {
     grid-template-columns: 1fr;
   }
   .uses, .it-stats { grid-template-columns: 1fr 1fr; }
