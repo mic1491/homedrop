@@ -167,7 +167,7 @@ function goOffline() {
     while (offline) {
       await waitRetry(3000);
       try {
-        const r = await fetch('/api/ping', { cache: 'no-store' });
+        const r = await fetchT('/api/ping', { cache: 'no-store' }, 5000);
         if (r.ok) {
           offline = false;
           $('#offline').hidden = true;
@@ -182,7 +182,7 @@ function goOffline() {
 addEventListener('offline', goOffline);
 // 從背景切回來（手機鎖屏後）時確認一下連線
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && !offline) fetch('/api/ping', { cache: 'no-store' }).catch(goOffline);
+  if (document.visibilityState === 'visible' && !offline) fetchT('/api/ping', { cache: 'no-store' }, 5000).catch(goOffline);
 });
 
 const fail = (e) => {
@@ -1502,6 +1502,36 @@ function uploadId(it) {
   return fnv(2166136261) + fnv(0x9747b28c) + fnv(0x1b873593);
 }
 
+/** 連線停住時主動中斷並重試：手機換網路、鎖螢幕後，舊連線常常不會報錯，只是永遠不動 */
+let lastStall = 0;
+function watchStall(x, fileSize) {
+  // 剛停過的話，其他舊連線多半也死了，等短一點就換下一條
+  const normal = Date.now() - lastStall < 120000 ? 8 : 20;
+  let idle = 0, sent = false, limit = normal;
+  x.upload.addEventListener('progress', () => { idle = 0; limit = normal; });
+  x.upload.addEventListener('load', () => { idle = 0; sent = true; });
+  // 用「過了幾秒」計數而不是時鐘：畫面在背景時計時器會停，不會一回來就誤判
+  const iv = setInterval(() => {
+    // 傳完後伺服器要存檔、比對重複，大檔案多給一點時間
+    if (++idle > (sent ? limit + 10 + fileSize / 20e6 : limit)) { x.stalled = true; lastStall = Date.now(); x.abort(); }
+  }, 1000);
+  const wake = () => { if (document.visibilityState === 'visible') { idle = 0; limit = 6; } };
+  document.addEventListener('visibilitychange', wake);
+  x.addEventListener('loadend', () => { clearInterval(iv); document.removeEventListener('visibilitychange', wake); });
+}
+
+/** 會逾時的 fetch：連線死掉時不會永遠等下去 */
+function fetchT(url, opt = {}, ms = 10000) {
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), ms);
+  return fetch(url, { ...opt, signal: c.signal }).finally(() => clearTimeout(t));
+}
+
+/** 手機有時會收回選好的照片（例如 iCloud 照片），這時重試也沒用，要請使用者重選 */
+async function unreadable(blob) {
+  try { await blob.slice(0, 1).arrayBuffer(); await blob.slice(-1).arrayBuffer(); return false; } catch { return true; }
+}
+
 function sendChunk(it, q, blob, rawLen, gz) {
   return new Promise((resolve) => {
     const x = new XMLHttpRequest();
@@ -1521,8 +1551,8 @@ function sendChunk(it, q, blob, rawLen, gz) {
     };
     x.onerror = () => resolve({ status: 0 });
     x.ontimeout = () => resolve({ status: 0 });
-    x.onabort = () => resolve({ status: -1 });
-    x.timeout = 5 * 60 * 1000;
+    x.onabort = () => resolve({ status: x.stalled ? 0 : -1 });
+    watchStall(x, it.file.size);
     x.send(blob);
   });
 }
@@ -1542,7 +1572,7 @@ async function uploadOne(it) {
   // 先問伺服器已經收到多少（上次中斷的話從那裡接續）
   it.offset = 0;
   try {
-    const r = await fetch('/api/upload?' + new URLSearchParams(base));
+    const r = await fetchT('/api/upload?' + new URLSearchParams(base));
     if (r.ok) it.offset = Math.min((await r.json()).offset || 0, size);
     else if (r.status === 401 || r.status === 403) {
       const d = await r.json().catch(() => ({}));
@@ -1587,7 +1617,10 @@ async function uploadOne(it) {
       return finish(it, 'err', data?.error || (""+HDI18N.t("錯誤")+" ") + status);
     }
     // 網路中斷 / 伺服器重啟 / 忙碌：等一下再試
-    if (status === 0) goOffline();
+    if (status === 0) {
+      if (await unreadable(raw)) return finish(it, 'err', (""+HDI18N.t("手機讀不到這個檔案，請重新選一次")+""));
+      goOffline();
+    }
     tries++;
     if (tries > 40) return finish(it, 'err', '重試太多次，請稍後再傳一次（會從中斷處接續）');
     it.state = 'retry';
@@ -1596,7 +1629,7 @@ async function uploadOne(it) {
     await waitRetry(Math.min(30000, 1000 * 2 ** Math.min(tries - 1, 5)));
     // 重新問一次進度（中斷那段可能有一部分已寫入）
     try {
-      const r = await fetch('/api/upload?' + new URLSearchParams(base));
+      const r = await fetchT('/api/upload?' + new URLSearchParams(base));
       if (r.ok) { it.offset = (await r.json()).offset || 0; setLoaded(it, it.offset); }
     } catch { /* 還沒恢復，下一輪再說 */ }
   }
@@ -1637,8 +1670,8 @@ async function uploadBatch(items) {
       x.upload.onprogress = (e) => { UP.wire += e.loaded - sent; sent = e.loaded; setProgress(Math.min(0.99, e.loaded / (body.size || 1))); };
       x.onload = () => { let d = null; try { d = JSON.parse(x.responseText); } catch { /* 非 JSON */ } resolve({ status: x.status, data: d }); };
       x.onerror = x.ontimeout = () => resolve({ status: 0 });
-      x.onabort = () => resolve({ status: -1 });
-      x.timeout = 5 * 60 * 1000;
+      x.onabort = () => resolve({ status: x.stalled ? 0 : -1 });
+      watchStall(x, raw);
       x.send(body);
     });
     if (res.status === -1) { items.forEach((i) => finish(i, 'err', (""+HDI18N.t("已取消")+""))); return; }
@@ -1663,12 +1696,14 @@ async function uploadBatch(items) {
   }
 }
 
-/** 等待指定時間；網路恢復（online 事件）時提早醒來 */
+/** 等待指定時間；網路恢復（online 事件）或回到這個畫面時提早醒來 */
 function waitRetry(ms) {
   return new Promise((res) => {
-    const done = () => { clearTimeout(t); removeEventListener('online', done); res(); };
+    const back = () => { if (document.visibilityState === 'visible') done(); };
+    const done = () => { clearTimeout(t); removeEventListener('online', done); document.removeEventListener('visibilitychange', back); res(); };
     const t = setTimeout(done, ms);
     addEventListener('online', done);
+    document.addEventListener('visibilitychange', back);
   });
 }
 
@@ -1702,6 +1737,7 @@ function drawUploads() {
       i.state === 'done' ? (i.resumed ? '✓ 已續傳' : '✓') : i.state === 'err' ? esc(i.err || '失敗') : i.state === 'retry' ? esc(i.note) : i.state === 'up' ? Math.round((i.loaded / (i.file.size || 1)) * 100) + '%' : '等待中'
     }</span></li>`)
     .join('');
+  $('#upHint').hidden = !busy || !matchMedia('(pointer: coarse)').matches;
   $('#upToggle').textContent = busy ? (""+HDI18N.t("取消")+"") : (""+HDI18N.t("關閉")+"");
 }
 
@@ -2426,8 +2462,8 @@ function wbPut(it, q, blob) {
     x.upload.onprogress = (e) => { WB.bytes += base + e.loaded - it.loaded; it.loaded = base + e.loaded; wbThrottle(); };
     x.onload = () => { let data = null; try { data = JSON.parse(x.responseText); } catch { /* 非 JSON */ } resolve({ status: x.status, data }); };
     x.onerror = x.ontimeout = () => resolve({ status: 0 });
-    x.onabort = () => resolve({ status: -1 });
-    x.timeout = 5 * 60 * 1000;
+    x.onabort = () => resolve({ status: x.stalled ? 0 : -1 });
+    watchStall(x, it.file.size);
     it.xhr = x;
     x.send(blob);
   });
@@ -2437,7 +2473,7 @@ async function wbOne(it) {
   it.state = 'up';
   const size = it.file.size;
   const base = { name: it.file.name, id: it.id };
-  const ask = async () => { try { const r = await fetch('/api/webbackup?' + new URLSearchParams(base)); if (r.ok) return Math.min((await r.json()).offset || 0, size); } catch { /* 下一輪再問 */ } return null; };
+  const ask = async () => { try { const r = await fetchT('/api/webbackup?' + new URLSearchParams(base)); if (r.ok) return Math.min((await r.json()).offset || 0, size); } catch { /* 下一輪再問 */ } return null; };
   it.offset = (await ask()) || 0;
   WB.bytes += it.offset - it.loaded; it.loaded = it.offset;
   let tries = 0;
@@ -2460,11 +2496,12 @@ async function wbOne(it) {
     }
     if (status === 409 && data?.error === 'offset') { it.offset = data.offset; continue; }
     if (status >= 400 && status < 500 && ![408, 409, 429].includes(status)) { it.state = 'err'; it.err = data?.error || (""+HDI18N.t("錯誤")+" ") + status; WB.failed++; return; }
+    if (status === 0 && await unreadable(it.file)) { it.state = 'err'; it.err = (""+HDI18N.t("手機讀不到這個檔案，請重新選一次")+""); WB.failed++; return; }
     tries++;
     if (tries > 40) { it.state = 'err'; it.err = '連線一直中斷，請稍後再選一次（會接著傳）'; WB.failed++; return; }
     it.state = 'retry';
     wbDraw();
-    await sleep(Math.min(30000, 1000 * 2 ** Math.min(tries - 1, 5)));
+    await waitRetry(Math.min(30000, 1000 * 2 ** Math.min(tries - 1, 5)));
     it.state = 'up';
     const cur = await ask();
     if (cur !== null) it.offset = cur;

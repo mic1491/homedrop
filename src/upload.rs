@@ -30,6 +30,8 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio_util::io::StreamReader;
 
 const STALE: Duration = Duration::from_secs(24 * 3600);
+/// 上傳中這麼久沒收到任何資料，就當作斷線（已收到的部分會保留，可續傳）
+const BODY_IDLE: Duration = Duration::from_secs(20);
 
 #[derive(Deserialize)]
 pub struct UploadQ {
@@ -313,10 +315,17 @@ fn is_gzip(h: &HeaderMap) -> bool {
 }
 
 fn body_reader(body: Body, gzip: bool) -> Box<dyn AsyncRead + Send + Unpin> {
-    let stream = body
-        .into_data_stream()
-        .map(|r| r.map_err(|e| std::io::Error::other(format!("上傳中斷：{e}"))));
-    let raw = StreamReader::new(stream);
+    // 手機斷線或鎖螢幕時，連線可能「看起來還在」卻不再有資料；放著會一直占住檔案，擋掉手機的重試
+    let stream = futures_util::stream::unfold(Some(body.into_data_stream()), |s| async move {
+        let mut s = s?;
+        match tokio::time::timeout(BODY_IDLE, s.next()).await {
+            Ok(Some(Ok(b))) => Some((Ok(b), Some(s))),
+            Ok(Some(Err(e))) => Some((Err(std::io::Error::other(format!("上傳中斷：{e}"))), None)),
+            Ok(None) => None,
+            Err(_) => Some((Err(std::io::Error::other("上傳中斷：太久沒有收到資料")), None)),
+        }
+    });
+    let raw = StreamReader::new(Box::pin(stream));
     if gzip {
         Box::new(async_compression::tokio::bufread::GzipDecoder::new(raw))
     } else {

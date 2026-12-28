@@ -150,26 +150,67 @@ function fail(job, msg) { job.st.className = 's err'; job.st.textContent = '沒�
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** 連線停住時主動中斷並重試：手機換網路、鎖螢幕後，舊連線常常不會報錯，只是永遠不動 */
+let lastStall = 0;
+function watchStall(x, fileSize) {
+  // 剛停過的話，其他舊連線多半也死了，等短一點就換下一條
+  const normal = Date.now() - lastStall < 120000 ? 8 : 20;
+  let idle = 0, sent = false, limit = normal;
+  x.upload.addEventListener('progress', () => { idle = 0; limit = normal; });
+  x.upload.addEventListener('load', () => { idle = 0; sent = true; });
+  // 用「過了幾秒」計數而不是時鐘：畫面在背景時計時器會停，不會一回來就誤判
+  const iv = setInterval(() => {
+    // 傳完後伺服器要存檔、比對重複，大檔案多給一點時間
+    if (++idle > (sent ? limit + 10 + fileSize / 20e6 : limit)) { x.stalled = true; lastStall = Date.now(); x.abort(); }
+  }, 1000);
+  const wake = () => { if (document.visibilityState === 'visible') { idle = 0; limit = 6; } };
+  document.addEventListener('visibilitychange', wake);
+  x.addEventListener('loadend', () => { clearInterval(iv); document.removeEventListener('visibilitychange', wake); });
+}
+
+/** 會逾時的 fetch：連線死掉時不會永遠等下去 */
+function fetchT(url, opt = {}, ms = 10000) {
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), ms);
+  return fetch(url, { ...opt, signal: c.signal }).finally(() => clearTimeout(t));
+}
+
+/** 送一段；停住或斷線時丟出錯誤，由外面重試 */
+function putChunk(url, blob, size) {
+  return new Promise((ok, bad) => {
+    const x = new XMLHttpRequest();
+    x.open('PUT', url);
+    x.setRequestHeader('x-hd', '1');
+    x.setRequestHeader('content-type', 'application/octet-stream');
+    x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch {} ok({ status: x.status, ok: x.status >= 200 && x.status < 300, j }); };
+    x.onerror = x.onabort = () => bad(new Error((""+HDI18N.t("中斷")+"")));
+    watchStall(x, size);
+    x.send(blob);
+  });
+}
+
 async function upload(job) {
   const { f, who } = job;
   const q = (extra) => `/api/r/${token}/upload?` + new URLSearchParams({ name: f.name, id: fileId(f, who), who, total: f.size, mtime: f.lastModified, ...extra });
   let offset = 0, tries = 0;
-  try { const r = await fetch(q({}), { headers: { 'x-hd': '1' } }); if (r.ok) offset = (await r.json()).offset || 0; } catch {}
+  try { const r = await fetchT(q({}), { headers: { 'x-hd': '1' } }); if (r.ok) offset = (await r.json()).offset || 0; } catch {}
   const t0 = Date.now(), start = offset;
   while (true) {
     const end = Math.min(offset + CHUNK, f.size);
     job.st.className = 's';
     let r;
     try {
-      r = await fetch(q({ offset }), { method: 'PUT', headers: { 'x-hd': '1', 'content-type': 'application/octet-stream' }, body: f.slice(offset, end) });
+      r = await putChunk(q({ offset }), f.slice(offset, end), f.size);
+      // 伺服器忙碌或剛斷線：等一下再試
+      if (r.status >= 500 || r.status === 408 || (r.status === 409 && typeof r.j.offset !== 'number')) throw new Error('忙碌');
     } catch {
       if (++tries > 30) throw new Error('連線一直中斷');
       job.st.textContent = `連線中斷，自動重試中（第 ${tries} 次）…`;
       await sleep(Math.min(2000 * tries, 15000));
-      try { const s = await fetch(q({}), { headers: { 'x-hd': '1' } }); if (s.ok) offset = (await s.json()).offset || 0; } catch {}
+      try { const s = await fetchT(q({}), { headers: { 'x-hd': '1' } }); if (s.ok) offset = (await s.json()).offset || 0; } catch {}
       continue;
     }
-    const j = await r.json().catch(() => ({}));
+    const j = r.j;
     if (r.status === 409 && typeof j.offset === 'number') { offset = j.offset; continue; }
     if (r.status === 401) { setTimeout(load, 300); throw new Error('需要重新輸入密碼'); }
     if (!r.ok) throw new Error(j.error || `伺服器回應 ${r.status}`);
