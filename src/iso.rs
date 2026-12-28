@@ -69,14 +69,14 @@ fn volume_id(p: &Path) -> Option<u64> {
 fn volume_id(p: &Path) -> Option<u64> {
     use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetVolumeInformationW};
     let w: Vec<u16> = p.to_string_lossy().encode_utf16().chain([0]).collect();
-    let null = std::ptr::null_mut;
+    use std::ptr::null_mut;
     let mut serial = 0u32;
     unsafe {
         // 5 = 光碟機。隨身碟之後用到同一個代號時不會被當成 ISO
         if GetDriveTypeW(w.as_ptr()) != 5 {
             return None;
         }
-        (GetVolumeInformationW(w.as_ptr(), null(), 0, &mut serial, null(), null(), null(), 0) != 0).then_some(serial as u64)
+        (GetVolumeInformationW(w.as_ptr(), null_mut(), 0, &mut serial, null_mut(), null_mut(), null_mut(), 0) != 0).then_some(serial as u64)
     }
 }
 
