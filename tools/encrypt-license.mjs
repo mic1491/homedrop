@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 
 const src = process.argv[2] || join(homedir(), 'Documents/HomeDrop 授權金鑰（請備份）/下載頁專用授權碼.txt');
 const out = process.argv[3] || 'dist/full-download/data.json';
-const ITER = 2_000_000;
+const ITER = 10_000_000; // 越大越難猜，解鎖也越久（電腦約 3 秒）
 
 function ask(label) {
   if (!process.stdin.isTTY) throw new Error('請直接在終端機執行');
@@ -34,7 +34,7 @@ function ask(label) {
 
 const text = readFileSync(src, 'utf8').trim();
 if (!text.startsWith('HDPRO-')) throw new Error('這不是 HomeDrop 授權檔');
-let pw = process.env.HOMEDROP_TEST_PW; // 只給自動測試用
+let pw = process.env.HOMEDROP_TEST_PW; // 不經過提示直接指定（測試用）
 let made = false;
 if (!pw) {
   console.log('設定完全版下載頁的密碼（至少 20 個字；直接按 Enter 會自動產生一組）');
