@@ -56,7 +56,7 @@ fn root_propfind(st: &AppState, w: &auth::Ident, depth0: bool) -> Response {
     let mut body = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?><D:multistatus xmlns:D=\"DAV:\">");
     body += &coll("/dav/", &cfg.name);
     if !depth0 {
-        for s in cfg.shares.iter().filter(|s| w.can_see(s)) {
+        for s in cfg.shares.iter().chain(cfg.isos.iter().filter(|i| i.alive()).map(|i| &i.share)).filter(|s| w.can_see(s)) {
             let enc = percent_encoding::utf8_percent_encode(&s.name, percent_encoding::NON_ALPHANUMERIC);
             body += &coll(&format!("/dav/{enc}/"), &s.name);
         }
@@ -114,7 +114,10 @@ pub async fn handle(State(st): State<Arc<AppState>>, Who(w): Who, req: Request) 
         return StatusCode::FORBIDDEN.into_response();
     }
 
-    let share = st.cfg.read().unwrap().share(share_name).cloned();
+    let (share, iso) = {
+        let c = st.cfg.read().unwrap();
+        (c.share(share_name).cloned(), c.is_iso(share_name))
+    };
     let Some(share) = share else {
         return StatusCode::NOT_FOUND.into_response();
     };
@@ -128,6 +131,9 @@ pub async fn handle(State(st): State<Arc<AppState>>, Who(w): Who, req: Request) 
     if is_write(&method) && !w.can_write() {
         // 訪客：要求登入；已登入的唯讀帳號：拒絕
         return if w.signed_in() { StatusCode::FORBIDDEN.into_response() } else { unauthorized() };
+    }
+    if is_write(&method) && iso {
+        return StatusCode::FORBIDDEN.into_response(); // ISO 一律唯讀
     }
     // MOVE/COPY 的目的地也必須在同一個分享
     if let Some(dest) = req.headers().get("Destination").and_then(|v| v.to_str().ok()) {
@@ -167,7 +173,7 @@ pub async fn handle(State(st): State<Arc<AppState>>, Who(w): Who, req: Request) 
     let Some(h) = handler_for(&st, share_name) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let allow = if w.can_write() { DavMethodSet::WEBDAV_RW } else { DavMethodSet::WEBDAV_RO };
+    let allow = if w.can_write() && !iso { DavMethodSet::WEBDAV_RW } else { DavMethodSet::WEBDAV_RO };
     // 讀寫檔案時算「傳輸中」，避免電腦睡著
     let guard = matches!(method.as_str(), "GET" | "PUT").then(|| st.activity());
     let dest = req.headers().get("Destination").and_then(|v| v.to_str().ok()).map(|d| {

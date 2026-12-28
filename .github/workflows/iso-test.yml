@@ -1,0 +1,21 @@
+# Windows 打開 ISO 實測。只測試，不會發佈。
+name: iso-test
+on:
+  push:
+    branches: ["dev/**"]
+    paths: ["src/iso.rs", "src/desktop.rs", "tests/iso_windows.py", ".github/workflows/iso-test.yml"]
+  workflow_dispatch:
+
+permissions: { contents: read }
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: pip install pycdlib==1.14.0
+      - run: cargo build
+      - run: python tests/iso_windows.py
+        env: { PYTHONUTF8: "1" }

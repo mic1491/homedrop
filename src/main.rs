@@ -20,6 +20,7 @@ mod request;
 mod webbackup;
 mod sync;
 mod drivebackup;
+mod iso;
 mod extras;
 mod updater;
 mod userdata;
@@ -168,6 +169,8 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/qr", get(api::qr))
         .route("/windows-webdav.reg", get(api::windows_reg))
         .route("/reveal", post(api::reveal))
+        .route("/iso/open", post(iso::open))
+        .route("/iso/eject", post(iso::eject))
         .route("/airdrop", post(api::airdrop))
         .route("/admin", get(api::admin_get))
         .route("/admin/user", post(api::admin_user))
@@ -434,6 +437,7 @@ fn run_server(listener: std::net::TcpListener, st: Arc<state::AppState>, name: &
         let listener = tokio::net::TcpListener::from_std(listener).expect("listener");
         let sid = net::server_id(&st.cfg.read().unwrap().secret);
         let _mdns = net::start_mdns(name, port, &sid);
+        tokio::task::spawn_blocking(iso::cleanup_stale);
         upload::spawn_cleanup(st.clone());
         license::spawn_online_refresh(st.clone());
         api::spawn_trash_cleanup(st.clone());
@@ -463,6 +467,7 @@ fn run_server(listener: std::net::TcpListener, st: Arc<state::AppState>, name: &
             std::process::exit(1);
         }
         diag::info("伺服器正常結束");
+        iso::eject_all();
         std::process::exit(0);
     });
 }

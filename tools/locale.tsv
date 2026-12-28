@@ -380,3 +380,16 @@ QR Code 給別人下載	Share via QR code	QRコードで共有	用二维码给�
 每天檢查一次，有新版就在沒有人傳檔時自動更新並重新啟動。新版打不開會自動換回舊版。	Checks daily and updates when no files are being transferred. If the new version fails to start, the old one is restored.	毎日確認し、転送がないときに自動更新して再起動します。起動できない場合は元のバージョンに戻します。	每天检查一次，有新版本时在无人传输文件时自动更新并重启。新版本无法启动时会自动恢复旧版本。	매일 확인하고 전송이 없을 때 자동으로 업데이트합니다. 새 버전이 시작되지 않으면 이전 버전으로 되돌립니다.	Prüft täglich und aktualisiert, wenn keine Übertragung läuft. Startet die neue Version nicht, wird die alte wiederhergestellt.
 傳完前請讓螢幕亮著、停在這個畫面	Keep the screen on and stay here until it finishes	完了するまで画面をつけたまま、このページを開いておいてください	传完前请让屏幕亮着、停在这个页面	완료될 때까지 화면을 켜 두고 이 페이지에 머물러 주세요	Bildschirm anlassen und bis zum Ende auf dieser Seite bleiben
 手機讀不到這個檔案，請重新選一次	The phone can’t read this file. Please select it again	スマホがこのファイルを読み込めません。もう一度選んでください	手机读不到这个文件，请重新选一次	휴대폰에서 이 파일을 읽을 수 없습니다. 다시 선택해 주세요	Das Telefon kann diese Datei nicht lesen. Bitte erneut auswählen
+這個資料夾裡沒有檔案	This folder has no files	このフォルダにはファイルがありません	这个文件夹里没有文件	이 폴더에는 파일이 없습니다	Dieser Ordner enthält keine Dateien
+請在跳出的視窗選擇資料夾	Choose a folder in the window that opens	表示されたウィンドウでフォルダを選択してください	请在弹出的窗口选择文件夹	열린 창에서 폴더를 선택하세요	Wählen Sie im geöffneten Fenster einen Ordner
+ISO 選項	ISO options	ISO オプション	ISO 选项	ISO 옵션	ISO-Optionen
+打開中的 ISO・唯讀	Opened ISO · read-only	開いている ISO・読み取り専用	已打开的 ISO・只读	열린 ISO · 읽기 전용	Geöffnetes ISO · schreibgeschützt
+打開 ISO	Open ISO	ISO を開く	打开 ISO	ISO 열기	ISO öffnen
+正在打開 ISO…	Opening ISO…	ISO を開いています…	正在打开 ISO…	ISO 여는 중…	ISO wird geöffnet…
+在檔案總管打開（可安裝軟體）	Open in File Explorer (to install software)	エクスプローラーで開く（ソフトのインストール可）	在资源管理器打开（可安装软件）	파일 탐색기에서 열기(소프트웨어 설치 가능)	Im Explorer öffnen (Software installieren)
+在 Finder 打開	Open in Finder	Finder で開く	在 Finder 打开	Finder에서 열기	Im Finder öffnen
+當成網路磁碟機使用	Use as a network drive	ネットワークドライブとして使う	当成网络驱动器使用	네트워크 드라이브로 사용	Als Netzlaufwerk verwenden
+退出 ISO	Eject ISO	ISO を取り出す	弹出 ISO	ISO 꺼내기	ISO auswerfen
+已退出 ISO	ISO ejected	ISO を取り出しました	已弹出 ISO	ISO를 꺼냈습니다	ISO ausgeworfen
+網路位置	Network address	ネットワークの場所	网络位置	네트워크 위치	Netzwerkadresse
+查看連線步驟	See how to connect	接続手順を見る	查看连接步骤	연결 방법 보기	Verbindungsschritte ansehen

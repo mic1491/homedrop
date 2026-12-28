@@ -5,7 +5,7 @@
 //! - 其他格式（HEIC、RAW…）不支援
 
 use crate::api::{St, Who};
-use crate::state::{ApiErr, resolve};
+use crate::state::{ApiErr, resolve_rw};
 use axum::Json;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -22,7 +22,7 @@ pub async fn rotate(axum::extract::State(st): St, Who(w): Who, Json(b): Json<Rot
     if !w.can_write() {
         return Err(ApiErr::forbidden());
     }
-    let path = resolve(&st.cfg.read().unwrap(), &w, &b.path)?.path;
+    let path = resolve_rw(&st.cfg.read().unwrap(), &w, &b.path)?.path;
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     let p2 = path.clone();
     let cw = b.cw;

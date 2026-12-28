@@ -127,6 +127,9 @@ pub struct Config {
     /// 一直保持喚醒（當家用 NAS 用）：不管有沒有在傳檔，電腦都不睡眠
     #[serde(default)]
     pub always_awake: bool,
+    /// 目前打開的 ISO（不存檔，HomeDrop 結束就退出）
+    #[serde(skip)]
+    pub isos: Vec<crate::iso::Iso>,
     /// 登入 cookie 的簽章金鑰（hex），首次啟動自動產生
     #[serde(default)]
     pub secret: String,
@@ -229,7 +232,12 @@ impl Config {
     }
 
     pub fn share(&self, name: &str) -> Option<&Share> {
-        self.shares.iter().find(|s| s.name == name)
+        self.shares.iter().find(|s| s.name == name).or_else(|| self.isos.iter().find(|i| i.share.name == name && i.alive()).map(|i| &i.share))
+    }
+
+    /// 是不是打開中的 ISO（唯讀）
+    pub fn is_iso(&self, name: &str) -> bool {
+        !self.shares.iter().any(|s| s.name == name) && self.isos.iter().any(|i| i.share.name == name)
     }
 
     pub fn user(&self, name: &str) -> Option<&User> {

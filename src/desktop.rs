@@ -64,37 +64,66 @@ pub fn reveal(p: &Path) {
     }
 }
 
-/// 跳出系統原生的「選擇資料夾」視窗
-pub fn pick_folder() -> Option<PathBuf> {
-    let out = if cfg!(target_os = "macos") {
-        Command::new("osascript")
-            .args([
-                "-e",
-                "tell application \"System Events\" to activate",
-                "-e",
-                "POSIX path of (choose folder with prompt \"選擇要分享的資料夾\")",
-            ])
-            .output()
-            .ok()?
+/// 在 Finder／檔案總管打開資料夾
+pub fn open_dir(p: &Path) {
+    let cmd = if cfg!(target_os = "macos") {
+        "open"
     } else if cfg!(windows) {
-        let ps = "Add-Type -AssemblyName System.Windows.Forms;\
+        "explorer"
+    } else {
+        "xdg-open"
+    };
+    spawn(cmd, &[&p.to_string_lossy()]);
+}
+
+const PICK_JS: &str = r#"ObjC.import('AppKit');
+function run() {
+  var app = $.NSApplication.sharedApplication;
+  app.setActivationPolicy($.NSApplicationActivationPolicyAccessory);
+  var p = $.NSOpenPanel.openPanel;
+  p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true;
+  p.message = $('選擇要分享的資料夾');
+  p.level = 8;
+  app.activateIgnoringOtherApps(true);
+  p.orderFrontRegardless;
+  return p.runModal == 1 ? ObjC.unwrap(p.URL.path) : '';
+}"#;
+
+/// 跳出系統原生的「選擇資料夾」視窗。Ok(None) = 使用者按取消；Err = 視窗開不起來
+pub fn pick_folder() -> Result<Option<PathBuf>, String> {
+    let mut c = if cfg!(target_os = "macos") {
+        let mut c = Command::new("osascript");
+        // 直接開系統面板並浮在最上層（不會被 HomeDrop 視窗蓋住），也不需要「自動化」權限
+        c.args(["-l", "JavaScript", "-e", PICK_JS]);
+        c
+    } else if cfg!(windows) {
+        // 先放一個看不見的最上層視窗當父視窗，選擇視窗才不會被蓋在後面
+        let ps = "$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.Encoding]::UTF8;\
+                  Add-Type -AssemblyName System.Windows.Forms;\
+                  $f = New-Object System.Windows.Forms.Form;\
+                  $f.TopMost = $true; $f.ShowInTaskbar = $false; $f.Opacity = 0; $f.StartPosition = 'CenterScreen';\
+                  $f.Show(); $f.Activate();\
                   $d = New-Object System.Windows.Forms.FolderBrowserDialog;\
                   $d.Description = '選擇要分享的資料夾';\
-                  $f = New-Object System.Windows.Forms.Form; $f.TopMost = $true;\
-                  if ($d.ShowDialog($f) -eq 'OK') { [Console]::OutputEncoding = [Text.Encoding]::UTF8; $d.SelectedPath }";
+                  if ($d.ShowDialog($f) -eq 'OK') { $d.SelectedPath }; $f.Close()";
         let mut c = Command::new("powershell");
         c.args(["-NoProfile", "-STA", "-Command", ps]);
-        no_window(&mut c);
-        c.output().ok()?
+        c
     } else {
-        Command::new("zenity").args(["--file-selection", "--directory"]).output().ok()?
+        let mut c = Command::new("zenity");
+        c.args(["--file-selection", "--directory"]);
+        c
     };
+    no_window(&mut c);
+    let out = c.output().map_err(|e| e.to_string())?;
     let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
     if s.is_empty() {
-        return None;
+        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        // zenity 取消時沒有訊息
+        return if out.status.success() || err.is_empty() { Ok(None) } else { Err(err) };
     }
     let t = s.trim_end_matches(['/', '\\']);
-    Some(PathBuf::from(if t.is_empty() || t.ends_with(':') { s.as_str() } else { t }))
+    Ok(Some(PathBuf::from(if t.is_empty() || t.ends_with(':') { s.as_str() } else { t })))
 }
 
 const AIRDROP_JS: &str = include_str!("../assets/airdrop.js");

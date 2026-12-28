@@ -2,7 +2,7 @@
 
 use crate::auth::{self, Ident};
 use crate::config::Role;
-use crate::state::{ApiErr, AppState, is_system_file, resolve, valid_name};
+use crate::state::{ApiErr, AppState, is_system_file, resolve, resolve_rw, valid_name};
 use axum::Json;
 use axum::body::Body;
 use axum::extract::{ConnectInfo, FromRequestParts, Query, Request, State};
@@ -131,6 +131,7 @@ pub async fn shares(State(st): St, Who(w): Who) -> R {
         .iter()
         .filter(|s| w.can_see(s))
         .map(|s| json!({ "name": s.name, "guest": s.guest, "private": s.private, "ok": s.path.is_dir() }))
+        .chain(cfg.isos.iter().filter(|i| w.can_see(&i.share) && i.alive()).map(|i| json!({ "name": i.share.name, "guest": i.share.guest, "private": i.share.private, "ok": true, "iso": true })))
         .collect();
     Ok(Json(json!({ "shares": list })))
 }
@@ -141,9 +142,11 @@ pub struct PathQ {
 }
 
 pub async fn list(State(st): St, Who(w): Who, Query(q): Query<PathQ>) -> R {
-    let (r, hide) = {
+    let (r, hide, iso) = {
         let cfg = st.cfg.read().unwrap();
-        (resolve(&cfg, &w, &q.path)?, cfg.hide_system_files)
+        let r = resolve(&cfg, &w, &q.path)?;
+        let iso = cfg.is_iso(&r.share.name);
+        (r, cfg.hide_system_files, iso)
     };
     let dir = r.path.clone();
     let root = std::fs::canonicalize(&r.share.path)?;
@@ -176,8 +179,9 @@ pub async fn list(State(st): St, Who(w): Who, Query(q): Query<PathQ>) -> R {
     Ok(Json(json!({
         "path": q.path,
         "entries": entries,
-        "can_upload": w.can_upload(),
-        "can_write": w.can_write(),
+        "can_upload": w.can_upload() && !iso,
+        "can_write": w.can_write() && !iso,
+        "iso": iso,
     })))
 }
 
@@ -246,7 +250,7 @@ pub async fn mkdir(State(st): St, Who(w): Who, Json(b): Json<MkdirB>) -> R {
     }
     let r = {
         let cfg = st.cfg.read().unwrap();
-        resolve(&cfg, &w, &format!("{}/{}", b.path, b.name))?
+        resolve_rw(&cfg, &w, &format!("{}/{}", b.path, b.name))?
     };
     tokio::fs::create_dir(&r.path).await?;
     st.monitor.log(&w, "新增資料夾", format!("/{}/{}", r.share.name, r.rel.join("/")));
@@ -264,7 +268,7 @@ pub async fn delete(State(st): St, Who(w): Who, Json(b): Json<DeleteB>) -> R {
     }
     let targets = {
         let cfg = st.cfg.read().unwrap();
-        b.paths.iter().map(|p| resolve(&cfg, &w, p)).collect::<Result<Vec<_>, _>>()?
+        b.paths.iter().map(|p| resolve_rw(&cfg, &w, p)).collect::<Result<Vec<_>, _>>()?
     };
     let mut n = 0;
     for r in targets {
@@ -298,7 +302,7 @@ pub async fn rename(State(st): St, Who(w): Who, Json(b): Json<RenameB>) -> R {
     }
     let r = {
         let cfg = st.cfg.read().unwrap();
-        resolve(&cfg, &w, &b.path)?
+        resolve_rw(&cfg, &w, &b.path)?
     };
     if r.rel.is_empty() {
         return Err(ApiErr::bad("分享根目錄請到設定改名"));
@@ -512,7 +516,7 @@ pub async fn admin_share(State(st): St, Who(w): Who, Json(b): Json<ShareB>) -> R
     }
     st.update(|c| {
         let key = b.old_name.clone().unwrap_or_else(|| b.name.clone());
-        if c.shares.iter().any(|s| s.name == b.name && s.name != key) {
+        if c.shares.iter().any(|s| s.name == b.name && s.name != key) || c.isos.iter().any(|i| i.share.name == b.name) {
             return Err(ApiErr(StatusCode::CONFLICT, "分享名稱重複".into()));
         }
         let old = c.shares.iter().find(|s| s.name == key);
@@ -661,6 +665,7 @@ pub async fn quit(Who(w): Who) -> R {
     need_local(&w)?;
     tokio::spawn(async {
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        let _ = tokio::task::spawn_blocking(crate::iso::eject_all).await;
         std::process::exit(0);
     });
     Ok(Json(json!({ "ok": true })))
@@ -679,7 +684,11 @@ pub async fn pick_folder(Who(w): Who) -> R {
     need_local(&w)?;
     let p = tokio::task::spawn_blocking(crate::desktop::pick_folder)
         .await
-        .map_err(|e| ApiErr::internal(e.to_string()))?;
+        .map_err(|e| ApiErr::internal(e.to_string()))?
+        .map_err(|e| {
+            crate::diag::error(format!("選擇資料夾視窗開不起來：{e}"));
+            ApiErr::internal("選擇視窗開不起來，請直接在「位置」輸入資料夾路徑")
+        })?;
     Ok(Json(json!({ "path": p })))
 }
 
@@ -694,7 +703,11 @@ pub async fn reveal(State(st): St, Who(w): Who, Json(b): Json<PathB>) -> R {
         let cfg = st.cfg.read().unwrap();
         resolve(&cfg, &w, &b.path)?
     };
-    crate::desktop::reveal(&r.path);
+    if r.rel.is_empty() {
+        crate::desktop::open_dir(&r.path); // 分享或 ISO 的最上層：直接打開
+    } else {
+        crate::desktop::reveal(&r.path);
+    }
     Ok(Json(json!({ "ok": true })))
 }
 

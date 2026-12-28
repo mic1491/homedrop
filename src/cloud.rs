@@ -434,7 +434,7 @@ pub fn spawn_restore(st:std::sync::Arc<AppState>){
 }
 pub async fn pick_mount(axum::extract::State(st): St, Who(w): Who) -> R {
     local(&w)?;
-    let p = blocking(|| Ok(crate::desktop::pick_folder())).await?;
+    let p = blocking(|| crate::desktop::pick_folder().map_err(|e| { crate::diag::error(format!("選擇資料夾視窗開不起來：{e}")); ApiErr::internal("選擇視窗開不起來") })).await?;
     if let Some(p) = p {
         let p = p.canonicalize()?;
         if !p.is_dir() {

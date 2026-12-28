@@ -29,6 +29,7 @@ const I = {
   doc: '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 12h6M9 15h6M9 18h4"/></svg>',
   sheet: '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 3v18"/></svg>',
   slide: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/></svg>',
+  disc: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></svg>',
   zip: '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M12 3v2M12 7v2M12 11v2M10 15h4v3h-4z"/></svg>',
   code: '<svg viewBox="0 0 24 24"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>',
   app: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 12h6M12 9v6"/></svg>',
@@ -676,6 +677,7 @@ async function renderFiles() {
     S.entries = r.entries;
     S.canUpload = r.can_upload;
     S.canWrite = r.can_write;
+    S.iso = r.iso;
   } catch (e) {
     if (e.status === 401) return showLogin();
     view().innerHTML = `<div class="empty">${I.emptyBox}<b>無法開啟</b>${esc(e.message)}</div>`;
@@ -685,6 +687,7 @@ async function renderFiles() {
   if (S.entries.length) actions.push({ icon: I.select, label: '選取', run: enterSelect });
   actions.push({ icon: I.sort, label: '排序與顯示', run: sortSheet });
   if (S.canUpload) actions.push({ icon: I.plus, label: '新增', run: addSheet });
+  if (S.iso) actions.push({ icon: I.disc, label: 'ISO 選項', run: () => isoSheet(parts[0]) });
   setNav({ title, back: { label: parent.length ? parent[parent.length - 1] : '分享', run: () => goPath(parent) }, search: true, actions });
   drawEntries();
   if (S.openAfter) {
@@ -966,7 +969,7 @@ async function renderShares() {
   if(S.search.trim())return renderSharesSearch();
   view().innerHTML = homeDashboard() + favHtml + rcHtml + (S.shares.length
     ? `<div class="section-title">分享資料夾</div><div class="group">${S.shares
-        .map((s, i) => `<button class="row has-icon" data-i="${i}"><span class="ic ic-folder">${I.folder}</span><div class="grow"><div class="name">${esc(s.name)}${s.private?' 🔒':''}</div>${s.ok ? '' : '<div class="sub" style="color:var(--red)">資料夾不存在</div>'}</div>${I.chev}</button>`)
+        .map((s, i) => `<button class="row has-icon" data-i="${i}"><span class="ic ${s.iso ? 'ic-indigo' : 'ic-folder'}">${s.iso ? I.disc : I.folder}</span><div class="grow"><div class="name">${esc(s.name)}${s.private?' 🔒':''}</div>${s.iso ? '<div class="sub">打開中的 ISO・唯讀</div>' : ''}${s.ok ? '' : '<div class="sub" style="color:var(--red)">資料夾不存在</div>'}</div>${I.chev}</button>`)
         .join('')}</div><div class="section-foot">${esc(who)}</div>`
     : `<div class="empty">${I.emptyBox}<b>沒有可瀏覽的分享</b>${S.me.admin ? '到「設定」新增一個分享資料夾' : '請聯絡管理員'}</div>`);
   if (S.me.local && S.me.admin) {
@@ -1032,6 +1035,7 @@ function itemSheet(e) {
     acts.push({ label: '打包分享至 Gmail / Drive / LINE', icon: I.shareOut, run: () => zipShare([...S.path], [e.name]) });
   }
   else {
+    if (ext(e.name) === 'iso' && S.me.admin && !S.iso) acts.push({ label: '打開 ISO', icon: I.disc, run: () => openIso(p) });
     acts.push({ label: '下載', icon: I.download, run: () => download(p) });
     if (S.canWrite) acts.push({ label: 'QR Code 給別人下載', icon: I.qr, run: () => fileQr(p) });
     if (canShareFiles()) acts.push({ label: '分享…', icon: I.shareOut, run: () => shareFiles([e]) });
@@ -1045,6 +1049,44 @@ function itemSheet(e) {
     acts.push({ label: '刪除', icon: I.trash, danger: true, run: () => del([e.name]) });
   }
   actionSheet(e.name + (e.dir ? '' : `・${fmtSize(e.size)}`), acts);
+}
+
+/** 打開 ISO：伺服器唯讀掛載，變成一個獨立的分享 */
+async function openIso(p) {
+  toast('正在打開 ISO…');
+  try {
+    const r = await api('POST', '/api/iso/open', { path: vpath(p) });
+    goPath([r.name]);
+  } catch (e) { fail(e); }
+}
+
+function isoSheet(name) {
+  const acts = [];
+  if (S.me.local && S.me.admin) acts.push({ label: S.me.os === 'windows' ? '在檔案總管打開（可安裝軟體）' : '在 Finder 打開', icon: I.finder, run: () => api('POST', '/api/reveal', { path: vpath([name]) }).catch(fail) });
+  acts.push({ label: '當成網路磁碟機使用', icon: I.drive, run: () => isoDrive(name) });
+  if (S.me.admin) acts.push({ label: '退出 ISO', icon: I.disc, danger: true, run: async () => {
+    try { await api('POST', '/api/iso/eject', { name }); toast('已退出 ISO'); go('#/files'); } catch (e) { fail(e); }
+  } });
+  actionSheet(name, acts);
+}
+
+async function isoDrive(name) {
+  let info;
+  try { info = await api('GET', '/api/info'); } catch (e) { return fail(e); }
+  const url = info.primary + '/dav';
+  const sh = openSheet(`
+    <div class="grabber"></div>
+    <div class="form-head"><span></span><b>當成網路磁碟機使用</b><button class="x">完成</button></div>
+    <div class="form-body">
+      <div class="group"><div class="row"><div class="grow"><div class="sub">網路位置</div><div class="mono" style="word-break:break-all">${esc(url)}</div></div></div>
+      <button class="row action" id="isoCopy" style="justify-content:center">複製網址</button>
+      <button class="row action" id="isoHow" style="justify-content:center">查看連線步驟</button></div>
+      <div class="section-foot">連上之後，裡面會有一個資料夾「<span>${esc(name)}</span>」。已經連上 HomeDrop 的電腦，重新整理就會看到。</div>
+      <div class="section-foot">Windows 從網路磁碟機預設不能複製超過 50 MB 的檔案。安裝大型軟體時，請下載整個 ISO，在那台電腦上點兩下打開。</div>
+    </div>`, 'form');
+  $('.x', sh).onclick = closeSheet;
+  $('#isoCopy', sh).onclick = () => copyText(url);
+  $('#isoHow', sh).onclick = () => { closeSheet(); go('#/connect'); };
 }
 
 /** 打包成 ZIP 下載；names 省略 = 整個目前資料夾 */
@@ -1760,6 +1802,7 @@ $('#pickFiles').onchange = (e) => {
   e.target.value = '';
 };
 $('#pickDir').onchange = (e) => {
+  if (!e.target.files.length) return toast('這個資料夾裡沒有檔案', true);
   enqueue([...e.target.files].map((f) => ({ file: f, rel: f.webkitRelativePath || f.name })), S.path);
   e.target.value = '';
 };
@@ -3402,13 +3445,15 @@ function shareForm(s, A) {
   $('#sprivate',sh).onchange=syncPrivacy;syncPrivacy();
   const pick = $('#pick', sh);
   if (pick) pick.onclick = async () => {
+    pick.disabled = true;
+    toast('請在跳出的視窗選擇資料夾');
     try {
       const r = await api('POST', '/api/admin/pick-folder');
       if (r.path) {
         $('#sp', sh).value = r.path;
         if (!$('#sn', sh).value) $('#sn', sh).value = r.path.split(/[\\/]/).filter(Boolean).pop() || '';
       }
-    } catch (e) { fail(e); }
+    } catch (e) { fail(e); } finally { pick.disabled = false; }
   };
   const d = $('#sdel', sh);
   if (d) d.onclick = () => { closeSheet(); setTimeout(() => confirmSheet(`移除分享「${s.name}」？檔案不會被刪除`, '移除', async () => {

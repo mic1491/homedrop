@@ -271,6 +271,7 @@ impl App {
                 let _ = c.wait();
             }
             self.tray = None;
+            crate::iso::eject_all();
             std::process::exit(0); // 正常結束：開機啟動的 LaunchAgent 不會把它重開
         }
     }

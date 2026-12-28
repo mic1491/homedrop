@@ -377,6 +377,7 @@ pub async fn link_create(State(st): St, Who(w): Who, Json(b): Json<NewLink>) -> 
         resolve(&cfg, &w, &b.path)?
     };
     if r.share.private {return Err(ApiErr::bad("私人空間不能建立公開連結"));}
+    if st.cfg.read().unwrap().is_iso(&r.share.name) {return Err(ApiErr::bad("ISO 裡的檔案不能建立分享連結，請分享整個 ISO 檔"));}
     let (request, single) = match b.kind.as_str() {
         "" | "album" => (false, false),
         "request" => (true, false),

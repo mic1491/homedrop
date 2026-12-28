@@ -99,6 +99,7 @@ impl AppState {
         let mut cfg = self.cfg.write().unwrap();
         let mut next = cfg.clone();
         let r = f(&mut next)?;
+        crate::iso::sync_access(&mut next);
         next.save().map_err(|e| ApiErr::internal(format!("無法儲存設定：{e}")))?;
         *cfg = next;
         drop(cfg);
@@ -153,6 +154,7 @@ impl From<std::io::Error> for ApiErr {
         match e.kind() {
             NotFound => ApiErr::not_found(),
             PermissionDenied => ApiErr(StatusCode::FORBIDDEN, permission_hint()),
+            ReadOnlyFilesystem => ApiErr(StatusCode::FORBIDDEN, "這裡是唯讀的，不能修改".into()),
             AlreadyExists => ApiErr(StatusCode::CONFLICT, "名稱已存在".into()),
             _ => ApiErr::internal(e.to_string()),
         }
@@ -209,6 +211,15 @@ pub fn resolve(cfg: &Config, who: &Ident, vpath: &str) -> Result<Resolved, ApiEr
     }
     ensure_inside(&share.path, &path)?;
     Ok(Resolved { share: share.clone(), path, rel })
+}
+
+/// 要寫入時用：打開中的 ISO 一律唯讀
+pub fn resolve_rw(cfg: &Config, who: &Ident, vpath: &str) -> Result<Resolved, ApiErr> {
+    let r = resolve(cfg, who, vpath)?;
+    if cfg.is_iso(&r.share.name) {
+        return Err(ApiErr(StatusCode::FORBIDDEN, "這裡是唯讀的，不能修改".into()));
+    }
+    Ok(r)
 }
 
 /// WebDAV 用：只擋 . / .. 與控制字元（允許 macOS 合法但 Windows 不合法的檔名），

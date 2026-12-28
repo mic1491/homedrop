@@ -427,6 +427,7 @@ fn install(st: &AppState, rel: &Release, reopen: bool) -> Result<std::convert::I
     set(|p| p.phase = "restart");
     crate::diag::info(format!("換上 v{}，重新啟動", m.version));
     std::thread::sleep(Duration::from_millis(1500)); // 讓設定頁看得到「重新啟動中」
+    crate::iso::eject_all();
     std::process::exit(0)
 }
 

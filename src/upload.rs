@@ -13,7 +13,7 @@
 //! 超過 24 小時沒動的暫存檔會自動清掉。
 
 use crate::api::{St, Who};
-use crate::state::{ApiErr, AppState, resolve, valid_name};
+use crate::state::{ApiErr, AppState, resolve_rw, valid_name};
 use axum::Json;
 use axum::body::Body;
 use axum::extract::{Query, State};
@@ -75,7 +75,7 @@ fn prepare(st: &AppState, w: &crate::auth::Ident, q: &UploadQ) -> Result<Target,
     let full = format!("{}/{}", q.path.trim_end_matches('/'), parts.join("/"));
     let r = {
         let cfg = st.cfg.read().unwrap();
-        resolve(&cfg, w, &full)?
+        resolve_rw(&cfg, w, &full)?
     };
     if r.rel.is_empty() {
         return Err(ApiErr::bad("不能覆蓋分享根目錄"));
