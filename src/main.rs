@@ -21,6 +21,7 @@ mod webbackup;
 mod sync;
 mod drivebackup;
 mod extras;
+mod updater;
 mod userdata;
 mod rotate;
 mod tls;
@@ -152,6 +153,7 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/me/recent", post(userdata::recent))
         .route("/me/recent/clear", post(userdata::recent_clear))
         .route("/update", get(extras::update))
+        .route("/update/install", post(updater::api_install))
         .route("/admin/storage", get(extras::storage))
         .route("/admin/home", get(extras::home_summary))
         .route("/admin/photo-duplicates", get(extras::photo_duplicates))
@@ -318,6 +320,18 @@ fn license_cli() {
             (Some(k), Some(e)) => license::cli_issue(&k, &e, arg("--days").and_then(|d| d.parse().ok())).map(|code| println!("{code}")),
             _ => Err("用法：homedrop license-issue --key 私鑰檔 --email 信箱 [--days 天數]".into()),
         },
+        Some("update-watch") => {
+            updater::watch(a.get(2).map(String::as_str).unwrap_or(""));
+            Ok(())
+        }
+        Some("update-keygen") => updater::cli_keygen(a.get(2).map(String::as_str).unwrap_or(".")),
+        Some("update-sign") => match (arg("--key"), arg("--version"), arg("--out")) {
+            (Some(k), Some(v), Some(o)) => {
+                let files: Vec<_> = ["macos", "windows"].into_iter().filter_map(|p| Some((p, arg(&format!("--{p}"))?))).collect();
+                updater::cli_sign(&k, &v, &files, &o)
+            }
+            _ => Err("用法：homedrop update-sign --key 私鑰檔 --version 版本 [--macos zip] [--windows exe] --out homedrop-update.json".into()),
+        },
         Some("license-check") => match a.get(2) {
             Some(k) => license::verify(k).map(|c| println!("有效：{c:?}")),
             None => Err("用法：homedrop license-check 授權碼".into()),
@@ -375,6 +389,7 @@ fn main() {
         }
     };
     let _ = listener.set_nonblocking(true);
+    updater::mark_starting();
 
     let st = Arc::new(state::AppState::new(cfg));
     license::auto_activate(&st);
@@ -438,6 +453,7 @@ fn run_server(listener: std::net::TcpListener, st: Arc<state::AppState>, name: &
                 diag::error(format!("HTTPS 無法啟動：{e}"));
             }
         }
+        updater::mark_ready();
         let app = router.into_make_service_with_connect_info::<SocketAddr>();
         let server = axum::serve(listener, app).with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;

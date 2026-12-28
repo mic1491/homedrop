@@ -361,3 +361,20 @@ HomeDrop 安全連線設定	HomeDrop secure connection setup	HomeDrop 安全な�
 選擇資料夾…	Choose folder…	フォルダを選択…	选择文件夹…	폴더 선택…	Ordner auswählen…
 僅管理員與以下指定帳號可存取	Only administrators and selected accounts can access	管理者と以下の指定アカウントのみアクセス可能	仅管理员与以下指定账号可访问	관리자와 아래 지정 계정만 접근 가능	Nur Administratoren und ausgewählte Konten haben Zugriff
 移除分享不會刪除電腦上的檔案。	Removing a share does not delete files from the computer.	共有を解除しても PC 上のファイルは削除されません。	移除共享不会删除电脑上的文件。	공유를 제거해도 컴퓨터의 파일은 삭제되지 않습니다.	Das Entfernen der Freigabe löscht keine Dateien auf dem Computer.
+QR Code 給別人下載	Share via QR code	QRコードで共有	用二维码给别人下载	QR 코드로 공유	Per QR-Code teilen
+掃描下載	Scan to download	スキャンしてダウンロード	扫描下载	스캔하여 다운로드	Zum Herunterladen scannen
+用手機相機掃描就能下載，不用帳號。	Scan with a phone camera to download. No account needed.	スマホのカメラで読み取るとダウンロードできます。アカウント不要。	用手机相机扫描即可下载，无需账号。	휴대폰 카메라로 스캔하면 다운로드됩니다. 계정이 필요 없습니다.	Mit der Handykamera scannen und herunterladen. Kein Konto nötig.
+要連同一個 Wi-Fi，1 天內有效。	Same Wi-Fi required. Valid for 1 day.	同じWi-Fiへの接続が必要です。1日間有効。	需连接同一 Wi-Fi，1 天内有效。	같은 Wi-Fi에 연결해야 하며 1일간 유효합니다.	Gleiches WLAN erforderlich. 1 Tag gültig.
+停止分享	Stop sharing	共有を停止	停止分享	공유 중지	Teilen beenden
+已停止分享	Sharing stopped	共有を停止しました	已停止分享	공유를 중지했습니다	Teilen beendet
+有新版時	When an update is available	新しいバージョンがあるとき	有新版本时	새 버전이 있을 때	Wenn ein Update verfügbar ist
+只通知	Notify only	通知のみ	仅通知	알림만	Nur melden
+一鍵更新	One-click	ワンクリック	一键更新	원클릭	Ein Klick
+自動更新	Automatic	自動	自动更新	자동	Automatisch
+更新 HomeDrop	Update HomeDrop	HomeDropを更新	更新 HomeDrop	HomeDrop 업데이트	HomeDrop aktualisieren
+等待檔案傳完…	Waiting for transfers to finish…	転送の完了を待っています…	等待文件传完…	전송 완료를 기다리는 중…	Warten auf laufende Übertragungen…
+正在換成新版…	Installing…	インストール中…	正在安装新版本…	설치 중…	Wird installiert…
+重新啟動中…	Restarting…	再起動中…	正在重新启动…	다시 시작하는 중…	Neustart…
+有新版時只會通知你，要自己下載安裝。檢查時只詢問 GitHub 最新版本，不會送出帳號、檔案或裝置資料。	You will only be notified and install updates yourself. Checks ask GitHub for the latest version and send no account, file or device data.	通知のみ行います。インストールはご自身で行ってください。確認時はGitHubに最新バージョンを問い合わせるだけで、アカウント・ファイル・端末の情報は送信しません。	有新版本时仅通知，需自行下载安装。检查时只向 GitHub 查询最新版本，不会发送账号、文件或设备数据。	알림만 표시되며 직접 설치해야 합니다. GitHub에 최신 버전만 확인하며 계정, 파일, 기기 정보는 보내지 않습니다.	Sie werden nur benachrichtigt und installieren selbst. Es wird nur die neueste Version bei GitHub abgefragt; keine Konto-, Datei- oder Gerätedaten werden gesendet.
+按一下就會下載、檢查、換成新版並重新啟動，不用自己安裝。新版打不開會自動換回舊版。	One click downloads, verifies, installs and restarts. If the new version fails to start, the old one is restored.	ワンクリックでダウンロード、検証、インストール、再起動まで行います。起動できない場合は元のバージョンに戻します。	点一下即可下载、验证、安装并重新启动。新版本无法启动时会自动恢复旧版本。	한 번 클릭으로 다운로드, 검증, 설치, 재시작합니다. 새 버전이 시작되지 않으면 이전 버전으로 되돌립니다.	Ein Klick lädt, prüft, installiert und startet neu. Startet die neue Version nicht, wird die alte wiederhergestellt.
+每天檢查一次，有新版就在沒有人傳檔時自動更新並重新啟動。新版打不開會自動換回舊版。	Checks daily and updates when no files are being transferred. If the new version fails to start, the old one is restored.	毎日確認し、転送がないときに自動更新して再起動します。起動できない場合は元のバージョンに戻します。	每天检查一次，有新版本时在无人传输文件时自动更新并重启。新版本无法启动时会自动恢复旧版本。	매일 확인하고 전송이 없을 때 자동으로 업데이트합니다. 새 버전이 시작되지 않으면 이전 버전으로 되돌립니다.	Prüft täglich und aktualisiert, wenn keine Übertragung läuft. Startet die neue Version nicht, wird die alte wiederhergestellt.

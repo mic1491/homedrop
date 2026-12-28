@@ -65,6 +65,7 @@ const I = {
   play: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg>',
   rotL: '<svg viewBox="0 0 24 24"><path d="M4 4v5h5"/><path d="M4.6 9A8 8 0 1 1 6 17.5"/></svg>',
   rotR: '<svg viewBox="0 0 24 24"><path d="M20 4v5h-5"/><path d="M19.4 9A8 8 0 1 0 18 17.5"/></svg>',
+  qr: '<svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z"/></svg>',
   star: '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>',
   clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   laptop: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg>',
@@ -1032,6 +1033,7 @@ function itemSheet(e) {
   }
   else {
     acts.push({ label: (""+HDI18N.t("下載")+""), icon: I.download, run: () => download(p) });
+    if (S.canWrite) acts.push({ label: (""+HDI18N.t("QR Code 給別人下載")+""), icon: I.qr, run: () => fileQr(p) });
     if (canShareFiles()) acts.push({ label: (""+HDI18N.t("分享…")+""), icon: I.shareOut, run: () => shareFiles([e]) });
     acts.push({ label: (""+HDI18N.t("打包分享至 Gmail / Drive / LINE")+""), icon: I.shareOut, run: () => zipShare([...S.path], [e.name]) });
     if (S.me.local && S.me.os === 'macos') acts.push({ label: (""+HDI18N.t("用 AirDrop 傳送")+""), icon: I.airdrop, run: () => airdrop([vpath(p)]) });
@@ -1346,6 +1348,7 @@ function viewer(files, cur, opts = {}) {
         ${k==='image'?("<button id=\"vgps\" title=\""+HDI18N.h("照片拍攝位置")+"\" aria-label=\""+HDI18N.h("照片拍攝位置")+"\">📍</button>"):''}
         ${k === 'image' && images().length > 1 ? `<button id="vslide" title="投影片播放（空白鍵）">${I.play}</button>` : ''}
         ${k === 'image' && canRotate(e) ? `<button id="vrl" title="向左轉">${I.rotL}</button><button id="vrr" title="向右轉">${I.rotR}</button>` : ''}
+        ${(e.parts ? S.me.can_write : S.canWrite) ? `<button id="vqr" title="${HDI18N.h("QR Code 給別人下載")}">${I.qr}</button>` : ''}
         ${S.me.local && S.me.os === 'macos' ? `<button id="vad" title="AirDrop">${I.airdrop}</button>` : ''}
         ${canShareFiles() ? `<button id="vsh" title="${HDI18N.h("分享")}">${I.shareOut}</button>` : ''}
         <button id="vmore" title="${e.parts ? '在檔案中顯示' : (""+HDI18N.t("更多")+"")}">${e.parts ? I.folder.replace('class="fill"', '') : I.more}</button>
@@ -1398,6 +1401,7 @@ function viewer(files, cur, opts = {}) {
       vid.addEventListener('timeupdate', () => { if (Date.now() - last > 5000) { last = Date.now(); saveVideo(); } });
       vid.addEventListener('ended', () => Resume.set(rkey, 0));
     }
+    $('#vqr', v) && ($('#vqr', v).onclick = () => { close(); fileQr(parts); });
     $('#vad', v) && ($('#vad', v).onclick = () => airdrop([vpath(parts)]));
     $('#vsh', v) && ($('#vsh', v).onclick = () => shareFiles([e]));
     $('#vmore', v).onclick = () => {
@@ -2058,9 +2062,11 @@ async function renderSettings() {
     <div class="section-title">${HDI18N.h("更新")}</div>
     <div class="group">
       <div class="row has-icon"><span class="ic ic-blue">${I.download}</span><div class="grow">${HDI18N.h("自動檢查新版本")}<div class="sub" id="updSub">${HDI18N.h("每天到 GitHub 看一次有沒有新版")}</div></div>${sw('sUpd', A.check_updates)}</div>
+      <div class="row" style="flex-wrap:wrap;gap:10px"><div class="grow">${HDI18N.h("有新版時")}</div>
+        <div class="segmented" id="updMode" style="flex:1 1 280px">${[['notify', (""+HDI18N.t("只通知")+"")], ['click', (""+HDI18N.t("一鍵更新")+"")], ['auto', (""+HDI18N.t("自動更新")+"")]].map(([v, l]) => `<button type="button" data-m="${v}" class="${A.update_mode === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
       <button class="row action" id="updNow" style="justify-content:center">${HDI18N.h("立即檢查更新")}</button>
     </div>
-    <div class="section-foot">只會詢問 GitHub 最新版本號，不會送出任何帳號、檔案或裝置資料。有新版時會跳通知，也會出現在選單列圖示裡；不會自動安裝。</div>
+    <div class="section-foot" id="updNote">${UPD_NOTE[A.update_mode] || ''}</div>
 
     <div class="section-foot" style="margin-top:28px;text-align:center">${about()}・連接埠 ${A.port}<br><span class="mono" style="font-size:11px">${esc(A.config_path)}</span></div>
   `;
@@ -2082,10 +2088,23 @@ async function renderSettings() {
   $('#sSleep').onchange = (e) => set({ prevent_sleep: e.target.checked });
   $('#sAwake').onchange = (e) => { set({ always_awake: e.target.checked }); if (e.target.checked) toast(S.me.os === 'macos' ? '已開啟。筆電闔上蓋子仍會睡眠，請接電源並保持打開' : '已開啟。筆電請接上電源'); };
   $('#sUpd').onchange = (e) => set({ check_updates: e.target.checked });
+  $('#updMode').querySelectorAll('button').forEach((b) => (b.onclick = async () => {
+    await set({ update_mode: b.dataset.m });
+    renderSettings();
+  }));
   const showUpd = (u) => {
     const sub = $('#updSub');
     if (!sub) return;
-    if (u.newer) {
+    if (u.progress?.phase && u.progress.phase !== 'error') return watchUpdate(u.progress.version);
+    if (u.newer && u.one_click && u.mode !== 'notify') {
+      const bad = u.last && !u.last.ok && u.last.version === u.newer ? `<br><span style="color:var(--red)">上次更新沒有成功：${esc(u.last.message)}</span>` : '';
+      sub.innerHTML = `<span style="color:var(--blue)">有新版本 v${esc(u.newer)}（目前 v${esc(u.current)}）</span>${bad}`;
+      const b = $('#updNow');
+      b.textContent = `更新到 v${u.newer}`;
+      b.onclick = () => confirmSheet(`更新到 v${u.newer}？HomeDrop 會重新啟動，大約中斷幾秒。設定和授權都會保留。`, (""+HDI18N.t("更新")+""), async () => {
+        try { await api('POST', '/api/update/install'); watchUpdate(u.newer); } catch (e) { fail(e); }
+      });
+    } else if (u.newer) {
       sub.innerHTML = `<span style="color:var(--blue)">有新版本 v${esc(u.newer)}（目前 v${esc(u.current)}）</span>`;
       const b = $('#updNow');
       b.textContent = `下載 v${u.newer}`;
@@ -2871,6 +2890,41 @@ function requestSheet(parts) {
 
 const PRO = '<span class="pro-badge">PRO</span>';
 
+const UPD_NOTE = {
+  notify: (""+HDI18N.t("有新版時只會通知你，要自己下載安裝。檢查時只詢問 GitHub 最新版本，不會送出帳號、檔案或裝置資料。")+""),
+  click: (""+HDI18N.t("按一下就會下載、檢查、換成新版並重新啟動，不用自己安裝。新版打不開會自動換回舊版。")+""),
+  auto: (""+HDI18N.t("每天檢查一次，有新版就在沒有人傳檔時自動更新並重新啟動。新版打不開會自動換回舊版。")+""),
+};
+
+/** 顯示更新進度，直到新版重新啟動 */
+function watchUpdate(version) {
+  const sh = openSheet(`
+    <div class="grabber"></div>
+    <div class="form-head"><span></span><b>${HDI18N.h("更新 HomeDrop")}</b><span></span></div>
+    <div class="form-body" style="text-align:center;padding-bottom:30px"><div class="spinner" id="uspin"></div><div id="ust">${HDI18N.h("準備中…")}</div></div>`, 'form');
+  const say = (t) => { const el = $('#ust', sh); if (el) el.textContent = t; };
+  const text = { wait: (""+HDI18N.t("等待檔案傳完…")+""), install: (""+HDI18N.t("正在換成新版…")+""), restart: (""+HDI18N.t("重新啟動中…")+"") };
+  let gone = 0;
+  const started = Date.now();
+  const tick = async () => {
+    if (!sh.isConnected) return;
+    try {
+      const u = await fetch('/api/update').then((r) => r.json());
+      const p = u.progress || {};
+      if (u.current === version) { say(`已更新到 v${version}`); return setTimeout(() => location.reload(), 1200); }
+      const bad = p.phase === 'error' ? p.error : (gone && !p.phase && u.last && !u.last.ok) ? u.last.message : '';
+      if (bad) { $('#uspin', sh)?.remove(); return say(`更新沒有成功：${bad}`); }
+      say(p.phase === 'download' ? `下載中 ${p.total ? Math.floor(p.done / p.total * 100) : 0}%` : text[p.phase] || (""+HDI18N.t("重新啟動中…")+""));
+    } catch {
+      gone++;
+      say((""+HDI18N.t("重新啟動中…")+""));
+    }
+    if (Date.now() - started > 1800e3) return say('更新花太久了，請重新打開 HomeDrop 看看');
+    setTimeout(tick, 1000);
+  };
+  tick();
+}
+
 /** 分享連結的 Pro 選項（沒有 Pro 時看得到但不能用，點了會介紹升級） */
 function proLinkOptions(cur = {}) {
   const pro = S.me.pro;
@@ -2931,6 +2985,27 @@ function enterLicense() {
   }, (""+HDI18N.t("啟用")+""));
 }
 
+/** 單一檔案的 QR Code：對方掃了就能下載這個檔案，1 天後失效 */
+async function fileQr(parts) {
+  let r;
+  try { r = await api('POST', '/api/links', { kind: 'file', path: vpath(parts), days: 1 }); } catch (e) { return fail(e); }
+  const sh = openSheet(`
+    <div class="grabber"></div>
+    <div class="form-head"><span></span><b>${HDI18N.h("掃描下載")}</b><button class="x">${HDI18N.h("完成")}</button></div>
+    <div class="form-body" style="text-align:center">
+      <div class="name" style="margin:2px 0 8px;word-break:break-all;white-space:normal">${esc(parts[parts.length - 1])}</div>
+      <img src="/api/qr?text=${encodeURIComponent(r.url)}" alt="QR Code" style="width:min(260px,70vw);aspect-ratio:1;border-radius:12px;background:#fff;padding:6px;margin:0 auto 12px;display:block">
+      <div class="section-foot" style="margin:0 0 14px">${HDI18N.h("用手機相機掃描就能下載，不用帳號。")}<br>${HDI18N.h("要連同一個 Wi-Fi，1 天內有效。")}</div>
+      <div class="group"><button class="row action" id="qcopy" style="justify-content:center">${HDI18N.h("複製連結")}</button>
+      <button class="row danger" id="qstop" style="justify-content:center">${HDI18N.h("停止分享")}</button></div>
+    </div>`, 'form');
+  $('.x', sh).onclick = closeSheet;
+  $('#qcopy', sh).onclick = () => copyText(r.url);
+  $('#qstop', sh).onclick = async () => {
+    try { await api('POST', '/api/links/delete', { token: r.link.token }); closeSheet(); toast((""+HDI18N.t("已停止分享")+"")); } catch (e) { fail(e); }
+  };
+}
+
 function showLink(url, label, expires, request) {
   const sh = openSheet(`
     <div class="grabber"></div>
@@ -2967,7 +3042,7 @@ async function renderLinks() {
     : `瀏覽 ${l.views} 次・下載 ${l.downloads}${l.max_downloads ? ' / ' + l.max_downloads : ''} 次${l.last_access ? '・最近 ' + fmtDate(l.last_access) : ''}`;
   const kindIcon = (x) => x.link.kind === 'request' ? I.inbox : x.link.locked ? I.lock : I.shareOut;
   const kindColor = (x) => x.expired ? 'ic-gray' : x.link.kind === 'request' ? 'ic-indigo' : x.link.locked ? 'ic-orange' : 'ic-teal';
-  view().innerHTML = d.links.length ? `<div class="group">${d.links.map((x, i) => `<button class="row has-icon" data-i="${i}"><span class="ic ${kindColor(x)}">${kindIcon(x)}</span><div class="grow"><div class="name">${esc(x.link.label)}${x.link.kind === 'request' ? ' <span class="sub" style="display:inline">・收件</span>' : ''}${x.link.locked && x.link.kind === 'request' ? ' 🔒' : ''}${x.link.notify ? ' 🔔' : ''}</div><div class="sub">/${esc(x.link.share)}${x.link.rel ? '/' + esc(x.link.rel) : ''}・${esc(x.link.by)} 建立・${x.expired ? '已失效' : x.link.expires ? new Date(x.link.expires * 1000).toLocaleDateString(HDI18N.lang) + ' 到期' : (""+HDI18N.t("不過期")+"")}</div><div class="sub">${stat(x.link)}</div></div>${I.chev}</button>`).join('')}</div>
+  view().innerHTML = d.links.length ? `<div class="group">${d.links.map((x, i) => `<button class="row has-icon" data-i="${i}"><span class="ic ${kindColor(x)}">${kindIcon(x)}</span><div class="grow"><div class="name">${esc(x.link.label)}${x.link.kind === 'request' ? ' <span class="sub" style="display:inline">・收件</span>' : x.link.kind === 'file' ? ' <span class="sub" style="display:inline">・單一檔案</span>' : ''}${x.link.locked && x.link.kind === 'request' ? ' 🔒' : ''}${x.link.notify ? ' 🔔' : ''}</div><div class="sub">/${esc(x.link.share)}${x.link.rel ? '/' + esc(x.link.rel) : ''}・${esc(x.link.by)} 建立・${x.expired ? '已失效' : x.link.expires ? new Date(x.link.expires * 1000).toLocaleDateString(HDI18N.lang) + ' 到期' : (""+HDI18N.t("不過期")+"")}</div><div class="sub">${stat(x.link)}</div></div>${I.chev}</button>`).join('')}</div>
     <div class="section-foot">在「檔案」裡的資料夾選單可以建立新的分享連結或收件連結。</div>`
     : `<div class="empty">${I.shareOut.replace('<svg', '<svg width="64" height="64" style="stroke-width:1.5;color:#c4c4c7"')}<b>還沒有分享連結</b>在資料夾的選單選「建立分享連結」或「建立收件連結」</div>`;
   view().querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => {

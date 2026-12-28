@@ -110,29 +110,30 @@ fn norm(s: &str) -> String {
 
 // ───────── 自動檢查更新 ─────────
 
-const RELEASES: &str = "https://api.github.com/repos/mic1491/homedrop/releases/latest";
+/// 測試更新流程時，編譯前設 HOMEDROP_UPDATE_API 可以改查別的網址；正式版不設，執行時也改不了
+const RELEASES: &str = match option_env!("HOMEDROP_UPDATE_API") {
+    Some(u) => u,
+    None => "https://api.github.com/repos/mic1491/homedrop/releases/latest",
+};
 pub const DOWNLOAD_PAGE: &str = "https://github.com/mic1491/homedrop/releases/latest";
 
 #[derive(Clone, Default)]
 struct UpdateInfo {
     latest: Option<String>,
     url: String,
+    release: crate::updater::Release,
     checked: u64,
     error: Option<String>,
 }
 static UPDATE: Mutex<Option<UpdateInfo>> = Mutex::new(None);
 
-/// 版本號 "v0.10.2" → (0,10,2)
-fn ver(s: &str) -> (u32, u32, u32) {
-    let mut it = s.trim_start_matches('v').split(['.', '-']).map(|x| x.parse::<u32>().unwrap_or(0));
-    (it.next().unwrap_or(0), it.next().unwrap_or(0), it.next().unwrap_or(0))
+/// 有比現在新、而且有這個系統安裝檔的版本
+pub fn newer_release() -> Option<crate::updater::Release> {
+    let r = UPDATE.lock().unwrap().as_ref()?.release.clone();
+    (crate::updater::is_newer(&r.version, crate::VERSION) && r.has_platform()).then_some(r)
 }
-
-/// 有比現在新的版本 → Some(版本號)
 pub fn newer_version() -> Option<String> {
-    let g = UPDATE.lock().unwrap();
-    let l = g.as_ref()?.latest.clone()?;
-    (ver(&l) > ver(crate::VERSION)).then_some(l)
+    newer_release().map(|r| r.version)
 }
 
 /// 只送出一般的 HTTPS 請求到 GitHub，不帶任何帳號、檔案或裝置資料
@@ -152,6 +153,12 @@ fn check_now() {
     match res {
         Ok(v) => {
             u.latest = v["tag_name"].as_str().map(|t| t.trim_start_matches('v').to_string());
+            u.release = crate::updater::Release {
+                version: u.latest.clone().unwrap_or_default(),
+                assets: v["assets"].as_array().into_iter().flatten()
+                    .filter_map(|a| Some((a["name"].as_str()?.to_string(), a["browser_download_url"].as_str()?.to_string())))
+                    .collect(),
+            };
             u.url = v["html_url"].as_str().unwrap_or(DOWNLOAD_PAGE).to_string();
             u.error = None;
         }
@@ -169,9 +176,18 @@ pub fn spawn_update_check(st: Arc<AppState>) {
             loop {
                 if st.cfg.read().unwrap().check_updates {
                     check_now();
-                    if let Some(v) = newer_version() {
+                    if let Some(r) = newer_release() {
+                        let v = r.version.clone();
+                        // 自動更新：同一版裝不起來就不再自動試，改成通知；只是下載斷線則隔天再試
+                        let failed = crate::updater::last().is_some_and(|l| !l.ok && l.version == v && !l.message.starts_with("下載"));
+                        if st.cfg.read().unwrap().update_mode == "auto" && r.one_click() && !failed
+                            && crate::updater::start(st.clone(), r, false).is_ok()
+                        {
+                            std::thread::sleep(Duration::from_secs(24 * 3600));
+                            continue;
+                        }
                         if told.as_deref() != Some(&v) {
-                            crate::desktop::notify("HomeDrop 有新版本", &format!("v{v} 已推出（目前 v{}）。點選單列的 HomeDrop 圖示即可下載", crate::VERSION));
+                            crate::desktop::notify("HomeDrop 有新版本", &format!("v{v} 已推出（目前 v{}）。到 HomeDrop 的「設定」就能更新", crate::VERSION));
                             told = Some(v);
                         }
                     }
@@ -201,6 +217,10 @@ pub async fn update(axum::extract::State(st): St, Who(w): Who, Query(q): Query<U
         "current": crate::VERSION,
         "latest": u.latest,
         "newer": newer_version(),
+        "one_click": newer_release().is_some_and(|r| r.one_click()) && crate::updater::supported().is_ok(),
+        "mode": st.cfg.read().unwrap().update_mode,
+        "progress": crate::updater::progress(),
+        "last": crate::updater::last(),
         "url": if u.url.is_empty() { DOWNLOAD_PAGE.to_string() } else { u.url },
         "checked": u.checked,
         "error": u.error,
@@ -356,12 +376,6 @@ pub fn spawn_space_watch(st: Arc<AppState>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn versions() {
-        assert!(ver("v0.10.0") > ver("0.9.9"));
-        assert!(ver("1.0.0") > ver("0.99.0"));
-        assert_eq!(ver("v0.10.0"), (0, 10, 0));
-    }
     #[test]
     fn normalize() {
         assert_eq!(norm("ＡＢＣ.TXT"), "abc.txt");

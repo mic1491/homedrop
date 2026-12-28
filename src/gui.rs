@@ -174,7 +174,7 @@ impl App {
     fn refresh_status(&mut self) {
         let Some(items) = &self.items else { return };
         if let Some(v) = crate::extras::newer_version() {
-            items.update.set_text(format!("⬆ 有新版本 v{v}，點此下載"));
+            items.update.set_text(format!("⬆ 有新版本 v{v}，點此更新"));
             items.update.set_enabled(true);
         }
         let n = self.st.active.load(Ordering::Relaxed);
@@ -257,7 +257,14 @@ impl App {
         } else if id == items.browser.id() {
             desktop::open_url(&format!("http://localhost:{}", self.port));
         } else if id == items.update.id() {
-            desktop::open_url(crate::extras::DOWNLOAD_PAGE);
+            // 能一鍵更新而且沒有選「只通知」就直接更新，否則打開下載頁
+            let click = self.st.cfg.read().unwrap().update_mode != "notify";
+            let done = crate::extras::newer_release()
+                .filter(|r| click && r.one_click())
+                .is_some_and(|r| crate::updater::start(self.st.clone(), r, true).is_ok());
+            if !done {
+                desktop::open_url(crate::extras::DOWNLOAD_PAGE);
+            }
         } else if id == items.quit.id() {
             if let Some(mut c) = self.child.take() {
                 let _ = c.kill();

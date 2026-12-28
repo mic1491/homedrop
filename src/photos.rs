@@ -211,7 +211,7 @@ pub struct Link {
     #[serde(default)]
     pub last_access: u64,
     // ── 收件連結（Pro）：別人用這個連結上傳檔案給你 ──
-    /// "" = 相簿分享連結；"request" = 收件連結
+    /// "" = 相簿分享連結；"request" = 收件連結；"file" = 單一檔案
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub kind: String,
     /// 給上傳者看的說明
@@ -238,6 +238,9 @@ impl Link {
     }
     pub fn is_request(&self) -> bool {
         self.kind == "request"
+    }
+    pub fn is_file(&self) -> bool {
+        self.kind == "file"
     }
     pub fn used_up(&self) -> bool {
         if self.is_request() {
@@ -374,14 +377,20 @@ pub async fn link_create(State(st): St, Who(w): Who, Json(b): Json<NewLink>) -> 
         resolve(&cfg, &w, &b.path)?
     };
     if r.share.private {return Err(ApiErr::bad("私人空間不能建立公開連結"));}
-    if !r.path.is_dir() {
-        return Err(ApiErr::bad("只能分享資料夾"));
-    }
-    let request = match b.kind.as_str() {
-        "" | "album" => false,
-        "request" => true,
+    let (request, single) = match b.kind.as_str() {
+        "" | "album" => (false, false),
+        "request" => (true, false),
+        "file" => (false, true),
         _ => return Err(ApiErr::bad("連結種類不正確")),
     };
+    if single {
+        // 隱藏檔（含垃圾桶裡的）不能分享
+        if !r.path.is_file() || r.rel.iter().any(|s| s.starts_with('.')) {
+            return Err(ApiErr::bad("只能分享檔案"));
+        }
+    } else if !r.path.is_dir() {
+        return Err(ApiErr::bad("只能分享資料夾"));
+    }
     if request {
         if !w.can_upload() {
             return Err(ApiErr::forbidden());
@@ -394,6 +403,19 @@ pub async fn link_create(State(st): St, Who(w): Who, Json(b): Json<NewLink>) -> 
     }
     if !b.password.is_empty() && b.password.chars().count() < 4 {
         return Err(ApiErr::bad("密碼至少 4 個字"));
+    }
+    // 同一個檔案重複按 QR Code：沿用還有效、沒有特別設定的連結，不要越積越多
+    if single && b.password.is_empty() && b.max_downloads.is_none() && !b.notify {
+        let rel = r.rel.join("/");
+        // 剩不到一半時間就建立新的，免得對方剛拿到就過期
+        let min_left = crate::monitor::now_secs() + b.days as u64 * 43200;
+        let old = st.cfg.read().unwrap().links.iter().find(|l| {
+            l.is_file() && l.share == r.share.name && l.rel == rel && l.by == w.name && !l.locked() && !l.used_up()
+                && l.max_downloads.is_none() && l.expires.is_some() == (b.days > 0) && l.expires.is_none_or(|e| e > min_left)
+        }).cloned();
+        if let Some(l) = old {
+            return Ok(Json(json!({ "ok": true, "link": link_json(&l), "url": l.url(&public_base(&st)) })));
+        }
     }
     let label = if b.label.trim().is_empty() { r.rel.last().cloned().unwrap_or_else(|| r.share.name.clone()) } else { b.label.trim().chars().take(60).collect() };
     let (pw_hash, pw_salt) = if b.password.is_empty() {
@@ -418,7 +440,7 @@ pub async fn link_create(State(st): St, Who(w): Who, Json(b): Json<NewLink>) -> 
         views: 0,
         downloads: 0,
         last_access: 0,
-        kind: if request { "request".into() } else { String::new() },
+        kind: if request { "request".into() } else if single { "file".into() } else { String::new() },
         message: if request { b.message.trim().chars().take(500).collect() } else { String::new() },
         ask_name: request && b.ask_name,
         max_file_mb: if request { b.max_file_mb.filter(|m| *m > 0) } else { None },
@@ -652,6 +674,19 @@ pub async fn public_info(State(st): St, AxPath(token): AxPath<String>, headers: 
         // 只透露名稱，讓頁面顯示密碼輸入框
         return Ok((StatusCode::UNAUTHORIZED, Json(json!({ "locked": true, "label": l.label, "by": l.by }))).into_response());
     }
+    if l.is_file() {
+        let m = std::fs::metadata(&dir).ok().filter(|m| m.is_file()).ok_or_else(|| ApiErr::bad("這個檔案已經被移走或刪除"))?;
+        bump(&st, &token, false);
+        let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        return Ok(Json(json!({
+            "label": l.label,
+            "by": l.by,
+            "expires": l.expires,
+            "downloads_left": l.max_downloads.map(|m| m.saturating_sub(l.downloads)),
+            "file": { "p": name, "s": m.len(), "media": crate::media::is_media(&name), "image": crate::media::is_image(&name) },
+        }))
+        .into_response());
+    }
     bump(&st, &token, false);
     let hide = st.cfg.read().unwrap().hide_system_files;
     let st2 = st.clone();
@@ -697,7 +732,15 @@ pub async fn public_info(State(st): St, AxPath(token): AxPath<String>, headers: 
 pub async fn public_file(State(st): St, Who(w): Who, AxPath((token, kind, rest)): AxPath<(String, String, String)>, req: Request) -> R<Response> {
     let (l, dir) = album_dir(&st, &token)?;
     check_unlocked(&st, &l, req.headers())?;
-    let p = link_file(&dir, &rest)?;
+    let p = if l.is_file() {
+        // 單一檔案連結：只認這個檔案，其他路徑一律拒絕
+        if dir.file_name().is_none_or(|n| n.to_string_lossy() != rest.as_str()) {
+            return Err(ApiErr::not_found());
+        }
+        dir.clone()
+    } else {
+        link_file(&dir, &rest)?
+    };
     if !p.is_file() {
         return Err(ApiErr::not_found());
     }
@@ -706,7 +749,8 @@ pub async fn public_file(State(st): St, Who(w): Who, AxPath((token, kind, rest))
         "f" => {
             let dl = req.uri().query().is_some_and(|q| q.split('&').any(|kv| kv == "dl=1"));
             if dl {
-                st.monitor.log(&link_visitor(&w, &l), "下載", format!("/{}/{}/{}", l.share, l.rel, rest));
+                let what = if l.is_file() { format!("/{}/{}", l.share, l.rel) } else { format!("/{}/{}/{}", l.share, l.rel, rest) };
+                st.monitor.log(&link_visitor(&w, &l), "下載", what);
                 notify_download(&st, &l, &rest, &w);
                 bump(&st, &token, true);
             }
@@ -728,6 +772,9 @@ pub async fn public_file(State(st): St, Who(w): Who, AxPath((token, kind, rest))
 /// POST /s/{token}/zip → 整個相簿打包下載
 pub async fn public_zip(State(st): St, Who(w): Who, AxPath(token): AxPath<String>, headers: HeaderMap) -> R {
     let (l, dir) = album_dir(&st, &token)?;
+    if l.is_file() {
+        return Err(ApiErr::not_found());
+    }
     check_unlocked(&st, &l, &headers)?;
     notify_download(&st, &l, "整本打包下載", &w);
     bump(&st, &token, true);

@@ -79,6 +79,9 @@ pub struct Config {
     /// 每天檢查一次 GitHub 上有沒有新版本
     #[serde(default = "yes")]
     pub check_updates: bool,
+    /// 有新版時："notify" 只通知、"click" 按一下就更新、"auto" 自動更新
+    #[serde(default = "notify_mode")]
+    pub update_mode: String,
     /// HTTPS（安全連線）
     #[serde(default)]
     pub https: bool,
@@ -241,3 +244,7 @@ fn restrict_perms(p: &Path) {
 }
 #[cfg(not(unix))]
 fn restrict_perms(_p: &Path) {}
+
+fn notify_mode() -> String {
+    "notify".into()
+}

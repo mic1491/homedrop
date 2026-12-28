@@ -84,8 +84,24 @@ function askPassword(d) {
   $('#pw').focus();
 }
 
+/** 單一檔案：檔名、預覽、一個大下載按鈕 */
+function drawFile(d) {
+  const f = d.file;
+  const exp = d.expires ? `・${new Date(d.expires * 1000).toLocaleString('zh-TW', { dateStyle: 'medium', timeStyle: 'short' })} 前有效` : '';
+  $('#app').innerHTML = `
+    <div style="max-width:420px;margin:24px auto;text-align:center">
+      <img id="pv" src="${f.media ? thumbUrl(f.p) : '/icon.svg'}" alt="" style="max-width:min(260px,70vw);max-height:260px;border-radius:14px;${f.media ? '' : 'width:84px'}">
+      <h1 style="font-size:21px;margin:16px 0 4px;word-break:break-all">${esc(f.p)}</h1>
+      <p style="color:var(--text2);margin:0 0 20px">${fmtSize(f.s)}・${esc(d.by)} 分享給你${exp}</p>
+      <a class="btn" href="${fileUrl(f.p, true)}" style="display:block;text-decoration:none">下載</a>
+      ${f.image ? '<p style="color:var(--text2);font-size:14px;margin-top:14px">iPhone 要存到相簿：下載後打開照片，按分享 →「儲存影像」</p>' : ''}
+    </div>`;
+  $('#pv').onerror = (e) => { e.target.onerror = null; e.target.src = '/icon.svg'; e.target.style.width = '84px'; };
+}
+
 function draw(d) {
   document.title = `${d.label} · HomeDrop`;
+  if (d.file) return drawFile(d);
   const items = d.items;
   const nV = items.filter((x) => x.v).length;
   const exp = d.expires ? `・${new Date(d.expires * 1000).toLocaleDateString('zh-TW')} 前有效` : '';

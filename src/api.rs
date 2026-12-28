@@ -418,6 +418,7 @@ pub async fn admin_get(State(st): St, Who(w): Who) -> R {
         "prevent_sleep": c.prevent_sleep,
         "always_awake": c.always_awake,
         "check_updates": c.check_updates,
+        "update_mode": c.update_mode,
         "guest_max_devices": c.guest_max_devices,
         "guest_speed_mbps": c.guest_speed_mbps,
         "trash_days": c.trash_days,
@@ -566,6 +567,7 @@ pub struct SettingsB {
     always_awake: Option<bool>,
     prefer_mdns: Option<bool>,
     check_updates: Option<bool>,
+    update_mode: Option<String>,
     guest_max_devices: Option<u32>,
     guest_speed_mbps: Option<f64>,
     trash_days: Option<u32>,
@@ -606,6 +608,12 @@ pub async fn admin_settings(State(st): St, Who(w): Who, Json(b): Json<SettingsB>
         }
         if let Some(v) = b.check_updates {
             c.check_updates = v;
+        }
+        if let Some(v) = b.update_mode {
+            if !matches!(v.as_str(), "notify" | "click" | "auto") {
+                return Err(ApiErr::bad("更新方式不正確"));
+            }
+            c.update_mode = v;
         }
         if let Some(v) = b.guest_max_devices {
             c.guest_max_devices = v.min(1000);
