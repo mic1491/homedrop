@@ -18,6 +18,7 @@ struct Jpeg {
     len: u64,
     w: u32,
     h: u32,
+    color: bool,
 }
 
 fn at(f: &mut File, off: u64, n: usize) -> Option<Vec<u8>> {
@@ -52,7 +53,7 @@ fn jpeg_at(f: &mut File, off: u64, len: u64) -> Option<Jpeg> {
             0xC0..=0xC2 => {
                 let s = at(f, pos + 4, 6)?;
                 let (h, w) = (u16::from_be_bytes([s[1], s[2]]) as u32, u16::from_be_bytes([s[3], s[4]]) as u32);
-                return (s[0] == 8 && matches!(s[5], 1 | 3) && w > 0 && h > 0).then_some(Jpeg { off, len, w, h });
+                return (s[0] == 8 && matches!(s[5], 1 | 3) && w > 0 && h > 0).then_some(Jpeg { off, len, w, h, color: s[5] == 3 });
             }
             0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF | 0xD9 | 0xDA => return None,
             _ if l < 2 => return None,
@@ -175,25 +176,30 @@ fn find(f: &mut File) -> Option<(Vec<Jpeg>, Option<u32>)> {
     Some((v, orient))
 }
 
-/// 夠大的裡面挑最小的（省時間省記憶體），都不夠大就挑最大的
-fn choose(v: &[Jpeg], size: u32) -> Option<Jpeg> {
-    let long = |j: &&Jpeg| j.w.max(j.h);
-    v.iter().filter(|j| long(j) >= size).min_by_key(long).or_else(|| v.iter().max_by_key(long)).copied()
+/// 依序要試的預覽：夠大的裡面由小到大（省時間省記憶體），再來是不夠大的由大到小
+fn order(mut v: Vec<Jpeg>, size: u32) -> Vec<Jpeg> {
+    if v.iter().any(|j| j.color) {
+        v.retain(|j| j.color); // 單色的多半是深度圖或遮罩，不是照片
+    }
+    let long = |j: &Jpeg| j.w.max(j.h);
+    v.sort_by_key(|j| if long(j) >= size { (0, long(j)) } else { (1, u32::MAX - long(j)) });
+    v
 }
 
 /// 回傳（轉正後的預覽圖, 夠不夠清楚）。不夠清楚時，呼叫端可以先試系統的解碼器
 pub fn preview(p: &Path, size: u32) -> Option<(image::DynamicImage, bool)> {
     let mut f = File::open(p).ok()?;
     let (v, orient) = find(&mut f)?;
-    let j = choose(&v, size)?;
-    let o = orient.or_else(|| {
-        let b = at(&mut f, j.off, j.len.min(256 * 1024) as usize)?;
-        let ex = exif::Reader::new().read_from_container(&mut Cursor::new(b)).ok()?;
-        ex.get_field(exif::Tag::Orientation, exif::In::PRIMARY)?.value.get_uint(0)
-    });
-    f.seek(SeekFrom::Start(j.off)).ok()?;
-    let img = decode_jpeg_from(f.take(j.len), size)?;
-    Some((apply_orientation(img, o.unwrap_or(1)), j.w.max(j.h) >= size.min(1000)))
+    order(v, size).into_iter().take(4).find_map(|j| {
+        let o = orient.or_else(|| {
+            let b = at(&mut f, j.off, j.len.min(256 * 1024) as usize)?;
+            let ex = exif::Reader::new().read_from_container(&mut Cursor::new(b)).ok()?;
+            ex.get_field(exif::Tag::Orientation, exif::In::PRIMARY)?.value.get_uint(0)
+        });
+        f.seek(SeekFrom::Start(j.off)).ok()?;
+        let img = decode_jpeg_from((&mut f).take(j.len), size)?;
+        Some((apply_orientation(img, o.unwrap_or(1)), j.w.max(j.h) >= size.min(1000)))
+    })
 }
 
 #[cfg(test)]
@@ -291,6 +297,20 @@ mod tests {
         odd.resize(1_048_570, 1); // 剛好跨過讀取區塊的邊界
         odd.extend(&big);
         assert!(check("a.orf", &odd, 1600).unwrap().2);
+    }
+
+    #[test]
+    fn mask_and_broken_preview() {
+        let two = |a: Vec<u8>, b: Vec<u8>| tiff(true, 42, &[(0x201, 4, 1, 0xF000_0000), (0x202, 4, 1, 0xE000_0000), (0x14A, 4, 1, 0xD000_0000)], &[(0x201, 4, 1, 0xF000_0001), (0x202, 4, 1, 0xE000_0001)], &[a, b]);
+        // 單色遮罩比較接近要的大小，還是要選彩色的
+        let mut mask = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut mask).encode_image(&image::GrayImage::new(1800, 1200)).unwrap();
+        assert!(red(check("m.dng", &two(mask, jpg(2400, 1600)), 1600).unwrap().3));
+        // 先試的那張壞了，改用另一張
+        let mut cut = jpg(1800, 1200);
+        let sos = cut.windows(2).position(|w| w == [0xFF, 0xDA]).unwrap();
+        cut.truncate(sos + 1);
+        assert_eq!(check("c.nef", &two(cut, jpg(2400, 1600)), 1600).unwrap().0, 2400);
     }
 
     #[test]

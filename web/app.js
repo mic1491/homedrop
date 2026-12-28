@@ -1556,8 +1556,9 @@ function viewer(files, cur, opts = {}) {
       const zoom = (x, y) => {
         const box = $('.viewer-body', v);
         if (slide || !img.isConnected || !img.naturalWidth) return;
+        // 先量畫面上的大小，加上 zoomed 之後就變成原圖大小了
+        const r = img.getBoundingClientRect(), b = box.getBoundingClientRect(), n = 2.5;
         if (box.classList.toggle('zoomed')) {
-          const r = img.getBoundingClientRect(), b = box.getBoundingClientRect(), n = 2.5;
           const fx = x === undefined ? .5 : (x - r.left) / r.width, fy = y === undefined ? .5 : (y - r.top) / r.height;
           img.style.width = r.width * n + 'px';
           box.scrollTo(fx * r.width * n - b.width / 2, fy * r.height * n - b.height / 2);

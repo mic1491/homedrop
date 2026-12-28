@@ -6,7 +6,8 @@
 use std::io::Write;
 use std::path::Path;
 
-const MAX_META: u64 = 16 << 20;
+/// 每一塊都要查一次描述區，太大會查很久；正常照片只有幾十 KB
+const MAX_META: u64 = 1 << 20;
 const MAX_DATA: u64 = 200 << 20;
 
 /// 讀不到就回 None，不會超出範圍
@@ -279,7 +280,8 @@ pub fn decode(p: &Path, work: &Path, size: u32) -> Option<image::DynamicImage> {
     let mut c = std::process::Command::new("ffmpeg");
     c.args(["-nostdin", "-v", "error", "-protocol_whitelist", "file", "-f", "hevc", "-i"]).arg(&src);
     c.args(["-frames:v", "1", "-vf", &filter, "-pix_fmt", "rgb24", "-y"]).arg(&out);
-    if !crate::media::run_with_timeout(c) {
+    // 要解開整張，慢的電腦需要久一點
+    if !crate::media::run_for(c, 25) {
         return None;
     }
     let i = image::open(&out).ok()?;

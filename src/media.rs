@@ -411,7 +411,11 @@ pub fn apply_orientation(i: image::DynamicImage, o: u32) -> image::DynamicImage 
 }
 
 /// 執行外部程式，最多等 8 秒（避免卡住；失敗會記住，不會一直重試）
-pub fn run_with_timeout(mut c: std::process::Command) -> bool {
+fn run_with_timeout(c: std::process::Command) -> bool {
+    run_for(c, 8)
+}
+
+pub fn run_for(mut c: std::process::Command, secs: u64) -> bool {
     crate::desktop::no_window(&mut c);
     c.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
     let Ok(mut child) = c.spawn() else { return false };
@@ -419,7 +423,7 @@ pub fn run_with_timeout(mut c: std::process::Command) -> bool {
     loop {
         match child.try_wait() {
             Ok(Some(s)) => return s.success(),
-            Ok(None) if start.elapsed() < Duration::from_secs(8) => std::thread::sleep(Duration::from_millis(50)),
+            Ok(None) if start.elapsed() < Duration::from_secs(secs) => std::thread::sleep(Duration::from_millis(50)),
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -502,6 +506,13 @@ pub fn cleanup_thumbs() {
     for d in rd.flatten() {
         let Ok(files) = std::fs::read_dir(d.path()) else { continue };
         for f in files.flatten() {
+            // 解碼到一半被關掉時留下的暫存資料夾
+            if f.file_name().to_string_lossy().starts_with('q') && f.file_type().is_ok_and(|t| t.is_dir()) {
+                if f.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|age| age > Duration::from_secs(86400)) {
+                    let _ = std::fs::remove_dir_all(f.path());
+                }
+                continue;
+            }
             let used = f.metadata().ok().and_then(|m| m.accessed().ok().or(m.modified().ok()));
             if used.is_some_and(|t| t < cutoff) && std::fs::remove_file(f.path()).is_ok() {
                 n += 1;
