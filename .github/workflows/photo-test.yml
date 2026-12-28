@@ -18,6 +18,6 @@ jobs:
       - run: cargo test
       - run: cargo build
       - run: choco install ffmpeg -y --no-progress
-      - run: pip install pillow==12.0.0 pillow-heif==1.9.0
+      - run: pip install pillow==13.0.0 pillow-heif==1.9.0
       - run: python tests/photo_windows.py
         env: { PYTHONUTF8: "1" }
