@@ -2235,11 +2235,27 @@ async function renderActivity() {
   const draw = async () => {
     let d;
     try { d = await api('GET', '/api/admin/activity?limit=500&q=' + encodeURIComponent($('#search').value.trim())); } catch (e) { return fail(e); }
-    const fmt = (t) => { const x = new Date(t * 1000); return `${fmtDate(t)}${fmtDate(t).includes(':') ? '' : ' ' + x.toLocaleTimeString(HDI18N.lang, { hour: '2-digit', minute: '2-digit', hour12: false })}`; };
-    view().innerHTML = d.items.length ? `<div class="group">${d.items.map((a) => {
-      const [c, ic] = ACTION_ICON[a.action] || ['ic-gray', 'file'];
-      return `<div class="row has-icon"><span class="ic ${c}">${I[ic] || I.file}</span><div class="grow"><div class="name"><b>${esc(a.action)}</b>　${esc(a.detail)}</div><div class="sub">${esc(a.user)}・${esc(a.device || '')}${a.ip ? '・' + esc(a.ip) : ''}・${fmt(a.t)}</div></div></div>`;
-    }).join('')}</div><div class="section-foot" style="text-align:center">顯示最近 ${d.items.length} 筆。完整紀錄存在設定資料夾的 activity.log。</div>`
+    // 依日期分組；每筆只留一行，點了才看是誰、哪台裝置
+    const days = [];
+    for (const a of d.items) {
+      const x = new Date(a.t * 1000), k = x.toDateString();
+      if (days.at(-1)?.k !== k) days.push({ k, x, items: [] });
+      days.at(-1).items.push(a);
+    }
+    const today = new Date(), yest = new Date(); yest.setDate(today.getDate() - 1);
+    const dayName = (g) => g.k === today.toDateString() ? (""+HDI18N.t("今天")+"") : g.k === yest.toDateString() ? (""+HDI18N.t("昨天")+"")
+      : g.x.toLocaleDateString(HDI18N.lang, { year: g.x.getFullYear() === today.getFullYear() ? undefined : 'numeric', month: 'long', day: 'numeric', weekday: 'short' });
+    const time = (t) => new Date(t * 1000).toLocaleTimeString(HDI18N.lang, { hour: '2-digit', minute: '2-digit', hour12: false });
+    // 收合時只留檔名；「舊 → 新」之類的說明不動
+    const brief = (p) => /^\/[^→]*$/.test(p) ? p.split('/').filter(Boolean).pop() || p : p;
+    const searching = !!$('#search').value.trim();
+    view().innerHTML = d.items.length ? days.map((g, i) => `<details class="group act-day" ${searching || i === 0 ? 'open' : ''}>
+      <summary class="row"><div class="grow"><b>${dayName(g)}</b></div><span class="value">${g.items.length} 筆</span>${I.chev}</summary>
+      ${g.items.map((a) => {
+        const [c, ic] = ACTION_ICON[a.action] || ['ic-gray', 'file'];
+        return `<details class="act"><summary class="row has-icon"><span class="ic ${c}">${I[ic] || I.file}</span><div class="grow"><div class="name"><b>${esc(a.action)}</b>　${esc(brief(a.detail))}</div></div><span class="value">${time(a.t)}</span></summary>
+          <div class="act-more"><div class="act-path">${esc(a.detail)}</div><div>${[a.user, a.device, a.ip].filter(Boolean).map(esc).join('・')}</div></div></details>`;
+      }).join('')}</details>`).join('') + `<div class="section-foot" style="text-align:center">顯示最近 ${d.items.length} 筆，點一下看詳細。完整紀錄存在設定資料夾的 activity.log。</div>`
       : `<div class="empty">${I.emptyBox}<b>沒有紀錄</b>${$('#search').value ? '換個關鍵字試試' : '有人上傳、刪除或登入時會記在這裡'}</div>`;
   };
   view().innerHTML = '<div class="spinner"></div>';
