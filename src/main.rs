@@ -11,6 +11,8 @@ mod dav;
 mod desktop;
 mod diag;
 mod net;
+mod heic;
+mod raw;
 mod send;
 mod state;
 mod upload;

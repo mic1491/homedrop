@@ -64,6 +64,7 @@ const I = {
   sync: '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 3v5h5M4 13a8 8 0 0 0 14.3 4.9L20 16M20 21v-5h-5"/></svg>',
   drive: '<svg viewBox="0 0 24 24"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5 13l2.5-8h9L19 13M7 16.5h.01"/></svg>',
   play: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg>',
+  zoom: '<svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21M10.5 7.5v6M7.5 10.5h6"/></svg>',
   rotL: '<svg viewBox="0 0 24 24"><path d="M4 4v5h5"/><path d="M4.6 9A8 8 0 1 1 6 17.5"/></svg>',
   rotR: '<svg viewBox="0 0 24 24"><path d="M20 4v5h-5"/><path d="M19.4 9A8 8 0 1 0 18 17.5"/></svg>',
   qr: '<svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z"/></svg>',
@@ -1448,6 +1449,10 @@ function viewer(files, cur, opts = {}) {
   let idx = files.indexOf(cur);
   let rotated = false;
   let slide = null; // 投影片計時器
+  let onPinch = null; // 用兩指放大時，載入更清楚的預覽
+  const pinched = () => (window.visualViewport?.scale || 1) > 1.05;
+  const vv = () => { if (pinched()) onPinch?.(); };
+  window.visualViewport?.addEventListener('resize', vv);
   const bust = {};  // 旋轉過的檔案：重新載入圖片
   const v = document.createElement('div');
   v.className = 'viewer';
@@ -1456,7 +1461,7 @@ function viewer(files, cur, opts = {}) {
   const close = () => {
     stopSlide();
     saveVideo();
-    v.remove(); document.body.style.overflow = ''; removeEventListener('keydown', key);
+    v.remove(); document.body.style.overflow = ''; removeEventListener('keydown', key); window.visualViewport?.removeEventListener('resize', vv);
     if (rotated && S.tab === 'files' && S.path.length) renderFiles(); // 更新列表縮圖
   };
   const images = () => files.filter((f) => kindOf(f) === 'image');
@@ -1500,7 +1505,7 @@ function viewer(files, cur, opts = {}) {
     const webOk = WEB_IMG.has(ext(e.name)) || (isSafari() && ['heic', 'heif'].includes(ext(e.name)));
     const previewUrl = thumbUrl(parts, e.mtime);
     const largePreview = previewUrl + (previewUrl.includes('?') ? '&' : '?') + 'preview=1';
-    if (k === 'image' && !webOk) body = `<img src="${esc(largePreview)}" alt=""><div style="position:absolute;bottom:12px;left:0;right:0;text-align:center;color:#aaa;font-size:13px">這個格式只能顯示預覽，下載後可看原圖</div>`;
+    if (k === 'image' && !webOk) body = `<img src="${esc(largePreview)}" alt=""><div class="viewer-note" style="position:absolute;bottom:12px;left:0;right:0;text-align:center;color:#aaa;font-size:13px">這個格式只能顯示預覽，下載後可看原圖</div>`;
     else if (k === 'image') body = `<img src="${esc(url)}" alt="" onerror="this.onerror=null;this.src='${esc(thumbUrl(parts, e.mtime))}'">`;
     else if (k === 'video') body = `<video src="${esc(url)}" controls autoplay playsinline></video>`;
     else if (k === 'audio') body = `<audio src="${esc(url)}" controls autoplay></audio>`;
@@ -1513,6 +1518,7 @@ function viewer(files, cur, opts = {}) {
       </div>
       <div class="viewer-bottom">
         <button id="vdl" title="${HDI18N.h("下載")}">${I.download}</button>
+        ${k === 'image' ? `<button id="vzoom" title="${HDI18N.h("放大")}">${I.zoom}</button>` : ''}
         ${k==='image'?("<button id=\"vgps\" title=\""+HDI18N.h("照片拍攝位置")+"\" aria-label=\""+HDI18N.h("照片拍攝位置")+"\">📍</button>"):''}
         ${k === 'image' && images().length > 1 ? `<button id="vslide" title="投影片播放（空白鍵）">${I.play}</button>` : ''}
         ${k === 'image' && canRotate(e) ? `<button id="vrl" title="向左轉">${I.rotL}</button><button id="vrr" title="向右轉">${I.rotR}</button>` : ''}
@@ -1536,6 +1542,32 @@ function viewer(files, cur, opts = {}) {
     };
     $('#vslide', v) && ($('#vslide', v).onclick = () => (slide ? stopSlide() : startSlide()));
     if (slide) $('.viewer-body', v).onclick = stopSlide;
+    const img = k === 'image' ? $('.viewer-body img', v) : null;
+    if (img) {
+      if (!webOk) img.onerror = () => { if (img.isConnected) img.replaceWith(photoFallback(e, () => download(parts))); $('.viewer-note', v)?.remove(); };
+      // 看細節：預覽圖換成更清楚的，好了才換上
+      const sharpen = () => {
+        if (webOk || img.dataset.hd) return;
+        img.dataset.hd = '1';
+        const hd = new Image();
+        hd.onload = () => { if (img.isConnected && hd.naturalWidth > img.naturalWidth) { if (img.style.width) img.style.height = 'auto'; img.src = hd.src; } };
+        hd.src = previewUrl + (previewUrl.includes('?') ? '&' : '?') + 'preview=2';
+      };
+      const zoom = (x, y) => {
+        const box = $('.viewer-body', v);
+        if (slide || !img.isConnected || !img.naturalWidth) return;
+        if (box.classList.toggle('zoomed')) {
+          const r = img.getBoundingClientRect(), b = box.getBoundingClientRect(), n = 2.5;
+          const fx = x === undefined ? .5 : (x - r.left) / r.width, fy = y === undefined ? .5 : (y - r.top) / r.height;
+          img.style.width = r.width * n + 'px';
+          box.scrollTo(fx * r.width * n - b.width / 2, fy * r.height * n - b.height / 2);
+          sharpen();
+        } else img.style.width = '';
+      };
+      img.ondblclick = (ev) => zoom(ev.clientX, ev.clientY);
+      $('#vzoom', v).onclick = () => zoom();
+      onPinch = sharpen;
+    } else onPinch = null;
     const rot = (cw) => async () => {
       try {
         await api('POST', '/api/rotate', { path: vpath(parts), cw });
@@ -1580,9 +1612,9 @@ function viewer(files, cur, opts = {}) {
     // 左右滑動切換
     let sx = null;
     const b = $('.viewer-body', v);
-    b.addEventListener('touchstart', (t) => (sx = t.touches[0].clientX), { passive: true });
+    b.addEventListener('touchstart', (t) => (sx = t.touches.length > 1 ? null : t.touches[0].clientX), { passive: true });
     b.addEventListener('touchend', (t) => {
-      if (sx === null) return;
+      if (sx === null || pinched() || b.classList.contains('zoomed')) return (sx = null); // 放大時是在移動照片，不換張
       const dx = t.changedTouches[0].clientX - sx;
       if (Math.abs(dx) > 60) step(dx < 0 ? 1 : -1);
       sx = null;
@@ -1590,6 +1622,19 @@ function viewer(files, cur, opts = {}) {
   }
   draw();
   if (opts.slideshow) startSlide();
+}
+
+/** 這台電腦做不出預覽時，說明原因，不要只留空白 */
+function photoFallback(e, dl) {
+  const panel = document.createElement('div');
+  panel.className = 'media-fallback';
+  const add = (tag, text) => { const x = document.createElement(tag); x.textContent = text; panel.append(x); return x; };
+  add('p', (""+HDI18N.t("這台電腦無法產生這張照片的預覽，可下載原檔觀看。")+""));
+  if (S.me.admin && S.me.os === 'windows' && ['heic', 'heif'].includes(ext(e.name))) {
+    add('p', (""+HDI18N.t("想直接看 HEIC：在執行 HomeDrop 的電腦安裝 FFmpeg，或從 Microsoft Store 安裝 HEIF 和 HEVC 擴充功能（HEVC 可能要付費）。裝好後重新開啟 HomeDrop，約 10 分鐘後再看。")+""));
+  }
+  add('button', (""+HDI18N.t("下載原檔")+"")).onclick = dl;
+  return panel;
 }
 
 /** 只有能改檔案的人、而且是 JPG / PNG 才能旋轉 */

@@ -14,6 +14,10 @@ use std::time::{Duration, UNIX_EPOCH};
 pub const THUMB: u32 = 400;
 const VERSION: &str = "t3";
 const PREVIEW: u32 = 1600;
+/// 放大看細節時用
+const DETAIL: u32 = 4096;
+
+const RAW: &[&str] = &["dng", "cr2", "cr3", "nef", "arw", "raf", "orf", "rw2"];
 
 const IMAGE: &[&str] = &["jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "avif", "tif", "tiff", "bmp", "dng", "cr2", "cr3", "nef", "arw", "raf", "orf", "rw2"];
 const VIDEO: &[&str] = &["mp4", "mov", "m4v", "3gp", "mkv", "webm", "avi", "mts", "m2ts"];
@@ -237,7 +241,7 @@ pub fn video_created(p: &Path) -> Option<i64> {
 }
 
 /// 在 [from, to) 範圍找某種 box，回傳 (內容開始位置, 內容長度)
-fn find_box(f: &mut std::fs::File, from: u64, to: u64, kind: &[u8; 4]) -> Option<(u64, u64)> {
+pub fn find_box(f: &mut std::fs::File, from: u64, to: u64, kind: &[u8; 4]) -> Option<(u64, u64)> {
     let mut pos = from;
     let mut guard = 0;
     while pos + 8 <= to && guard < 10_000 {
@@ -305,6 +309,10 @@ pub fn preview(p: &Path) -> Option<PathBuf> {
     thumbnail_sized(p, PREVIEW)
 }
 
+pub fn detail(p: &Path) -> Option<PathBuf> {
+    thumbnail_sized(p, DETAIL)
+}
+
 fn thumbnail_sized(p: &Path, size: u32) -> Option<PathBuf> {
     let md = std::fs::metadata(p).ok()?;
     let key = sha_hex(&format!("{VERSION}|{size}|{}", fingerprint(p, &md)));
@@ -331,9 +339,13 @@ fn thumbnail_sized(p: &Path, size: u32) -> Option<PathBuf> {
         }
         _ => None,
     };
-    let img = match img {
-        Some(i) => Some(apply_orientation(i, exif_orientation(p))),
-        None => system_thumbnail(p, &dir, size), // HEIC、RAW、影片…交給系統
+    let raw = if RAW.contains(&e.as_str()) { crate::raw::preview(p, size) } else { None };
+    let img = match (img, raw) {
+        (Some(i), _) => Some(apply_orientation(i, exif_orientation(p))),
+        (_, Some((i, true))) => Some(i),
+        // 裡面只有小縮圖：先試系統的解碼器，不行再用小的
+        (_, Some((i, false))) => system_thumbnail(p, &dir, size).or(Some(i)),
+        _ => system_thumbnail(p, &dir, size), // HEIC、RAW、影片…交給系統
     };
     let Some(img) = img else {
         let _ = std::fs::write(&none, b"");
@@ -355,10 +367,15 @@ fn thumbnail_sized(p: &Path, size: u32) -> Option<PathBuf> {
 
 /// JPEG 縮小解碼：只解出接近縮圖大小的像素，大照片也省記憶體
 fn decode_jpeg(p: &Path, size: u32) -> Option<image::DynamicImage> {
-    let f = std::fs::File::open(p).ok()?;
+    decode_jpeg_from(std::fs::File::open(p).ok()?, size)
+}
+
+pub fn decode_jpeg_from(f: impl Read, size: u32) -> Option<image::DynamicImage> {
     let mut d = jpeg_decoder::Decoder::new(BufReader::new(f));
     d.read_info().ok()?;
-    let (w, h) = d.scale((size * 2) as u16, (size * 2) as u16).ok()?;
+    // 小圖多解一倍再縮比較細；大圖就不多解，省記憶體
+    let want = if size > PREVIEW { size } else { size * 2 } as u16;
+    let (w, h) = d.scale(want, want).ok()?;
     let px = d.decode().ok()?;
     let info = d.info()?;
     let (w, h) = (w as u32, h as u32);
@@ -380,7 +397,7 @@ fn decode_jpeg(p: &Path, size: u32) -> Option<image::DynamicImage> {
 }
 
 /// 依 EXIF 方向轉正（手機直拍的照片）
-fn apply_orientation(i: image::DynamicImage, o: u32) -> image::DynamicImage {
+pub fn apply_orientation(i: image::DynamicImage, o: u32) -> image::DynamicImage {
     match o {
         2 => i.fliph(),
         3 => i.rotate180(),
@@ -394,7 +411,7 @@ fn apply_orientation(i: image::DynamicImage, o: u32) -> image::DynamicImage {
 }
 
 /// 執行外部程式，最多等 8 秒（避免卡住；失敗會記住，不會一直重試）
-fn run_with_timeout(mut c: std::process::Command) -> bool {
+pub fn run_with_timeout(mut c: std::process::Command) -> bool {
     crate::desktop::no_window(&mut c);
     c.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
     let Ok(mut child) = c.spawn() else { return false };
@@ -416,7 +433,7 @@ fn run_with_timeout(mut c: std::process::Command) -> bool {
 fn system_thumbnail(p: &Path, work: &Path, size: u32) -> Option<image::DynamicImage> {
     let tmpdir = work.join(format!("q{}", crate::config::random_hex(4)));
     std::fs::create_dir_all(&tmpdir).ok()?;
-    let result = (|| {
+    let system = || {
         // Optional FFmpeg: decode the first frame locally; never fetch external URLs.
         let name = p.file_name()?.to_string_lossy();
         // Force a known container demuxer; do not let a disguised playlist select
@@ -469,7 +486,10 @@ fn system_thumbnail(p: &Path, work: &Path, size: u32) -> Option<image::DynamicIm
         } else {
             None
         }
-    })();
+    };
+    let heic = matches!(ext(&p.to_string_lossy()).as_str(), "heic" | "heif");
+    // 系統沒有 HEIC 解碼器時（Windows 常見），改用 FFmpeg
+    let result = system().or_else(|| if heic { crate::heic::decode(p, &tmpdir, size) } else { None });
     let _ = std::fs::remove_dir_all(&tmpdir);
     result
 }

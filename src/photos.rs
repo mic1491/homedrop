@@ -145,11 +145,11 @@ pub async fn locations(State(st):St,Who(w):Who,Query(q):Query<PhotosQ>)->R{
 }
 /// 送出縮圖檔（長時間快取：網址裡的檔案變了，縮圖檔名也會不同）
 async fn send_thumb(file: PathBuf) -> R<Response> {
-    send_image_preview(file, false).await
+    send_image_preview(file, crate::media::thumbnail).await
 }
 
-async fn send_image_preview(file: PathBuf, large: bool) -> R<Response> {
-    let thumb = tokio::task::spawn_blocking(move || if large { crate::media::preview(&file) } else { crate::media::thumbnail(&file) })
+async fn send_image_preview(file: PathBuf, make: fn(&Path) -> Option<PathBuf>) -> R<Response> {
+    let thumb = tokio::task::spawn_blocking(move || make(&file))
         .await
         .map_err(|e| ApiErr::internal(e.to_string()))?
         .ok_or_else(ApiErr::not_found)?;
@@ -177,8 +177,12 @@ pub async fn thumb(State(st): St, Who(w): Who, req: Request) -> R<Response> {
     if !r.path.is_file() {
         return Err(ApiErr::not_found());
     }
-    let large = req.uri().query().is_some_and(|q| q.split('&').any(|v| v == "preview=1"));
-    send_image_preview(r.path, large).await
+    // preview=1：看圖用；preview=2：放大看細節
+    let make: fn(&Path) -> Option<PathBuf> = {
+        let has = |k: &str| req.uri().query().is_some_and(|q| q.split('&').any(|v| v == k));
+        if has("preview=2") { crate::media::detail } else if has("preview=1") { crate::media::preview } else { crate::media::thumbnail }
+    };
+    send_image_preview(r.path, make).await
 }
 
 // ───────── 相簿分享連結 ─────────
