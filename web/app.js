@@ -116,8 +116,8 @@ function fmtDate(s) {
   const diff = (day(now) - day(d)) / 864e5;
   if (diff === 0) return '今天 ' + hm;
   if (diff === 1) return '昨天 ' + hm;
-  if (d.getFullYear() === now.getFullYear()) return `${d.getMonth() + 1}月${d.getDate()}日`;
-  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
+  if (d.getFullYear() === now.getFullYear()) return d.toLocaleDateString('zh-TW', {month:'short',day:'numeric'});
+  return d.toLocaleDateString('zh-TW', {year:'numeric',month:'numeric',day:'numeric'});
 }
 const vpath = (parts) => '/' + parts.join('/');
 const fileUrl = (parts, dl) => '/f/' + parts.map(encodeURIComponent).join('/') + (dl ? '?dl=1' : '');
@@ -289,10 +289,13 @@ function go(hash) {
 addEventListener('hashchange', route);
 
 function route() {
+  $('#cloudPreviewDialog')?.close();
+  clearInterval(Cloud.backupTimer);
   const h = decodeURIComponent(location.hash.slice(1) || '/files');
   const [, tab, ...rest] = h.split('/');
   S.tab = tab === 'cloud' ? 'cloud' : tab === 'backup' ? 'photos' : ['files', 'photos', 'connect', 'settings'].includes(tab) ? tab : 'files';
-  document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.tab === (S.tab === 'cloud' ? 'files' : S.tab)));
+  if(S.tab==='cloud')Cloud.mode=rest[0]==='photos'?'photos':'files';
+  document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.tab === (S.tab === 'cloud' ? Cloud.mode : S.tab)));
   exitSelect(false);
   clearInterval(devicesTimer);
   scrollTo(0, 0);
@@ -444,16 +447,18 @@ function visibleEntries() {
 
 
 // ── 雲端儲存空間（v0.13.0 原生 API / 本機掛載，電腦管理員專用） ──
-const Cloud = { provider:'google', trail:[], files:[], page:'', busy:false, seq:0 };
+const Cloud = { provider:'google', trail:[], files:[], page:'', busy:false, seq:0, authUrl:'', layout:'grid', mode:'files', backupTimer:0 };
 const cloudBase = '/api/admin/cloud';
 const cloudHere = () => location.hash.startsWith('#/cloud');
 const cloudParent = () => Cloud.trail.at(-1)?.id || '';
 const cloudQuery = (data) => new URLSearchParams(data).toString();
 function cloudLink(id) { return /^[A-Za-z0-9_-]{1,256}$/.test(id) ? 'https://drive.google.com/open?id=' + encodeURIComponent(id) : null; }
-function cloudReset() { Cloud.trail=[]; Cloud.files=[]; Cloud.page=''; }
+function cloudReset() { $('#cloudPreviewDialog')?.close(); Cloud.trail=[]; Cloud.files=[]; Cloud.page=''; }
 async function renderCloud() {
   const seq=++Cloud.seq;
-  setNav({title:'Google Drive',back:{label:'檔案',run:()=>go('#/files')}});
+  clearInterval(Cloud.backupTimer);
+  const album=Cloud.mode==='photos';
+  setNav({title:album?'雲端與磁碟相簿':'雲端與磁碟',back:{label:album?'相簿':'檔案',run:()=>go(album?'#/photos':'#/files')}});
   if (!S.me?.local || !S.me?.admin) {
     view().innerHTML='<div class="empty"><b>僅限電腦本機管理員</b>雲端權限需由電腦端管理。</div>';return;
   }
@@ -461,25 +466,28 @@ async function renderCloud() {
   let d;
   try { d=await api('GET',cloudBase); } catch(e) { if(cloudHere())view().innerHTML='<div class="empty">'+esc(e.message)+'</div>';return; }
   if(!cloudHere()||seq!==Cloud.seq)return;
+  if(!d.pending)Cloud.authUrl='';
   const connected=Cloud.provider==='google'?d.connected:!!d.mount;
   view().innerHTML=`
     <div class="cloud-tabs" role="group" aria-label="連線方式">
       <button id="cloudGoogle" aria-pressed="${Cloud.provider==='google'}">Google Drive API</button>
-      <button id="cloudMount" aria-pressed="${Cloud.provider==='mount'}">本機掛載</button>
+      <button id="cloudMount" aria-pressed="${Cloud.provider==='mount'}">本機／外接硬碟</button>
     </div>
     ${Cloud.provider==='google' ?
-      (d.connected ? `<div class="group"><div class="row has-icon"><span class="ic ic-green">${I.user}</span><div class="grow"><div class="name">${esc(d.email||'Google Drive')}</div><div class="sub">已連線・本次執行期間有效</div></div><button class="link" id="cloudDisconnect">中斷</button></div></div>`
-      : d.pending ? `<div class="group"><div class="row"><div class="grow">等待 Google 授權<div class="sub">請到系統瀏覽器完成登入，再回這裡。</div></div><button class="link" id="cloudDisconnect">取消</button></div></div>`
-      : `<div class="group"><div class="cloud-connect"><h2>連接 Google 帳號</h2><p class="sub">目前為開發預覽，需要 Google Cloud Console 建立桌面 OAuth 憑證，並啟用 Drive API。</p>
-      <form id="cloudLogin" autocomplete="off"><label>OAuth Client ID<input id="cloudClientId" type="text" required autocomplete="off" placeholder="…apps.googleusercontent.com"></label>
-      <label>OAuth Client Secret<input id="cloudSecret" type="password" autocomplete="off" placeholder="若你的桌面憑證有此欄位"></label>
-      <button class="btn" type="submit">在瀏覽器登入 Google</button></form></div></div>
-      <div class="section-foot">只讀寫 HomeDrop 建立或已授權給 HomeDrop 的檔案。憑證只留在本次執行記憶體，不會存進設定檔。<br>不能瀏覽整個私人 Google Drive；若需完整檔案瀏覽，請用本機掛載。</div>`)
-      : `<div class="group"><div class="row has-icon"><span class="ic ic-folder">${I.folder}</span><div class="grow"><div class="name">${d.mount?'已掛載資料夾':'尚未選擇資料夾'}</div><div class="sub">${esc(d.mount||'選擇 Google Drive 桌面版的 My Drive 或任一已掛載資料夾')}</div></div><button class="link" id="cloudPick">選擇</button>${d.mount?'<button class="link" id="cloudUnmount">卸除</button>':''}</div></div><div class="section-foot">使用作業系統已掛載的磁碟或資料夾，是否同步至雲端由 Google Drive 桌面版負責。HomeDrop 不會自動將此資料夾分享給其他使用者。</div>`}
+      (d.connected ? `<div class="group"><div class="row has-icon"><span class="ic ic-green">${I.user}</span><div class="grow"><div class="name">${esc(d.email||'Google Drive')}</div><div class="sub">已連線・${d.remembered?'已記憶登入':'本次執行期間有效'}</div></div><button class="link" id="cloudDisconnect">${d.remembered?'中斷並忘記':'中斷'}</button></div></div>`
+      : d.pending ? `<div class="group"><div class="row"><div class="grow">${d.remembered?'正在恢復 Google 登入':'等待 Google 授權'}<div class="sub">${d.remembered?'可能需要允許 macOS 鑰匙圈讀取。':'請到系統瀏覽器完成登入，再回這裡。'}${Cloud.authUrl?`<br><a class="link" href="${esc(Cloud.authUrl)}" target="_blank" rel="noopener noreferrer">開啟 Google 授權頁面</a>`:''}</div></div><button class="link" id="cloudDisconnect">取消</button></div></div>`
+      : `<div class="group"><div class="cloud-connect"><h2>連接 Google Drive</h2><p class="sub">選擇你的 Google 帳號並授權，即可在 HomeDrop 上傳及管理檔案。</p>
+      <form id="cloudLogin" autocomplete="off">${d.oauth_ready?'':`<p class="sub">此安裝包未附 Google 登入憑證。可使用自己的桌面 OAuth 憑證，或選擇本機／外接硬碟。</p><label>OAuth Client ID<input id="cloudClientId" type="text" required autocomplete="off" placeholder="…apps.googleusercontent.com"></label><label>OAuth Client Secret<input id="cloudSecret" type="password" autocomplete="off"></label>`}
+      ${d.remember_available&&!d.remembered?'<label class="cloud-backup-check"><input type="checkbox" id="cloudRemember"> 在這台 Mac 記住登入（使用系統鑰匙圈）</label>':''}
+      <button class="btn" type="submit" ${d.remembered?'disabled':''}>連接 Google Drive</button>${d.remembered?'<button class="btn gray" type="button" id="cloudDisconnect">清除登入記憶</button>':''}</form></div></div>
+      <div class="section-foot">只讀寫 HomeDrop 建立或已授權給 HomeDrop 的檔案，可選擇記住登入，或在程式結束時清除授權。Google 可能要求重新登入。<br>若需瀏覽完整 Google Drive，請用本機掛載。</div>`)
+      : `<div class="group"><div class="row has-icon"><span class="ic ic-folder">${I.folder}</span><div class="grow"><div class="name">${d.mount?'已掛載資料夾':'尚未選擇資料夾'}</div><div class="sub">${esc(d.mount||'選擇本機資料夾、外接硬碟，或 Google Drive 桌面版 My Drive')}</div></div><button class="link" id="cloudPick">選擇</button>${d.mount?'<button class="link" id="cloudUnmount">卸除</button>':''}</div></div><div class="section-foot">直接讀寫所選資料夾，不會複製相簿檔案或變更分享權限。若選擇 Google Drive 桌面版資料夾，同步由 Google Drive 負責。</div>`}
     ${d.error&&Cloud.provider==='google'?`<div class="section-foot" role="alert" style="color:var(--red)">${esc(d.error)}</div>`:''}
     ${connected?`<div class="cloud-tools"><div class="cloud-crumb"><button class="link" id="cloudRoot">根目錄</button><span>${Cloud.trail.map(x=>esc(x.name)).join(' / ')}</span></div>
     <div class="cloud-buttons"><button class="btn gray" id="cloudNewFolder">新增資料夾</button><button class="btn" id="cloudUpload">上傳檔案</button></div></div>
-    <input type="file" id="cloudFiles" multiple hidden><div id="cloudProgress" class="section-foot" role="status"></div><div id="cloudList"><div class="spinner"></div></div>`:''}`;
+    <div class="cloud-mode-switch" role="group" aria-label="儲存來源檢視"><button id="cloudFileMode" aria-pressed="${!album}">檔案</button><button id="cloudPhotoMode" aria-pressed="${album}">相簿</button></div>
+    <div class="cloud-view-switch" role="group" aria-label="檔案顯示方式"><button id="cloudGrid" aria-pressed="${Cloud.layout==='grid'}">縮圖</button><button id="cloudRows" aria-pressed="${Cloud.layout==='list'}">列表</button></div>
+    <input type="file" id="cloudFiles" multiple hidden><div id="cloudProgress" class="section-foot" role="status"></div><div id="cloudList"><div class="spinner"></div></div>${Cloud.provider==='google'&&S.me.pro?'<div id="cloudBackupCard"></div>':''}`:''}`;
   $('#cloudGoogle').onclick=()=>{if(Cloud.provider!=='google'){Cloud.provider='google';cloudReset();renderCloud()}};
   $('#cloudMount').onclick=()=>{if(Cloud.provider!=='mount'){Cloud.provider='mount';cloudReset();renderCloud()}};
   const login=$('#cloudLogin');
@@ -487,8 +495,9 @@ async function renderCloud() {
     e.preventDefault();
     const btn=$('button',login);btn.disabled=true;
     try{
-      await api('POST',cloudBase+'/connect',{client_id:$('#cloudClientId').value.trim(),client_secret:$('#cloudSecret').value});
-      $('#cloudSecret').value='';toast('請在系統瀏覽器登入');renderCloud();
+      const result=await api('POST',cloudBase+'/connect',d.oauth_ready?{remember:!!$('#cloudRemember')?.checked}:{client_id:$('#cloudClientId').value.trim(),client_secret:$('#cloudSecret').value});
+      Cloud.authUrl=typeof result?.auth_url==='string'&&result.auth_url.startsWith('https://accounts.google.com/o/oauth2/v2/auth?')?result.auth_url:'';
+      if($('#cloudSecret'))$('#cloudSecret').value='';toast('請在系統瀏覽器登入');renderCloud();
     }catch(e){fail(e);btn.disabled=false;}
   };
   if(d.pending&&Cloud.provider==='google'){clearInterval(devicesTimer);devicesTimer=setInterval(()=>{if(cloudHere())renderCloud();else clearInterval(devicesTimer)},2000);}
@@ -497,6 +506,8 @@ async function renderCloud() {
   if($('#cloudPick'))$('#cloudPick').onclick=async()=>{try{await api('POST',cloudBase+'/mount');cloudReset();renderCloud()}catch(e){fail(e)}};
   if($('#cloudUnmount'))$('#cloudUnmount').onclick=async()=>{try{await api('POST',cloudBase+'/unmount');cloudReset();renderCloud()}catch(e){fail(e)}};
   if(!connected)return;
+  $('#cloudFileMode').onclick=()=>go('#/cloud');
+  $('#cloudPhotoMode').onclick=()=>go('#/cloud/photos');
   $('#cloudRoot').onclick=()=>{cloudReset();renderCloud()};
   $('#cloudNewFolder').onclick=()=>prompt2('新增雲端資料夾','資料夾名稱','',async name=>{
     await api('POST',cloudBase+'/mkdir',{provider:Cloud.provider,parent:cloudParent(),name:name.trim()});renderCloud();
@@ -504,11 +515,14 @@ async function renderCloud() {
   $('#cloudUpload').disabled=Cloud.busy;
   $('#cloudUpload').onclick=()=>$('#cloudFiles').click();
   $('#cloudFiles').onchange=e=>cloudUpload([...e.target.files]);
+  $('#cloudGrid').onclick=()=>{Cloud.layout='grid';cloudRenderFiles(Cloud.provider)};
+  $('#cloudRows').onclick=()=>{Cloud.layout='list';cloudRenderFiles(Cloud.provider)};
   if(Cloud.trail.length) {
     const btn=document.createElement('button');btn.className='link';btn.textContent='返回上層';
     btn.onclick=()=>{Cloud.trail.pop();renderCloud()};$('.cloud-crumb').prepend(btn);
   }
   await cloudList(false,seq);
+  if($('#cloudBackupCard'))cloudBackupRefresh(seq);
 }
 async function cloudList(next,seq=Cloud.seq) {
   const parent=cloudParent(), provider=Cloud.provider;
@@ -516,25 +530,69 @@ async function cloudList(next,seq=Cloud.seq) {
     const d=await api('GET',cloudBase+'/list?'+cloudQuery({provider,parent,page:next?Cloud.page:''}));
     if(!cloudHere()||seq!==Cloud.seq||provider!==Cloud.provider||parent!==cloudParent())return;
     Cloud.files=next?Cloud.files.concat(d.files||[]):d.files||[];Cloud.page=d.nextPageToken||'';
-    const files=Cloud.files;
-    const list=$('#cloudList');if(!list)return;
-    list.innerHTML=files.length?`<div class="group">${files.map((f,i)=>{
-      const k=kindOf({name:f.name,dir:f.dir});const sub=f.dir?'資料夾':f.size==null?'Google 文件':fmtSize(Number(f.size)||0);
-      return `<div class="row file"><span class="ic ic-${k}">${I[k]}</span><button class="grow cloud-file" data-cloud-item="${i}"><div class="name">${esc(f.name)}</div><div class="sub">${esc(sub)}</div></button>${f.dir?I.chev:`<button class="more" aria-label="檔案操作" data-cloud-more="${i}">${I.more}</button>`}</div>`;
-    }).join('')}</div>`:'<div class="empty"><b>這裡沒有檔案</b>可以新增資料夾或上傳檔案。</div>';
-    if(Cloud.page){list.insertAdjacentHTML('beforeend','<button class="btn gray" id="cloudMore">載入更多</button>');$('#cloudMore').onclick=()=>cloudList(true)}
-    const open=f=>{if(f.dir){Cloud.trail.push({id:f.id,name:f.name});renderCloud()}else cloudFileActions(f,provider)};
-    list.querySelectorAll('[data-cloud-item]').forEach(b=>b.onclick=()=>open(files[Number(b.dataset.cloudItem)]));
-    list.querySelectorAll('[data-cloud-more]').forEach(b=>b.onclick=()=>cloudFileActions(files[Number(b.dataset.cloudMore)],provider));
+    cloudRenderFiles(provider);
   } catch(e){if(cloudHere()&&seq===Cloud.seq&&$('#cloudList'))$('#cloudList').innerHTML='<div class="empty"><b>無法讀取檔案</b>'+esc(e.message)+'</div>'}
 }
+function cloudIsPhoto(f) {
+  return !f.dir && (/^image\/(jpeg|png|webp|gif|heic|heif|avif|tiff|bmp)$/i.test(f.mimeType||'') || /\.(jpe?g|jpe|png|webp|gif|heic|heif|avif|tiff?|bmp|dng|cr2|cr3|nef|arw|raf|orf|rw2)$/i.test(f.name));
+}
+function cloudIsVideo(f){return !f.dir&&(/^video\//i.test(f.mimeType||'')||/\.(mp4|mov|m4v|3gp|mkv|webm|avi|mts|m2ts)$/i.test(f.name));}
+function cloudPreviewUrl(f,provider,large=false) {
+  return cloudBase+'/preview?'+cloudQuery({provider,id:f.id,large:large?'true':'false'});
+}
+function cloudRenderFiles(provider) {
+  const files=Cloud.mode==='photos'?Cloud.files.filter(f=>f.dir||cloudIsPhoto(f)||cloudIsVideo(f)):Cloud.files, list=$('#cloudList');if(!list)return;
+  const grid=Cloud.layout==='grid';
+  $('#cloudGrid')?.setAttribute('aria-pressed',String(grid));
+  $('#cloudRows')?.setAttribute('aria-pressed',String(!grid));
+  list.innerHTML=files.length?`<div class="${grid?'cloud-grid':'group'}">${files.map((f,i)=>{
+    const k=cloudIsVideo(f)?'video':kindOf({name:f.name,dir:f.dir}), sub=f.dir?'資料夾':f.size==null?'Google 文件':fmtSize(Number(f.size)||0);
+    const photo=cloudIsPhoto(f);
+    const icon=`<span class="ic ic-${photo?'image':k} cloud-thumb">${I[photo?'image':k]}${photo?`<img loading="lazy" decoding="async" src="${esc(cloudPreviewUrl(f,provider))}" alt="">`:''}</span>`;
+    return `<div class="${grid?'cloud-tile':'row file'}">${grid?`<button class="cloud-tile-open" data-cloud-item="${i}" aria-label="${esc(f.name)}">${icon}<div class="name">${esc(f.name)}</div><div class="sub">${esc(sub)}</div></button>`:`${icon}<button class="grow cloud-file" data-cloud-item="${i}"><div class="name">${esc(f.name)}</div><div class="sub">${esc(sub)}</div></button>`}${f.dir?(grid?'':I.chev):`<button class="more" aria-label="檔案操作" data-cloud-more="${i}">${I.more}</button>`}</div>`;
+  }).join('')}</div>`:(Cloud.mode==='photos'?'<div class="empty"><b>這裡沒有照片或影片</b>可以切換檔案檢視或載入更多。</div>':'<div class="empty"><b>這裡沒有檔案</b>可以新增資料夾或上傳檔案。</div>');
+  list.querySelectorAll('.cloud-thumb img').forEach(img=>{img.onerror=()=>img.hidden=true; if(img.complete&&!img.naturalWidth)img.hidden=true;});
+  if(Cloud.page){list.insertAdjacentHTML('beforeend','<button class="btn gray" id="cloudMore">載入更多</button>');$('#cloudMore').onclick=()=>cloudList(true)}
+  const open=f=>{if(f.dir){Cloud.trail.push({id:f.id,name:f.name});renderCloud()}else if(cloudIsPhoto(f))cloudPhotoViewer(f,provider);else cloudFileActions(f,provider)};
+  list.querySelectorAll('[data-cloud-item]').forEach(b=>b.onclick=()=>open(files[Number(b.dataset.cloudItem)]));
+  list.querySelectorAll('[data-cloud-more]').forEach(b=>b.onclick=()=>cloudFileActions(files[Number(b.dataset.cloudMore)],provider));
+}
+function cloudPhotoViewer(f,provider) {
+  $('#cloudPreviewDialog')?.close();
+  const photos=Cloud.files.filter(cloudIsPhoto);
+  let index=photos.findIndex(x=>x.id===f.id);
+  if(index<0)return;
+  const dialog=document.createElement('dialog');dialog.id='cloudPreviewDialog';dialog.className='cloud-preview-dialog';
+  dialog.setAttribute('aria-label','照片預覽');
+  dialog.innerHTML=`<header><div class="cloud-preview-title"><strong></strong><small></small></div><button class="cloud-close" aria-label="關閉預覽">✕</button></header><div class="cloud-preview-stage"><button class="cloud-prev" aria-label="上一張">${I.back}</button><div class="cloud-preview-image"></div><button class="cloud-next" aria-label="下一張">${I.fwd}</button></div><footer><button class="cloud-save">${I.download} 下載原始檔</button></footer>`;
+  document.body.appendChild(dialog);
+  const draw=()=>{
+    const photo=photos[index];$('.cloud-preview-title strong',dialog).textContent=photo.name;$('.cloud-preview-title small',dialog).textContent=(index+1)+' / '+photos.length;
+    $('.cloud-prev',dialog).disabled=index===0;$('.cloud-next',dialog).disabled=index===photos.length-1;
+    const holder=$('.cloud-preview-image',dialog);holder.innerHTML='<div class="cloud-preview-state">讀取照片中…</div>';
+    const img=new Image();img.alt=photo.name;img.decoding='async';
+    img.onload=()=>{if(holder.contains(img))$('.cloud-preview-state',holder)?.remove()};
+    img.onerror=()=>{if(holder.contains(img)){img.remove();const state=$('.cloud-preview-state',holder);if(state)state.textContent='無法預覽這張照片，請下載原始檔。'}};
+    holder.appendChild(img);img.src=cloudPreviewUrl(photo,provider,true);
+    $('.cloud-save',dialog).onclick=()=>cloudDownload(photo,provider);
+  };
+  const move=delta=>{if(index+delta>=0&&index+delta<photos.length){index+=delta;draw()}};
+  $('.cloud-prev',dialog).onclick=()=>move(-1);$('.cloud-next',dialog).onclick=()=>move(1);
+  $('.cloud-close',dialog).onclick=()=>dialog.close();
+  dialog.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();move(e.key==='ArrowLeft'?-1:1)}});
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  draw();dialog.showModal();
+}
+function cloudDownload(f,provider){
+  const a=document.createElement('a');a.href=cloudBase+'/download?'+cloudQuery({provider,id:f.id});a.download=f.name;document.body.appendChild(a);a.click();a.remove();
+}
+
 function cloudFileActions(f,provider){
   const link=provider==='google'?cloudLink(f.id):null;
   const nativeDoc=provider==='google'&&String(f.mimeType||'').startsWith('application/vnd.google-apps.');
   const actions=[];
-  if(!nativeDoc)actions.push({label:'下載檔案',icon:I.download,run:()=>{
-    const a=document.createElement('a');a.href=cloudBase+'/download?'+cloudQuery({provider,id:f.id});a.download=f.name;document.body.appendChild(a);a.click();a.remove();
-  }});
+  if(cloudIsPhoto(f))actions.push({label:'預覽照片',icon:I.eye,run:()=>cloudPhotoViewer(f,provider)});
+  if(!nativeDoc)actions.push({label:'下載檔案',icon:I.download,run:()=>cloudDownload(f,provider)});
   if(link){actions.push({label:'在 Google Drive 開啟',icon:I.shareOut,run:()=>window.open(link,'_blank','noopener')});actions.push({label:'複製原有連結（不變更分享權限）',icon:I.copy,run:()=>navigator.clipboard.writeText(link).then(()=>toast('已複製連結')).catch(fail)})}
   actionSheet(f.name,actions);
 }
@@ -559,6 +617,45 @@ async function cloudUpload(files){
   else if(cloudHere())renderCloud();
 }
 
+// Local administrator chooses a source and the currently viewed Drive folder.
+// No uploads begin until the user explicitly starts the job.
+async function cloudBackupRefresh(seq=Cloud.seq){
+  const card=$('#cloudBackupCard');if(!card||!cloudHere())return;
+  try{
+    const d=await api('GET',cloudBase+'/backup');
+    if(!cloudHere()||seq!==Cloud.seq||!document.body.contains(card))return;
+    const j=d.job, active=j&&(j.enabled||j.running), destination=Cloud.trail.map(x=>x.name).join(' / ')||'Google Drive 根目錄';
+    if(active){
+      card.innerHTML=`<div class="section-title">本機＋Google Drive 雙重備份</div><div class="group cloud-backup"><div class="name">${esc(j.share)} → Google Drive</div><div class="sub">${esc(j.account)} · ${esc(j.message)}</div><div class="cloud-backup-count">新增 ${j.uploaded} · 已略過 ${j.skipped} · 失敗 ${j.failed}</div><button class="btn gray" id="cloudBackupStop">${j.running?'停止後續備份':'停止自動備份'}</button></div>`;
+      $('#cloudBackupStop').onclick=async()=>{try{await api('POST',cloudBase+'/backup/stop',{});cloudBackupRefresh(seq)}catch(e){fail(e)}};
+      clearInterval(Cloud.backupTimer);Cloud.backupTimer=setInterval(()=>cloudBackupRefresh(seq),3000);return;
+    }
+    clearInterval(Cloud.backupTimer);
+    card.innerHTML=`<div class="section-title">本機＋Google Drive 雙重備份</div><div class="group cloud-backup"><div class="name">備份本機相簿</div><p class="sub">只複製指定分享中的照片與影片，保留本機原檔與資料夾結構。不會刪除或覆寫雲端檔案。</p>${j?`<div class="cloud-backup-count">${esc(j.message)} · 新增 ${j.uploaded} · 略過 ${j.skipped} · 失敗 ${j.failed}</div>`:''}
+    <label>來源分享<select id="cloudBackupSource">${(d.shares||[]).map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select></label>
+    <div class="sub">目的：${esc(destination)}（自動建立 HomeDrop 備份資料夾）</div><label class="cloud-backup-check"><input type="checkbox" id="cloudBackupAuto"> 每 5 分鐘自動備份新照片（本次登入期間）</label>
+    <button class="btn" id="cloudBackupStart" ${d.shares?.length?'':'disabled'}>開始雙重備份</button>${d.shares?.length?'':'<div class="sub">請先在設定新增本機或外接硬碟分享。</div>'}</div>`;
+    $('#cloudBackupStart').onclick=()=>{
+      const share=$('#cloudBackupSource').value, automatic=$('#cloudBackupAuto').checked, parent=cloudParent();
+      if(!share)return;
+      confirmSheet('將「'+share+'」內的照片與影片複製到「'+destination+'」？'+(automatic?' 本次登入期間每 5 分鐘檢查新檔。':''),'開始備份',async()=>{
+        try{await api('POST',cloudBase+'/backup',{share,parent,automatic});cloudBackupRefresh(seq)}catch(e){fail(e)}
+      });
+    };
+  }catch(e){if(document.body.contains(card))card.innerHTML='<div class="section-foot">'+esc(e.message)+'</div>'}
+}
+function openStorage(provider,mode){
+  if(Cloud.provider!==provider){Cloud.provider=provider;cloudReset();}
+  const hash=mode==='photos'?'#/cloud/photos':'#/cloud';
+  if(location.hash===hash)renderCloud();else go(hash);
+}
+function storageSources(mode){
+  if(!S.me.local||!S.me.admin)return '';
+  return `<div class="section-title">其他儲存來源</div><div class="group"><button class="row has-icon" data-storage="google"><span class="ic ic-blue">${I.drive}</span><div class="grow">Google Drive<div class="sub">同一雲端資料夾</div></div>${I.chev}</button><button class="row has-icon" data-storage="mount"><span class="ic ic-purple">${I.folder}</span><div class="grow">本機／外接硬碟<div class="sub">選擇掛載資料夾</div></div>${I.chev}</button></div>`;
+}
+function bindStorageSources(mode){
+  view().querySelectorAll('[data-storage]').forEach(b=>b.onclick=()=>openStorage(b.dataset.storage,mode));
+}
 async function renderFiles() {
   if (!S.me.signed_in && !S.me.guest) return showLogin();
   if (S.path.length === 0) return renderShares();
@@ -782,10 +879,70 @@ function deepSearch(scope) {
   }, 300);
 }
 
+function homeDashboard() {
+  const local = S.me.local && S.me.admin;
+  const setup = local && (!S.shares.length || localStorage.hdWelcomeDismissed !== '1');
+  const shortcut = (hash, icon, title, detail) => `<button class="home-tile" data-home="${hash}"><span class="ic ic-green">${icon}</span><span><b>${title}</b><small>${detail}</small></span></button>`;
+  return `<section class="home-dashboard">
+    ${setup ? `<div class="home-welcome"><div><h2>開始使用 HomeDrop</h2><p>設定分享資料夾，再用手機連接你的電腦。</p></div><button class="link" id="homeDismiss" aria-label="關閉入門提示">關閉</button>
+    <div class="home-steps"><button data-home="#/settings">${S.shares.length?'✓':'＋'} 設定分享資料夾</button><button data-home="#/connect">連接手機</button><button data-home="#/backup">備份照片</button></div></div>` : ''}
+    <div class="section-title">常用功能</div><div class="home-shortcuts">
+    ${shortcut('#/connect',I.copy,'連接裝置','手機、平板與電腦')}
+    ${shortcut('#/backup',I.image,'備份照片','保留原始照片')}
+    ${shortcut('#/photos',I.image,'瀏覽相簿','依日期整理')}
+    ${local ? shortcut('#/cloud',I.folder,'雲端與硬碟','管理儲存來源')+shortcut('#/settings/storage',I.folder,'硬碟空間','查看剩餘容量')+shortcut('#/settings/trash',I.folder,'垃圾桶','找回誤刪檔案')+shortcut('#/settings',I.user,'家庭帳號','管理使用者與分享') : ''}
+    </div>
+    ${local ? '<div class="section-title">目前狀態</div><div class="group" id="homeStatus"><div class="row sub">正在取得狀態…</div></div>':''}
+  </section>`;
+}
+function bindHomeDashboard(){
+  const panel=$('.home-dashboard');if(!panel)return;
+  panel.querySelectorAll('[data-home]').forEach(b=>b.onclick=()=>go(b.dataset.home));
+  if($('#homeDismiss'))$('#homeDismiss').onclick=()=>{localStorage.hdWelcomeDismissed='1';$('.home-welcome')?.remove()};
+  const box=$('#homeStatus');if(!box)return;
+  const request=async(path)=>{try{return await api('GET',path)}catch{return null}};
+  Promise.all([request('/api/admin/home'),request('/api/admin/devices'),request(cloudBase),S.me.pro?request(cloudBase+'/backup'):null]).then(([disk,devices,cloud,backup])=>{
+    if(!document.body.contains(box))return;
+    const row=(title,detail,hash)=>`<button class="row" data-href="${hash}"><div class="grow"><div class="name">${esc(title)}</div><div class="sub">${esc(detail)}</div></div>${I.chev}</button>`;
+    const volumes=disk?.volumes||[];
+    const diskText=volumes.length?volumes.map(v=>v.name+'：剩餘 '+fmtSize(v.free)+(v.low?'（空間不足）':'')).join(' · '):disk?'尚未設定分享資料夾':'暫時無法讀取';
+    const j=backup?.job;
+    box.innerHTML=row('分享與空間',diskText,'#/settings/storage')+
+      row('已連線裝置',devices?devices.devices.filter(d=>d.online).length+' 台在線':'暫時無法讀取','#/settings/devices')+
+      row('Google Drive',cloud?(cloud.connected?'已連線 · '+(cloud.email||'Google Drive'):cloud.pending?'等待授權':'尚未連線'):'暫時無法讀取','#/cloud')+
+      (S.me.pro?row('雙重備份',j?j.message+' · 新增 '+j.uploaded+' · 失敗 '+j.failed:'尚未設定','#/cloud'):'');
+    box.querySelectorAll('[data-href]').forEach(b=>b.onclick=()=>go(b.dataset.href));
+  });
+}
+
 function renderSharesSearch() {
   if (!S.search.trim()) return renderShares();
-  view().innerHTML = '<div id="deep"></div>';
+  const local=S.me.local&&S.me.admin;
+  view().innerHTML = '<div id="deep"></div>'+(local?'<div class="section-title">其他儲存空間</div><div class="group cloud-backup"><p class="sub">同時搜尋已掛載硬碟及 Google Drive 授權檔案。搜尋文字會送給 Google（僅在已登入時）。</p><button class="btn" id="searchCloud">搜尋其他儲存空間</button></div><div id="searchCloudResults"></div>':'');
   deepSearch('');
+  if($('#searchCloud'))$('#searchCloud').onclick=()=>unifiedCloudSearch(S.search.trim(),$('#searchCloudResults'),$('#searchCloud'));
+}
+async function unifiedCloudSearch(q,box,btn){
+  if(!q||!box)return;
+  btn.disabled=true;box.innerHTML='<div class="spinner"></div>';
+  try{
+    const status=await api('GET',cloudBase);
+    const providers=[['mount','本機／外接硬碟',!!status.mount],['google','Google Drive',status.connected]];
+    const rows=await Promise.all(providers.map(async([provider,title,ready])=>{
+      if(!ready)return {provider,title,ready:false};
+      try{return {provider,title,ready:true,...await api('GET',cloudBase+'/search?'+cloudQuery({provider,q}))}}
+      catch(e){return {provider,title,ready:true,error:e.message}}
+    }));
+    if(!box.isConnected)return;
+    box.innerHTML=rows.map((r,k)=>`<div class="section-title">${esc(r.title)}</div><div class="group">${!r.ready?'<div class="row sub">尚未連接此來源</div>':r.error?`<div class="row sub">${esc(r.error)}</div>`:r.files?.length?r.files.map((f,i)=>`<button class="row has-icon" data-search-provider="${k}" data-result="${i}"><span class="ic ic-folder">${f.dir?I.folder:cloudIsPhoto(f)?I.image:I.file}</span><div class="grow"><div class="name">${esc(f.name)}</div><div class="sub">${esc(r.provider==='mount'?f.id:(f.dir?'資料夾':f.size?fmtSize(+f.size):'Google Drive 檔案'))}</div></div>${I.chev}</button>`).join(''):'<div class="row sub">沒有找到</div>'}</div>${r.partial?'<div class="section-foot">只顯示部分結果，請縮小搜尋範圍。</div>':''}`).join('');
+    box.querySelectorAll('[data-search-provider]').forEach(b=>b.onclick=()=>{
+      const r=rows[+b.dataset.searchProvider],f=r.files[+b.dataset.result];
+      if(f.dir){Cloud.provider=r.provider;cloudReset();Cloud.trail=[{id:f.id,name:f.name}];go('#/cloud')}
+      else if(cloudIsPhoto(f)){Cloud.files=r.files;cloudPhotoViewer(f,r.provider)}
+      else cloudFileActions(f,r.provider);
+    });
+  }catch(e){if(box.isConnected)box.textContent=e.message}
+  finally{btn.disabled=false}
 }
 
 async function renderShares() {
@@ -804,15 +961,18 @@ async function renderShares() {
   const favHtml = Prefs.fav.length ? `<div class="section-title">${I.star.replace('<svg', '<svg width="13" height="13" style="vertical-align:-1px;fill:var(--orange);stroke:var(--orange)"')} 我的最愛</div><div class="group">${prefRows(Prefs.fav, 'fv')}</div>` : '';
   const rcShow = Prefs.recent.slice(0, S.recentAll ? 30 : 5);
   const rcHtml = Prefs.recent.length ? `<div class="section-title" style="display:flex">最近使用<span style="flex:1"></span><button class="link" id="rcClear" style="font-size:13px;text-transform:none">清除</button></div><div class="group">${prefRows(rcShow, 'rc')}${Prefs.recent.length > 5 && !S.recentAll ? '<button class="row action" id="rcMore" style="justify-content:center">顯示全部</button>' : ''}</div>` : '';
-  view().innerHTML = favHtml + rcHtml + (S.shares.length
+  if(S.tab!=='files'||S.path.length)return;
+  if(S.search.trim())return renderSharesSearch();
+  view().innerHTML = homeDashboard() + favHtml + rcHtml + (S.shares.length
     ? `<div class="section-title">分享資料夾</div><div class="group">${S.shares
-        .map((s, i) => `<button class="row has-icon" data-i="${i}"><span class="ic ic-folder">${I.folder}</span><div class="grow"><div class="name">${esc(s.name)}</div>${s.ok ? '' : '<div class="sub" style="color:var(--red)">資料夾不存在</div>'}</div>${I.chev}</button>`)
+        .map((s, i) => `<button class="row has-icon" data-i="${i}"><span class="ic ic-folder">${I.folder}</span><div class="grow"><div class="name">${esc(s.name)}${s.private?' 🔒':''}</div>${s.ok ? '' : '<div class="sub" style="color:var(--red)">資料夾不存在</div>'}</div>${I.chev}</button>`)
         .join('')}</div><div class="section-foot">${esc(who)}</div>`
     : `<div class="empty">${I.emptyBox}<b>沒有可瀏覽的分享</b>${S.me.admin ? '到「設定」新增一個分享資料夾' : '請聯絡管理員'}</div>`);
   if (S.me.local && S.me.admin) {
-    view().insertAdjacentHTML('beforeend', `<div class="section-title">雲端與磁碟</div><div class="group"><button class="row has-icon" id="cloudOpen"><span class="ic ic-blue">${I.drive}</span><div class="grow">Google Drive<div class="sub">原生連線・本機掛載</div></div>${I.chev}</button></div>`);
-    $('#cloudOpen').onclick = () => go('#/cloud');
+    view().insertAdjacentHTML('beforeend',storageSources('files'));
+    bindStorageSources('files');
   }
+  bindHomeDashboard();
   view().querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => goPath([S.shares[+b.dataset.i].name])));
   view().querySelectorAll('[data-fv]').forEach((b) => {
     const it = Prefs.fav[+b.dataset.fv];
@@ -1183,6 +1343,7 @@ function viewer(files, cur, opts = {}) {
       </div>
       <div class="viewer-bottom">
         <button id="vdl" title="下載">${I.download}</button>
+        ${k==='image'?'<button id="vgps" title="照片拍攝位置" aria-label="照片拍攝位置">📍</button>':''}
         ${k === 'image' && images().length > 1 ? `<button id="vslide" title="投影片播放（空白鍵）">${I.play}</button>` : ''}
         ${k === 'image' && canRotate(e) ? `<button id="vrl" title="向左轉">${I.rotL}</button><button id="vrr" title="向右轉">${I.rotR}</button>` : ''}
         ${S.me.local && S.me.os === 'macos' ? `<button id="vad" title="AirDrop">${I.airdrop}</button>` : ''}
@@ -1193,6 +1354,15 @@ function viewer(files, cur, opts = {}) {
     $('.prev', v) && ($('.prev', v).onclick = () => step(-1));
     $('.next', v) && ($('.next', v).onclick = () => step(1));
     $('#vdl', v).onclick = () => download(parts);
+    if($('#vgps',v))$('#vgps',v).onclick=async()=>{
+      try{
+        const pos=await api('GET','/api/photos/location?path='+encodeURIComponent(vpath(parts)));
+        if(!v.isConnected)return;
+        if(pos.lat===null)return toast('原始照片沒有 GPS 位置資訊');
+        const gps=$('#vgps',v);if(!gps)return;gps.title='拍攝位置 '+pos.lat.toFixed(5)+', '+pos.lon.toFixed(5);
+        close(); actionSheet('照片拍攝位置 '+pos.lat.toFixed(5)+', '+pos.lon.toFixed(5),[{label:'在 Google 地圖開啟（傳送此位置）',run:()=>openPhotoMap(pos.lat,pos.lon)}]);
+      }catch(e){fail(e)}
+    };
     $('#vslide', v) && ($('#vslide', v).onclick = () => (slide ? stopSlide() : startSlide()));
     if (slide) $('.viewer-body', v).onclick = stopSlide;
     const rot = (cw) => async () => {
@@ -1872,7 +2042,7 @@ async function renderSettings() {
 
     <div class="section-title">分享資料夾</div>
     <div class="group">
-      ${A.shares.map((s, i) => `<button class="row has-icon" data-share="${i}"><span class="ic ic-folder">${I.folder}</span><div class="grow"><div class="name">${esc(s.name)}</div><div class="sub" ${s.ok ? '' : 'style="color:var(--red)"'}>${s.ok ? '' : '⚠ 不存在・'}${esc(s.path)}</div></div><span class="value">${s.guest && A.guest.enabled ? '訪客可見' : ''}</span>${I.chev}</button>`).join('')}
+      ${A.shares.map((s, i) => `<button class="row has-icon" data-share="${i}"><span class="ic ic-folder">${I.folder}</span><div class="grow"><div class="name">${esc(s.name)}</div><div class="sub" ${s.ok ? '' : 'style="color:var(--red)"'}>${s.ok ? '' : '⚠ 不存在・'}${esc(s.path)}</div></div><span class="value">${s.private?'私人 · '+(s.members?.length||0)+' 位成員':s.guest && A.guest.enabled ? '訪客可見' : ''}</span>${I.chev}</button>`).join('')}
       <button class="row action" id="addShare">${I.plus.replace('<svg', '<svg width="22" height="22"')} 新增分享資料夾</button>
     </div>
 
@@ -1901,7 +2071,7 @@ async function renderSettings() {
   if (up) up.onclick = proSheet;
   const pi = $('#proInfo');
   if (pi) {
-    api('GET', '/api/admin/license').then((l) => { const el = $('#proSub'); if (el && l.email) el.textContent = `${l.email}${l.expires ? '・' + new Date(l.expires * 1000).toLocaleDateString('zh-TW') + ' 到期' : '・永久授權'}`; }).catch(() => {});
+    api('GET', '/api/admin/license').then((l) => { const el = $('#proSub'); if (el && l.email) el.textContent = `${l.email}${l.online ? '・Gumroad 授權（連網驗證）' : l.expires ? '・' + new Date(l.expires * 1000).toLocaleDateString('zh-TW') + ' 到期' : '・永久授權'}`; }).catch(() => {});
     pi.onclick = () => actionSheet('HomeDrop Pro', [
       { label: '更換授權碼', icon: I.lock, run: enterLicense },
       { label: '移除這台電腦的授權', icon: I.trash, danger: true, run: () => confirmSheet('移除後 Pro 功能就不能用了（已設定密碼的連結仍然受保護）', '移除授權', async () => {
@@ -2517,11 +2687,12 @@ async function renderPhotos(parts) {
     // 沒指定：只有一個分享就直接開，多個就讓使用者選
     let shares;
     try { shares = (await api('GET', '/api/shares')).shares; } catch (e) { return fail(e); }
-    if (shares.length === 1) return go('#/photos/' + encodeURIComponent(shares[0].name));
+    if (shares.length === 1 && !(S.me.local&&S.me.admin)) return go('#/photos/' + encodeURIComponent(shares[0].name));
     setNav({ title: '相簿' });
     view().innerHTML = wbCard() + (shares.length
       ? `<div class="section-title">選擇要瀏覽的分享</div><div class="group">${shares.map((x) => `<button class="row has-icon" data-s="${esc(x.name)}"><span class="ic ic-green">${I.image}</span><div class="grow">${esc(x.name)}</div>${I.chev}</button>`).join('')}</div>`
       : `<div class="empty">${I.emptyBox}<b>沒有可瀏覽的分享</b></div>`);
+    view().insertAdjacentHTML('beforeend',storageSources('photos'));bindStorageSources('photos');
     wbBind();
     view().querySelectorAll('[data-s]').forEach((b) => (b.onclick = () => go('#/photos/' + encodeURIComponent(b.dataset.s))));
     return;
@@ -2530,20 +2701,21 @@ async function renderPhotos(parts) {
   const title = parts[parts.length - 1];
   const actions = [];
   if (S.canWrite || S.me.can_write) actions.push({ icon: I.shareOut, label: '建立分享連結', run: () => linkSheet(parts) });
-  const back = parts.length > 1 ? { label: parts[parts.length - 2], run: () => go('#/photos/' + parts.slice(0, -1).map(encodeURIComponent).join('/')) } : null;
+  const back = parts.length > 1 ? { label: parts[parts.length - 2], run: () => go('#/photos/' + parts.slice(0, -1).map(encodeURIComponent).join('/')) } : (S.me.local&&S.me.admin?{label:'相簿來源',run:()=>go('#/photos')}:null);
   setNav({ title, back, actions });
   view().innerHTML = '<div class="spinner"></div><div class="empty" style="padding-top:0">正在整理照片…第一次會比較久</div>';
   let d;
   try { d = await api('GET', '/api/photos?path=' + encodeURIComponent(vpath(parts))); } catch (e) { return fail(e); }
   if (S.tab !== 'photos' || S.photoPath !== parts) return;
-  const items = d.items.map((x) => ({ name: x.p.split('/').pop(), parts: [...parts, ...x.p.split('/')], t: x.t, v: x.v, size: x.s, dir: false }));
+  const allItems = d.items.map((x) => ({ name: x.p.split('/').pop(), parts: [...parts, ...x.p.split('/')], t: x.t, v: x.v, size: x.s, dir: false }));
+  let items = allItems;
   if (!items.length) {
     view().innerHTML = wbCard() + `<div class="empty">${I.image.replace('<svg', '<svg width="64" height="64" style="stroke-width:1.5;color:#c4c4c7"')}<b>這裡還沒有照片或影片</b>${S.canWrite || S.me.can_upload ? '到「檔案」上傳，或用上面的「備份照片」' : ''}</div>`;
     wbBind();
     return;
   }
   const nV = items.filter((x) => x.v).length;
-  view().innerHTML = wbCard() + `<div class="section-foot" style="margin:0 4px 10px">${items.length - nV} 張照片${nV ? `・${nV} 部影片` : ''}・依拍攝時間排列</div><div id="tl"></div><div id="more" style="height:40px"></div>`;
+  view().innerHTML = wbCard() + `<div class="photo-filter"><label>瀏覽方式<select id="photoFilter"><option value="all">所有照片與影片</option><option value="memory">歷年今日</option><option value="images">只顯示照片</option><option value="videos">只顯示影片</option></select></label><button class="btn gray" id="photoMap">照片地圖</button>${S.me.local&&S.me.admin&&S.me.pro?'<button class="btn gray" id="photoDuplicates">找重複照片</button>':''}</div><div id="duplicateResults"></div><div id="photoSummary" class="section-foot" style="margin:0 4px 10px">${items.length - nV} 張照片${nV ? `・${nV} 部影片` : ''}・依拍攝時間排列</div><div id="tl"></div><div id="more" style="height:40px"></div>`;
   wbBind();
   const tl = $('#tl');
   let shown = 0, lastMonth = '', grid = null;
@@ -2579,8 +2751,72 @@ async function renderPhotos(parts) {
   const moreObs = new IntersectionObserver((en) => en[0].isIntersecting && drawMore(), { rootMargin: '600px' });
   drawMore();
   moreObs.observe($('#more'));
+  $('#photoFilter').onchange=()=>{
+    const choice=$('#photoFilter').value, now=new Date();
+    items=allItems.filter(it=>{
+      const dt=new Date(it.t*1000);
+      return choice==='all'||choice==='images'&&!it.v||choice==='videos'&&it.v||
+        choice==='memory'&&dt.getFullYear()<now.getFullYear()&&dt.getMonth()===now.getMonth()&&dt.getDate()===now.getDate();
+    });
+    moreObs.disconnect();tl.innerHTML='';shown=0;lastMonth='';grid=null;
+    $('#photoSummary').textContent=items.length+' 個項目 · '+(choice==='memory'?'歷年同月同日':'依拍攝時間排列');
+    if(items.length){drawMore();moreObs.observe($('#more'));}
+    else tl.innerHTML='<div class="empty">這個分類目前沒有照片或影片</div>';
+  };
+  $('#photoMap').onclick=()=>showPhotoMap(parts,allItems);
+  if($('#photoDuplicates'))$('#photoDuplicates').onclick=async()=>{
+    const result=$('#duplicateResults'),btn=$('#photoDuplicates');
+    const mapBtn=$('#photoMap');if(mapBtn)mapBtn.disabled=true;
+    btn.disabled=true;result.innerHTML='<div class="group"><div class="row sub">正在比對照片內容，不會修改原始檔案…</div></div>';
+    try{
+      const d=await api('GET','/api/admin/photo-duplicates?path='+encodeURIComponent(vpath(parts)));
+      if(!document.body.contains(result))return;
+      result.innerHTML=`<div class="section-title">重複照片檢查</div><div class="section-foot">共找到 ${d.groups.length} 組完全相同的檔案。檢查不會刪除照片。${d.partial?' 本次為部分結果（檔案數、讀取限制或無法讀取）；可選較小的資料夾重試。':''}</div>`+
+        d.groups.map(g=>`<div class="group"><div class="row sub">${g.paths.length} 份 · 每份 ${fmtSize(g.size)}</div>${g.paths.map((p,i)=>`<button class="row duplicate-file" data-path="${esc(p)}"><span class="ic ic-image">${I.image}</span><div class="grow"><div class="name">${esc(p.split('/').pop())}</div><div class="sub">${esc(p)}</div></div>${I.chev}</button>`).join('')}</div>`).join('')+'<button class="btn gray" id="duplicateClose">關閉檢查結果</button>';
+      result.querySelectorAll('[data-path]').forEach(b=>b.onclick=()=>{
+        const it=allItems.find(x=>x.parts.join('/')===[...parts,...b.dataset.path.split('/')].join('/'));
+        if(it)viewer(allItems,it);
+        else toast('請重新開啟相簿後再檢視');
+      });
+      $('#duplicateClose').onclick=()=>{result.innerHTML=''};
+    }catch(e){if(document.body.contains(result))result.textContent=e.message;}
+    finally{btn.disabled=false;if(mapBtn)mapBtn.disabled=false;}
+  };
 }
 
+function openPhotoMap(lat,lon){
+  if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return;
+  window.open('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(lat+','+lon),'_blank','noopener,noreferrer');
+}
+async function showPhotoMap(parts,photos){
+  const btn=$('#photoMap');if(!btn)return;
+  btn.disabled=true;const dup=$('#photoDuplicates');if(dup)dup.disabled=true;
+  const result=$('#duplicateResults');result.innerHTML='<div class="group"><div class="row sub">正在讀取照片 GPS 位置…</div></div>';
+  try{
+    const d=await api('GET','/api/photos/map?path='+encodeURIComponent(vpath(parts)));
+    if(!result.isConnected)return;
+    const groups=new Map();
+    for(const it of d.items){if(!Number.isFinite(it.lat)||!Number.isFinite(it.lon))continue;const k=it.lat.toFixed(2)+','+it.lon.toFixed(2);if(!groups.has(k))groups.set(k,{lat:it.lat,lon:it.lon,items:[]});groups.get(k).items.push(it)}
+    const rows=[...groups.values()];
+    result.innerHTML=`<section class="location-panel"><div class="section-title">照片位置</div><p class="sub">找到 ${d.items.length} 張含 GPS 的照片，約 ${rows.length} 個位置。${d.partial?' 本次為部分結果；可選較小資料夾重試。':''} 經緯度在本機整理，點選 Google 地圖才會送出該位置。</p>${rows.length?'<div class="location-plot" id="locationPlot" aria-label="照片位置分布"></div><div id="locationSelected"></div><div class="group" id="locationList"></div>':'<div class="empty">沒有含 GPS 的照片</div>'}<button class="btn gray" id="locationClose">關閉照片地圖</button></section>`;
+    $('#locationClose').onclick=()=>result.innerHTML='';
+    if(!rows.length)return;
+    const plot=$('#locationPlot'),list=$('#locationList'),selected=$('#locationSelected');
+    const minLat=Math.min(...rows.map(x=>x.lat)),maxLat=Math.max(...rows.map(x=>x.lat)),minLon=Math.min(...rows.map(x=>x.lon)),maxLon=Math.max(...rows.map(x=>x.lon));
+    const select=(i)=>{
+      const g=rows[i];selected.innerHTML=`<div class="group"><div class="row"><div class="grow"><div class="name">${g.lat.toFixed(4)}, ${g.lon.toFixed(4)}</div><div class="sub">${g.items.length} 張照片</div></div><button class="link" id="externalMap">Google 地圖 ↗</button></div>${g.items.slice(0,30).map((it,k)=>`<button class="row" data-loc-photo="${k}"><div class="grow">${esc(it.p.split('/').pop())}</div>${I.chev}</button>`).join('')}</div>`;
+      $('#externalMap').onclick=()=>openPhotoMap(g.lat,g.lon);
+      selected.querySelectorAll('[data-loc-photo]').forEach(b=>b.onclick=()=>{const p=g.items[+b.dataset.locPhoto].p;const it=photos.find(x=>x.parts.join('/')===[...parts,...p.split('/')].join('/'));if(it)viewer(photos,it);else toast('請重新開啟相簿')});
+      plot.querySelectorAll('button').forEach((b,k)=>b.classList.toggle('selected',k===i));
+    };
+    rows.forEach((g,i)=>{
+      const dot=document.createElement('button');dot.type='button';dot.title=g.lat.toFixed(4)+', '+g.lon.toFixed(4);dot.textContent=g.items.length;dot.style.left=(maxLon===minLon?50:8+84*(g.lon-minLon)/(maxLon-minLon))+'%';dot.style.top=(maxLat===minLat?50:8+84*(maxLat-g.lat)/(maxLat-minLat))+'%';dot.onclick=()=>select(i);plot.appendChild(dot);
+    });
+    list.innerHTML=rows.map((g,i)=>`<button class="row" data-loc="${i}"><div class="grow">${g.lat.toFixed(4)}, ${g.lon.toFixed(4)}<div class="sub">${g.items.length} 張照片</div></div>${I.chev}</button>`).join('');
+    list.querySelectorAll('[data-loc]').forEach(b=>b.onclick=()=>select(+b.dataset.loc));select(0);
+  }catch(e){if(result.isConnected)result.textContent=e.message}
+  finally{btn.disabled=false;if(dup)dup.disabled=false}
+}
 // ───────── 分享連結 ─────────
 function linkSheet(parts) {
   const sh = formSheet('建立分享連結', `
@@ -2666,6 +2902,8 @@ function proSheet() {
     <div class="form-body">
       <div style="text-align:center;margin:6px 0 18px"><img src="/icon.svg" alt="" style="width:64px;height:64px;border-radius:15px"><div style="font-size:22px;font-weight:700;margin-top:8px">升級 HomeDrop Pro</div><div class="sub" style="color:var(--text2)">免費版的功能全部保留，Pro 再多這些：</div></div>
       <div class="group">
+        <div class="row has-icon"><span class="ic ic-green">${I.image}</span><div class="grow">相簿雙重備份<div class="sub">將指定本機相簿備份至 Google Drive，不刪除原檔</div></div></div>
+        <div class="row has-icon"><span class="ic ic-green">${I.image}</span><div class="grow">重複照片檢查<div class="sub">找出完全相同的照片，由你決定是否整理</div></div></div>
         <div class="row has-icon"><span class="ic ic-indigo">${I.drive}</span><div class="grow">外接硬碟自動備份<div class="sub">插上硬碟就自動備份，檔案改壞、刪錯都找得回舊版本</div></div></div>
         <div class="row has-icon"><span class="ic ic-indigo">${I.sync}</span><div class="grow">多台電腦資料夾同步<div class="sub">家裡和公司的電腦，指定的資料夾自動保持一樣</div></div></div>
         <div class="row has-icon"><span class="ic ic-indigo">${I.inbox}</span><div class="grow">收件連結<div class="sub">別人不用帳號就能傳檔案給你，例如收客戶資料、收作業、收活動照片</div></div></div>
@@ -2673,8 +2911,8 @@ function proSheet() {
         <div class="row has-icon"><span class="ic ic-teal">${I.download}</span><div class="grow">限制下載次數<div class="sub">下載完指定次數，連結自動失效</div></div></div>
         <div class="row has-icon"><span class="ic ic-pink">${I.phone}</span><div class="grow">有人下載時通知你<div class="sub">誰、什麼時候、下載了哪個檔案</div></div></div>
       </div>
-      <div class="section-foot" style="text-align:center;margin-top:12px">更多 Pro 功能陸續推出（出門在外也能連、手機 App 背景備份）</div>
-      <div class="group" style="margin-top:14px;padding:12px 16px;text-align:center;font-size:14px;color:var(--text2)">Pro 即將開放購買，敬請期待。</div>
+      <div class="section-foot" style="text-align:center;margin-top:12px">Gumroad 購買碼需要網路驗證；既有 HDPRO 離線授權與免費功能不受影響。</div>
+      <div class="group" style="margin-top:14px;padding:12px 16px;text-align:center;font-size:14px;color:var(--text2)"><a href="https://mic1491.github.io/homedrop/#pricing" target="_blank" rel="noopener">到官方網站查看購買方式</a>・已有有效授權碼可直接啟用。</div>
       ${S.me.admin ? `<div class="group" style="margin-top:20px"><button class="row action" id="pEnter" style="justify-content:center">${I.lock.replace('<svg', '<svg width="20" height="20"')} 我有授權碼</button></div>` : '<div class="section-foot" style="text-align:center">請聯絡管理員升級。</div>'}
     </div>`, 'form');
   $('.x', sh).onclick = closeSheet;
@@ -2684,8 +2922,8 @@ function proSheet() {
 
 function enterLicense() {
   formSheet('輸入授權碼', `
-    <div class="group" style="margin-top:8px"><div class="row"><input class="left" id="lk" placeholder="HDPRO-…" autocapitalize="off" autocorrect="off" spellcheck="false"></div></div>
-    <div class="section-foot">購買後會收到一組以 HDPRO- 開頭的授權碼，整段貼上即可。驗證不需要連網。</div>`, async (sh) => {
+    <div class="group" style="margin-top:8px"><div class="row"><input class="left" id="lk" placeholder="Gumroad / HDPRO 授權碼" autocapitalize="off" autocorrect="off" spellcheck="false"></div></div>
+    <div class="section-foot">貼上 Gumroad 收據或下載頁的完整授權碼；每次啟動需連網驗證，當次執行暫時斷線最多保留 24 小時。既有 HDPRO 授權仍可完全離線驗證。</div>`, async (sh) => {
     const r = await api('POST', '/api/admin/license', { key: $('#lk', sh).value.trim() });
     await loadMe();
     toast(`已啟用 Pro（${r.email}）`);
@@ -2928,6 +3166,18 @@ const HELP = [
     <li>「設定 → 連線中的裝置」可以看到誰連進來、封鎖可疑的裝置</li>
     <li>「設定 → 活動紀錄」可以查誰在什麼時候上傳、刪除了什麼</li>
   </ul>`],
+  ['Google Drive 與外接硬碟', `<ul class="steps">
+    <li>從檔案首頁或相簿的其他儲存來源，選擇 Google Drive 或本機掛載。</li>
+    <li>Google Drive API 只可讀寫 HomeDrop 已獲授權的檔案。若要瀏覽整個 Google Drive，請掛載 Google Drive 桌面版資料夾。</li>
+    <li>內建 OAuth 的 Mac 安裝包可選擇記住登入，授權憑證保存在 macOS 鑰匙圈；中斷並忘記會移除本機記憶。Google 仍可能要求重新登入。</li>
+    <li>檔案首頁搜尋後，按「搜尋其他儲存空間」會查詢已掛載硬碟及 Google Drive。Google 搜尋文字只有在你點選時才送給 Google。</li>
+    <li>Pro 可設定本機相簿雙重備份。程式結束後任務停止；請確認備份結果，不要把它當成唯一備份。</li>
+  </ul>`],
+  ['私人空間與照片整理', `<ul class="steps">
+    <li>設定 → 新增或編輯分享 → 開啟私人空間，指定家庭帳號。管理員仍可存取；禁止與其他分享重疊。既有公開連結及同步配對將取消。</li>
+    <li>相簿 → 照片地圖：從本機原始照片讀取 GPS，顯示位置分布；僅點選 Google 地圖時才傳送該位置。</li>
+    <li>歷年今日可找出過去同日的照片；Pro 的重複照片檢查只列出內容完全相同的照片，不會自動刪除。</li>
+  </ul>`],
   ['安全連線（HTTPS）', `<ul class="steps">
     <li>家用網路用一般連線即可；在公司或公共場所建議到「設定」開啟安全連線</li>
     <li>開啟後，每台裝置要<b>先安裝一次信任</b>：掃「連線」頁的設定 QR Code，照畫面操作</li>
@@ -3011,13 +3261,17 @@ function shareForm(s, A) {
     </div>
     <div class="group" style="margin-top:22px">
       <div class="row"><div class="grow">訪客看得到<div class="sub">${A.guest.enabled ? '' : '（目前訪客功能已關閉）'}</div></div>${sw('sg', s ? s.guest : true)}</div>
+      <div class="row"><div class="grow">私人空間<div class="sub">僅管理員與以下指定帳號可存取</div></div>${sw('sprivate', !!s?.private)}</div>
+      <div id="privateMembers" ${s?.private?'':'hidden'}><div class="section-foot">選擇家庭成員（管理員始終能存取）</div>${A.users.filter(u=>u.role!=='admin').map(u=>`<label class="row"><div class="grow">${esc(u.name)}</div><input type="checkbox" name="shareMember" value="${esc(u.name)}" ${s?.members?.includes(u.name)?'checked':''}></label>`).join('')||'<div class="row sub">請先在設定建立家庭帳號</div>'}<div class="section-foot">私人資料夾不得與其他分享重疊。開啟後會取消該分享既有公開連結及同步配對。</div></div>
     </div>
     ${isNew ? '' : '<div class="group" style="margin-top:28px"><button class="row danger" id="sdel">移除分享</button></div><div class="section-foot">移除分享不會刪除電腦上的檔案。</div>'}
   `, async (sh) => {
-    await api('POST', '/api/admin/share', { name: $('#sn', sh).value.trim(), path: $('#sp', sh).value.trim(), guest: $('#sg', sh).checked, old_name: s?.name });
+    await api('POST', '/api/admin/share', { name: $('#sn', sh).value.trim(), path: $('#sp', sh).value.trim(), guest: $('#sg', sh).checked, private: $('#sprivate',sh).checked, members: [...sh.querySelectorAll('[name=shareMember]:checked')].map(x=>x.value), old_name: s?.name });
     toast('已儲存');
     renderSettings();
   }, isNew ? '新增' : '儲存');
+  const syncPrivacy=()=>{const p=$('#sprivate',sh).checked;$('#privateMembers',sh).hidden=!p;$('#sg',sh).disabled=p;if(p)$('#sg',sh).checked=false;};
+  $('#sprivate',sh).onchange=syncPrivacy;syncPrivacy();
   const pick = $('#pick', sh);
   if (pick) pick.onclick = async () => {
     try {

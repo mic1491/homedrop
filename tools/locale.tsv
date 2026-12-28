@@ -1,0 +1,363 @@
+# zh-Hant	en	ja	zh-Hans	ko	de
+語言	Language	言語	语言	언어	Sprache
+跟隨系統	System default	システム設定	跟随系统	시스템 기본값	Systemstandard
+檔案	Files	ファイル	文件	파일	Dateien
+相簿	Albums	アルバム	相册	앨범	Alben
+連線	Connect	接続	连接	연결	Verbindung
+設定	Settings	設定	设置	설정	Einstellungen
+返回	Back	戻る	返回	뒤로	Zurück
+搜尋	Search	検索	搜索	검색	Suchen
+完成	Done	完了	完成	완료	Fertig
+取消	Cancel	キャンセル	取消	취소	Abbrechen
+關閉	Close	閉じる	关闭	닫기	Schließen
+打開	Open	開く	打开	열기	Öffnen
+選擇	Choose	選択	选择	선택	Auswählen
+選取	Select	選択	选取	선택	Auswählen
+儲存	Save	保存	保存	저장	Speichern
+名稱	Name	名前	名称	이름	Name
+位置	Location	場所	位置	위치	Speicherort
+帳號	Account	アカウント	账号	계정	Konto
+密碼	Password	パスワード	密码	비밀번호	Passwort
+登入	Sign in	ログイン	登录	로그인	Anmelden
+登出	Sign out	ログアウト	退出登录	로그아웃	Abmelden
+訪客	Guest	ゲスト	访客	게스트	Gast
+未登入	Not signed in	未ログイン	未登录	로그인 안 됨	Nicht angemeldet
+管理員	Administrator	管理者	管理员	관리자	Administrator
+可編輯	Can edit	編集可能	可编辑	편집 가능	Bearbeitung möglich
+唯讀	Read only	読み取り専用	只读	읽기 전용	Schreibgeschützt
+新增	Add	追加	新增	추가	Hinzufügen
+移除	Remove	削除	移除	제거	Entfernen
+刪除	Delete	削除	删除	삭제	Löschen
+永久刪除	Delete permanently	完全に削除	永久删除	영구 삭제	Endgültig löschen
+還原	Restore	復元	还原	복원	Wiederherstellen
+分享	Share	共有	分享	공유	Teilen
+資料夾	Folder	フォルダ	文件夹	폴더	Ordner
+分享資料夾	Shared folders	共有フォルダ	共享文件夹	공유 폴더	Freigegebene Ordner
+新增資料夾	New folder	新規フォルダ	新建文件夹	새 폴더	Neuer Ordner
+新增分享資料夾	Add shared folder	共有フォルダを追加	添加共享文件夹	공유 폴더 추가	Freigabeordner hinzufügen
+資料夾名稱	Folder name	フォルダ名	文件夹名称	폴더 이름	Ordnername
+上傳	Upload	アップロード	上传	업로드	Hochladen
+上傳檔案	Upload files	ファイルをアップロード	上传文件	파일 업로드	Dateien hochladen
+上傳中	Uploading	アップロード中	上传中	업로드 중	Wird hochgeladen
+下載	Download	ダウンロード	下载	다운로드	Herunterladen
+下載檔案	Download file	ファイルをダウンロード	下载文件	파일 다운로드	Datei herunterladen
+下載原始檔	Download original	オリジナルをダウンロード	下载原始文件	원본 다운로드	Original herunterladen
+下載 ZIP	Download ZIP	ZIP をダウンロード	下载 ZIP	ZIP 다운로드	ZIP herunterladen
+複製	Copy	コピー	复制	복사	Kopieren
+複製連結	Copy link	リンクをコピー	复制链接	링크 복사	Link kopieren
+已複製	Copied	コピーしました	已复制	복사됨	Kopiert
+重新命名	Rename	名前を変更	重命名	이름 변경	Umbenennen
+移動	Move	移動	移动	이동	Verschieben
+收合	Collapse	折りたたむ	收起	접기	Einklappen
+展開	Expand	展開	展开	펼치기	Ausklappen
+排序	Sort	並べ替え	排序	정렬	Sortieren
+排序與顯示	Sort and view	並べ替えと表示	排序与显示	정렬 및 보기	Sortierung und Ansicht
+列表	List	リスト	列表	목록	Liste
+縮圖	Thumbnails	サムネイル	缩略图	썸네일	Miniaturansichten
+更多	More	その他	更多	더 보기	Mehr
+清除	Clear	クリア	清除	지우기	Leeren
+清空	Empty	空にする	清空	비우기	Leeren
+全部	All	すべて	全部	모두	Alle
+不限	Unlimited	無制限	不限	무제한	Unbegrenzt
+一般	General	一般	常规	일반	Allgemein
+權限	Permissions	権限	权限	권한	Berechtigungen
+管理	Manage	管理	管理	관리	Verwalten
+更新	Updates	アップデート	更新	업데이트	Updates
+使用說明	Help	ヘルプ	使用说明	도움말	Hilfe
+硬碟空間	Disk space	ディスク容量	磁盘空间	디스크 공간	Speicherplatz
+垃圾桶	Trash	ゴミ箱	回收站	휴지통	Papierkorb
+活動紀錄	Activity log	アクティビティ履歴	活动记录	활동 기록	Aktivitätsprotokoll
+診斷紀錄	Diagnostics	診断ログ	诊断记录	진단 로그	Diagnoseprotokoll
+目前帳號	Current account	現在のアカウント	当前账号	현재 계정	Aktuelles Konto
+新增帳號	Add account	アカウントを追加	添加账号	계정 추가	Konto hinzufügen
+編輯帳號	Edit account	アカウントを編集	编辑账号	계정 편집	Konto bearbeiten
+刪除帳號	Delete account	アカウントを削除	删除账号	계정 삭제	Konto löschen
+新增分享	Add share	共有を追加	添加共享	공유 추가	Freigabe hinzufügen
+編輯分享	Edit share	共有を編集	编辑共享	공유 편집	Freigabe bearbeiten
+移除分享	Remove share	共有を解除	移除共享	공유 제거	Freigabe entfernen
+私人空間	Private space	プライベート領域	私有空间	개인 공간	Privater Bereich
+訪客可見	Visible to guests	ゲストに公開	访客可见	게스트에게 공개	Für Gäste sichtbar
+允許訪客	Allow guests	ゲストを許可	允许访客	게스트 허용	Gäste erlauben
+訪客可以上傳	Guests can upload	ゲストのアップロードを許可	访客可以上传	게스트 업로드 허용	Gäste dürfen hochladen
+訪客（Guest）	Guest access	ゲストアクセス	访客访问	게스트 접근	Gastzugang
+本機免登入	No sign-in on this Mac	この Mac ではログイン不要	本机免登录	이 Mac에서 로그인 불필요	Keine Anmeldung auf diesem Mac
+開機時自動啟動	Launch at login	ログイン時に起動	开机时自动启动	로그인 시 시작	Bei Anmeldung starten
+傳輸中不睡眠	Prevent sleep during transfers	転送中はスリープしない	传输中不休眠	전송 중 잠자기 방지	Ruhezustand bei Transfers verhindern
+一直保持喚醒	Keep awake	スリープを防止	始终保持唤醒	잠자기 방지	Wach halten
+隱藏系統檔	Hide system files	システムファイルを非表示	隐藏系统文件	시스템 파일 숨기기	Systemdateien ausblenden
+安全連線（HTTPS）	Secure connection (HTTPS)	安全な接続（HTTPS）	安全连接（HTTPS）	보안 연결(HTTPS)	Sichere Verbindung (HTTPS)
+開啟安全連線	Enable secure connection	安全な接続を有効化	开启安全连接	보안 연결 활성화	Sichere Verbindung aktivieren
+連線中的裝置	Connected devices	接続中のデバイス	已连接的设备	연결된 기기	Verbundene Geräte
+手機自動備份	Automatic phone backup	スマホの自動バックアップ	手机自动备份	휴대폰 자동 백업	Automatische Handy-Sicherung
+外接硬碟自動備份	Automatic external drive backup	外付けドライブ自動バックアップ	外置硬盘自动备份	외장 드라이브 자동 백업	Automatische externe Sicherung
+多台電腦同步	Multi-computer sync	複数 PC の同期	多台电脑同步	여러 컴퓨터 동기화	Computer synchronisieren
+分享與收件連結	Share and request links	共有・受信リンク	分享与收件链接	공유 및 수신 링크	Freigabe- und Anforderungslinks
+升級 Pro	Upgrade to Pro	Pro にアップグレード	升级 Pro	Pro 업그레이드	Auf Pro upgraden
+Pro 已啟用	Pro activated	Pro 有効	Pro 已激活	Pro 활성화	Pro aktiviert
+感謝支持！	Thanks for your support!	ご支援ありがとうございます！	感谢支持！	지원해 주셔서 감사합니다!	Vielen Dank für die Unterstützung!
+更換授權碼	Change license key	ライセンスキーを変更	更换授权码	라이선스 키 변경	Lizenzschlüssel ändern
+移除授權	Remove license	ライセンスを解除	移除授权	라이선스 제거	Lizenz entfernen
+授權碼	License key	ライセンスキー	授权码	라이선스 키	Lizenzschlüssel
+啟用	Activate	有効化	激活	활성화	Aktivieren
+自動檢查新版本	Check for updates automatically	更新を自動確認	自动检查新版本	자동 업데이트 확인	Automatisch nach Updates suchen
+立即檢查更新	Check for updates now	今すぐ更新を確認	立即检查更新	지금 업데이트 확인	Jetzt nach Updates suchen
+已是最新版本	You're up to date	最新バージョンです	已是最新版本	최신 버전입니다	Aktuelle Version installiert
+檢查中…	Checking…	確認中…	检查中…	확인 중…	Wird geprüft…
+已儲存	Saved	保存しました	已保存	저장됨	Gespeichert
+已移除	Removed	削除しました	已移除	제거됨	Entfernt
+已刪除	Deleted	削除しました	已删除	삭제됨	Gelöscht
+已取消	Cancelled	キャンセルしました	已取消	취소됨	Abgebrochen
+已更新	Updated	更新しました	已更新	업데이트됨	Aktualisiert
+已登出	Signed out	ログアウトしました	已退出登录	로그아웃됨	Abgemeldet
+已暫停	Paused	一時停止中	已暂停	일시 중지됨	Pausiert
+錯誤	Error	エラー	错误	오류	Fehler
+無法開啟	Unable to open	開けません	无法打开	열 수 없음	Öffnen nicht möglich
+暫時無法讀取	Temporarily unavailable	一時的に読み取れません	暂时无法读取	일시적으로 읽을 수 없음	Vorübergehend nicht verfügbar
+無法讀取檔案	Unable to read files	ファイルを読み取れません	无法读取文件	파일을 읽을 수 없음	Dateien können nicht gelesen werden
+無法連線到伺服器	Cannot connect to server	サーバーに接続できません	无法连接到服务器	서버에 연결할 수 없음	Keine Verbindung zum Server
+已重新連線	Reconnected	再接続しました	已重新连接	다시 연결됨	Wieder verbunden
+連線中斷，正在重新連線…	Connection lost. Reconnecting…	接続が切れました。再接続中…	连接中断，正在重新连接…	연결 끊김. 다시 연결 중…	Verbindung unterbrochen. Erneute Verbindung…
+連線中斷，自動重試中…	Connection lost. Retrying…	接続が切れました。再試行中…	连接中断，自动重试中…	연결 끊김. 다시 시도 중…	Verbindung unterbrochen. Neuer Versuch…
+等待網路…	Waiting for network…	ネットワークを待機中…	等待网络…	네트워크 대기 중…	Warten auf Netzwerk…
+以訪客身分瀏覽	Continue as guest	ゲストとして閲覧	以访客身份浏览	게스트로 계속	Als Gast fortfahren
+登入以存取檔案	Sign in to access files	ファイルにアクセスするにはログイン	登录以访问文件	파일에 접근하려면 로그인	Anmelden, um auf Dateien zuzugreifen
+歡迎回來	Welcome back	おかえりなさい	欢迎回来	다시 오신 것을 환영합니다	Willkommen zurück
+開始使用 HomeDrop	Get started with HomeDrop	HomeDrop を始める	开始使用 HomeDrop	HomeDrop 시작하기	HomeDrop einrichten
+設定分享資料夾	Set up a shared folder	共有フォルダを設定	设置共享文件夹	공유 폴더 설정	Freigabeordner einrichten
+連接手機	Connect phone	スマホを接続	连接手机	휴대폰 연결	Handy verbinden
+連接裝置	Connect devices	デバイスを接続	连接设备	기기 연결	Geräte verbinden
+備份照片	Back up photos	写真をバックアップ	备份照片	사진 백업	Fotos sichern
+瀏覽相簿	Browse albums	アルバムを閲覧	浏览相册	앨범 보기	Alben durchsuchen
+家庭帳號	Family accounts	家族アカウント	家庭账号	가족 계정	Familienkonten
+目前狀態	Status	現在の状態	当前状态	현재 상태	Status
+常用功能	Quick actions	クイック操作	常用功能	빠른 작업	Schnellaktionen
+手機、平板與電腦	Phones, tablets and computers	スマホ・タブレット・PC	手机、平板与电脑	휴대폰, 태블릿 및 컴퓨터	Handys, Tablets und Computer
+管理使用者與分享	Manage users and shares	ユーザーと共有を管理	管理用户与共享	사용자 및 공유 관리	Benutzer und Freigaben verwalten
+找回誤刪檔案	Recover deleted files	削除したファイルを復元	恢复误删文件	삭제된 파일 복구	Gelöschte Dateien wiederherstellen
+查看剩餘容量	Check available space	空き容量を確認	查看剩余容量	남은 공간 확인	Freien Speicher prüfen
+依日期整理	Organized by date	日付順に整理	按日期整理	날짜순 정리	Nach Datum geordnet
+正在取得狀態…	Loading status…	状態を取得中…	正在获取状态…	상태 불러오는 중…	Status wird geladen…
+尚未設定	Not configured	未設定	尚未设置	설정되지 않음	Nicht eingerichtet
+尚未連線	Not connected	未接続	尚未连接	연결되지 않음	Nicht verbunden
+尚未設定分享資料夾	No shared folders configured	共有フォルダが未設定です	尚未设置共享文件夹	공유 폴더가 설정되지 않음	Keine Freigabeordner eingerichtet
+沒有可瀏覽的分享	No accessible shares	アクセスできる共有はありません	没有可浏览的共享	접근할 수 있는 공유 없음	Keine zugänglichen Freigaben
+雲端與磁碟	Cloud and drives	クラウドとドライブ	云端与磁盘	클라우드 및 드라이브	Cloud und Laufwerke
+雲端與磁碟相簿	Cloud and drive albums	クラウドとドライブのアルバム	云端与磁盘相册	클라우드 및 드라이브 앨범	Cloud- und Laufwerksalben
+雲端與硬碟	Cloud and drives	クラウドとドライブ	云端与硬盘	클라우드 및 드라이브	Cloud und Laufwerke
+管理儲存來源	Manage storage sources	ストレージを管理	管理存储来源	저장소 관리	Speicherquellen verwalten
+本機／外接硬碟	Local / external drive	ローカル／外付けドライブ	本机／外置硬盘	로컬 / 외장 드라이브	Lokal / externes Laufwerk
+已掛載資料夾	Mounted folder	マウント済みフォルダ	已挂载文件夹	탑재된 폴더	Eingebundener Ordner
+尚未選擇資料夾	No folder selected	フォルダが未選択です	尚未选择文件夹	선택된 폴더 없음	Kein Ordner ausgewählt
+選擇掛載資料夾	Choose mounted folder	マウントフォルダを選択	选择挂载文件夹	탑재 폴더 선택	Eingebundenen Ordner wählen
+卸除	Unmount	マウント解除	卸载	마운트 해제	Aushängen
+根目錄	Root folder	ルートフォルダ	根目录	루트 폴더	Stammordner
+儲存來源檢視	Storage source view	ストレージの表示	存储来源视图	저장소 보기	Speicheransicht
+檔案顯示方式	File view	ファイル表示	文件显示方式	파일 보기	Dateiansicht
+連線方式	Connection method	接続方法	连接方式	연결 방법	Verbindungsart
+連接 Google Drive	Connect Google Drive	Google Drive に接続	连接 Google Drive	Google Drive 연결	Google Drive verbinden
+已記憶登入	Sign-in remembered	ログイン情報を保存済み	已记住登录	로그인 기억됨	Anmeldung gespeichert
+本次執行期間有效	Valid for this session	今回のセッションのみ有効	本次运行期间有效	이번 세션에만 유효	Für diese Sitzung gültig
+中斷並忘記	Disconnect and forget	接続解除して忘れる	断开并忘记	연결 해제 및 삭제	Trennen und vergessen
+中斷	Disconnect	接続解除	断开	연결 해제	Trennen
+清除登入記憶	Forget saved sign-in	保存したログインを削除	清除登录记录	저장된 로그인 삭제	Gespeicherte Anmeldung löschen
+等待 Google 授權	Waiting for Google authorization	Google の承認を待機中	等待 Google 授权	Google 승인 대기 중	Warten auf Google-Autorisierung
+正在恢復 Google 登入	Restoring Google sign-in	Google ログインを復元中	正在恢复 Google 登录	Google 로그인 복원 중	Google-Anmeldung wird wiederhergestellt
+請在系統瀏覽器登入	Sign in using your browser	ブラウザでログインしてください	请在系统浏览器登录	브라우저에서 로그인하세요	Im Browser anmelden
+新增雲端資料夾	New cloud folder	新規クラウドフォルダ	新建云端文件夹	새 클라우드 폴더	Neuer Cloud-Ordner
+返回上層	Parent folder	上のフォルダへ	返回上一级	상위 폴더	Übergeordneter Ordner
+載入更多	Load more	さらに読み込む	加载更多	더 불러오기	Mehr laden
+這裡沒有檔案	No files here	ファイルがありません	这里没有文件	파일 없음	Keine Dateien vorhanden
+這裡還沒有檔案	No files yet	まだファイルがありません	这里还没有文件	아직 파일이 없음	Noch keine Dateien
+這裡沒有照片或影片	No photos or videos here	写真や動画がありません	这里没有照片或视频	사진이나 동영상 없음	Keine Fotos oder Videos
+照片預覽	Photo preview	写真プレビュー	照片预览	사진 미리보기	Fotovorschau
+關閉預覽	Close preview	プレビューを閉じる	关闭预览	미리보기 닫기	Vorschau schließen
+上一張	Previous	前へ	上一张	이전	Zurück
+下一張	Next	次へ	下一张	다음	Weiter
+讀取照片中…	Loading photo…	写真を読み込み中…	正在读取照片…	사진 불러오는 중…	Foto wird geladen…
+預覽照片	Preview photo	写真をプレビュー	预览照片	사진 미리보기	Foto ansehen
+在 Google Drive 開啟	Open in Google Drive	Google Drive で開く	在 Google Drive 打开	Google Drive에서 열기	In Google Drive öffnen
+複製原有連結（不變更分享權限）	Copy existing link (permissions unchanged)	既存リンクをコピー（権限は変更しない）	复制原有链接（不更改共享权限）	기존 링크 복사(권한 변경 없음)	Vorhandenen Link kopieren (Berechtigungen unverändert)
+已複製連結	Link copied	リンクをコピーしました	已复制链接	링크 복사됨	Link kopiert
+上傳失敗	Upload failed	アップロードに失敗	上传失败	업로드 실패	Upload fehlgeschlagen
+已上傳	Uploaded	アップロード済み	已上传	업로드됨	Hochgeladen
+備份中	Backing up	バックアップ中	备份中	백업 중	Sicherung läuft
+開始備份	Start backup	バックアップ開始	开始备份	백업 시작	Sicherung starten
+備份本機相簿	Back up local albums	ローカルアルバムをバックアップ	备份本机相册	로컬 앨범 백업	Lokale Alben sichern
+雙重備份	Dual backup	二重バックアップ	双重备份	이중 백업	Doppelte Sicherung
+本機＋Google Drive 雙重備份	Local + Google Drive backup	ローカル＋Google Drive バックアップ	本机＋Google Drive 双重备份	로컬 + Google Drive 백업	Lokal- und Google Drive-Sicherung
+停止後續備份	Stop future backups	以降のバックアップを停止	停止后续备份	이후 백업 중지	Weitere Sicherungen stoppen
+停止自動備份	Stop automatic backups	自動バックアップを停止	停止自动备份	자동 백업 중지	Automatische Sicherung stoppen
+來源分享	Source share	共有元	来源共享	원본 공유	Quellfreigabe
+其他儲存來源	Other storage sources	その他のストレージ	其他存储来源	다른 저장소	Andere Speicherquellen
+沒有符合的項目	No matching items	一致する項目がありません	没有匹配的项目	일치하는 항목 없음	Keine passenden Elemente
+沒有找到	Nothing found	見つかりません	没有找到	찾을 수 없음	Nichts gefunden
+搜尋中…	Searching…	検索中…	搜索中…	검색 중…	Suche läuft…
+試試其他關鍵字	Try another search term	別のキーワードを試してください	试试其他关键词	다른 검색어를 사용하세요	Anderen Suchbegriff versuchen
+子資料夾裡	In subfolders	サブフォルダ内	子文件夹中	하위 폴더 안	In Unterordnern
+全部分享資料夾	All shared folders	すべての共有フォルダ	所有共享文件夹	모든 공유 폴더	Alle Freigabeordner
+分享與空間	Shares and storage	共有とストレージ	共享与空间	공유 및 저장소	Freigaben und Speicher
+已連線裝置	Connected devices	接続済みデバイス	已连接设备	연결된 기기	Verbundene Geräte
+等待授權	Waiting for authorization	承認待ち	等待授权	승인 대기 중	Warten auf Autorisierung
+今天	Today	今日	今天	오늘	Heute
+昨天	Yesterday	昨日	昨天	어제	Gestern
+剛剛	Just now	たった今	刚刚	방금	Gerade eben
+選取項目	Select items	項目を選択	选取项目	항목 선택	Elemente auswählen
+新增到我的最愛	Add to favorites	お気に入りに追加	添加到收藏夹	즐겨찾기 추가	Zu Favoriten hinzufügen
+從我的最愛移除	Remove from favorites	お気に入りから削除	从收藏夹移除	즐겨찾기 제거	Aus Favoriten entfernen
+已加入我的最愛	Added to favorites	お気に入りに追加しました	已添加到收藏夹	즐겨찾기에 추가됨	Zu Favoriten hinzugefügt
+已從我的最愛移除	Removed from favorites	お気に入りから削除しました	已从收藏夹移除	즐겨찾기에서 제거됨	Aus Favoriten entfernt
+在 Finder 中顯示	Show in Finder	Finder で表示	在 Finder 中显示	Finder에서 보기	Im Finder anzeigen
+在檔案總管中顯示	Show in File Explorer	エクスプローラーで表示	在文件资源管理器中显示	파일 탐색기에서 보기	Im Explorer anzeigen
+建立分享連結	Create share link	共有リンクを作成	创建分享链接	공유 링크 만들기	Freigabelink erstellen
+建立	Create	作成	创建	만들기	Erstellen
+有效期限	Expiration	有効期限	有效期限	유효 기간	Ablaufdatum
+不過期	Never expires	無期限	永不过期	만료 없음	Läuft nie ab
+不會過期	Never expires	無期限	永不过期	만료 없음	Läuft nie ab
+永久	Permanent	永久	永久	영구	Dauerhaft
+不設定	None	設定しない	不设置	설정 안 함	Nicht festlegen
+輸入密碼	Enter password	パスワードを入力	输入密码	비밀번호 입력	Passwort eingeben
+密碼不正確	Incorrect password	パスワードが正しくありません	密码不正确	비밀번호가 올바르지 않음	Falsches Passwort
+請輸入名稱	Enter a name	名前を入力してください	请输入名称	이름을 입력하세요	Bitte Namen eingeben
+請輸入數字	Enter a number	数値を入力してください	请输入数字	숫자를 입력하세요	Bitte Zahl eingeben
+準備中…	Preparing…	準備中…	准备中…	준비 중…	Wird vorbereitet…
+正在準備 ZIP…	Preparing ZIP…	ZIP を準備中…	正在准备 ZIP…	ZIP 준비 중…	ZIP wird vorbereitet…
+重複照片檢查	Duplicate photo check	重複写真チェック	重复照片检查	중복 사진 검사	Doppelte Fotos prüfen
+找重複照片	Find duplicate photos	重複写真を探す	查找重复照片	중복 사진 찾기	Doppelte Fotos finden
+照片位置	Photo locations	写真の位置情報	照片位置	사진 위치	Fotostandorte
+沒有含 GPS 的照片	No photos with GPS data	GPS 情報付きの写真がありません	没有含 GPS 的照片	GPS 정보가 있는 사진 없음	Keine Fotos mit GPS-Daten
+照片拍攝位置	Photo locations	写真の撮影場所	照片拍摄位置	사진 촬영 위치	Aufnahmeorte
+關閉照片地圖	Close photo map	写真地図を閉じる	关闭照片地图	사진 지도 닫기	Fotokarte schließen
+其他檔案	Other files	その他のファイル	其他文件	다른 파일	Andere Dateien
+全部下載（ZIP）	Download all (ZIP)	すべてダウンロード（ZIP）	全部下载（ZIP）	모두 다운로드(ZIP)	Alle herunterladen (ZIP)
+⬇︎ 全部下載（ZIP）	⬇︎ Download all (ZIP)	⬇︎ すべてダウンロード（ZIP）	⬇︎ 全部下载（ZIP）	⬇︎ 모두 다운로드(ZIP)	⬇︎ Alle herunterladen (ZIP)
+設定安全連線	Set up secure connection	安全な接続を設定	设置安全连接	보안 연결 설정	Sichere Verbindung einrichten
+下載憑證	Download certificate	証明書をダウンロード	下载证书	인증서 다운로드	Zertifikat herunterladen
+下載描述檔	Download profile	プロファイルをダウンロード	下载描述文件	프로파일 다운로드	Profil herunterladen
+步驟	Steps	手順	步骤	단계	Schritte
+配對碼	Pairing code	ペアリングコード	配对码	페어링 코드	Kopplungscode
+產生配對碼	Generate pairing code	ペアリングコードを生成	生成配对码	페어링 코드 생성	Kopplungscode erstellen
+開始同步	Start sync	同期を開始	开始同步	동기화 시작	Synchronisierung starten
+封鎖	Block	ブロック	屏蔽	차단	Blockieren
+解除	Unblock	解除	解除	해제	Entsperren
+在線	Online	オンライン	在线	온라인	Online
+使用中	In use	使用中	使用中	사용 중	In Benutzung
+這台電腦	This computer	このコンピュータ	这台电脑	이 컴퓨터	Dieser Computer
+無法連線到 HomeDrop	Cannot connect to HomeDrop	HomeDrop に接続できません	无法连接到 HomeDrop	HomeDrop에 연결할 수 없음	Keine Verbindung zu HomeDrop
+請確認伺服器正在執行	Make sure the server is running	サーバーが動作していることを確認してください	请确认服务器正在运行	서버가 실행 중인지 확인하세요	Stellen Sie sicher, dass der Server läuft
+我的最愛	Favorites	お気に入り	收藏夹	즐겨찾기	Favoriten
+加入我的最愛	Add to favorites	お気に入りに追加	添加到收藏夹	즐겨찾기에 추가	Zu Favoriten hinzufügen
+最近使用	Recents	最近使った項目	最近使用	최근 사용	Zuletzt verwendet
+顯示全部	Show all	すべて表示	显示全部	모두 보기	Alle anzeigen
+訪客模式	Guest mode	ゲストモード	访客模式	게스트 모드	Gastmodus
+資料夾不存在	Folder not found	フォルダが存在しません	文件夹不存在	폴더가 없음	Ordner nicht vorhanden
+到「設定」新增一個分享資料夾	Add a shared folder in Settings	設定で共有フォルダを追加	在「设置」中添加共享文件夹	설정에서 공유 폴더 추가	In den Einstellungen einen Freigabeordner hinzufügen
+請聯絡管理員	Contact the administrator	管理者に連絡してください	请联系管理员	관리자에게 문의하세요	Administrator kontaktieren
+修改日期	Date modified	更新日	修改日期	수정 날짜	Änderungsdatum
+大小	Size	サイズ	大小	크기	Größe
+種類	Kind	種類	类型	종류	Typ
+排序方式	Sort by	並べ替え	排序方式	정렬 기준	Sortieren nach
+以列表顯示	List view	リスト表示	列表显示	목록 보기	Listenansicht
+以圖示顯示	Icon view	アイコン表示	图标显示	아이콘 보기	Symbolansicht
+整個資料夾下載為 ZIP	Download folder as ZIP	フォルダを ZIP でダウンロード	将整个文件夹下载为 ZIP	폴더를 ZIP으로 다운로드	Ordner als ZIP herunterladen
+照片投影片播放	Photo slideshow	写真のスライドショー	照片幻灯片播放	사진 슬라이드 쇼	Foto-Diashow
+上傳資料夾	Upload folder	フォルダをアップロード	上传文件夹	폴더 업로드	Ordner hochladen
+未命名資料夾	Untitled folder	名称未設定フォルダ	未命名文件夹	이름 없는 폴더	Unbenannter Ordner
+已建立	Created	作成しました	已创建	생성됨	Erstellt
+開啟	Open	開く	打开	열기	Öffnen
+以相簿檢視	View as album	アルバム表示	以相册查看	앨범으로 보기	Als Album ansehen
+下載為 ZIP	Download as ZIP	ZIP でダウンロード	下载为 ZIP	ZIP으로 다운로드	Als ZIP herunterladen
+分享…	Share…	共有…	分享…	공유…	Teilen…
+用 AirDrop 傳送	Send via AirDrop	AirDrop で送信	通过 AirDrop 发送	AirDrop으로 보내기	Per AirDrop senden
+ZIP 打包失敗	Could not create ZIP	ZIP の作成に失敗	ZIP 打包失败	ZIP 생성 실패	ZIP konnte nicht erstellt werden
+選擇要瀏覽的分享	Choose a share to browse	閲覧する共有を選択	选择要浏览的共享	볼 공유 폴더 선택	Freigabe zum Durchsuchen auswählen
+相簿來源	Album sources	アルバムのソース	相册来源	앨범 원본	Albumquellen
+正在整理照片…第一次會比較久	Organizing photos… the first time may take longer	写真を整理中…初回は時間がかかります	正在整理照片…第一次需要较长时间	사진 정리 중… 처음에는 더 오래 걸릴 수 있습니다	Fotos werden organisiert… beim ersten Mal kann es länger dauern
+這裡還沒有照片或影片	No photos or videos yet	まだ写真や動画がありません	这里还没有照片或视频	아직 사진이나 동영상이 없음	Noch keine Fotos oder Videos
+瀏覽方式	Browse by	表示方法	浏览方式	보기 방식	Ansicht
+所有照片與影片	All photos and videos	すべての写真と動画	所有照片与视频	모든 사진 및 동영상	Alle Fotos und Videos
+歷年今日	On this day	過去の今日	历年今日	오늘의 추억	An diesem Tag
+只顯示照片	Photos only	写真のみ	仅显示照片	사진만	Nur Fotos
+只顯示影片	Videos only	動画のみ	仅显示视频	동영상만	Nur Videos
+照片地圖	Photo map	写真マップ	照片地图	사진 지도	Fotokarte
+升級 HomeDrop Pro	Upgrade to HomeDrop Pro	HomeDrop Pro にアップグレード	升级 HomeDrop Pro	HomeDrop Pro 업그레이드	Auf HomeDrop Pro upgraden
+免費版的功能全部保留，Pro 再多這些：	Keep all free features and unlock more with Pro:	無料版の機能はそのまま、Pro でさらに追加：	保留全部免费功能，Pro 还包括：	무료 기능은 그대로, Pro에서 추가 기능 사용:	Alle kostenlosen Funktionen bleiben erhalten. Pro bietet zusätzlich:
+相簿雙重備份	Dual album backup	アルバム二重バックアップ	相册双重备份	앨범 이중 백업	Doppelte Albumsicherung
+多台電腦資料夾同步	Sync folders between computers	複数 PC 間でフォルダを同期	多台电脑文件夹同步	컴퓨터 간 폴더 동기화	Ordner zwischen Computern synchronisieren
+收件連結	File request links	ファイル受信リンク	收件链接	파일 요청 링크	Dateianforderungslinks
+分享連結加密碼	Password-protected share links	パスワード付き共有リンク	分享链接加密码	비밀번호로 보호된 공유 링크	Passwortgeschützte Freigabelinks
+限制下載次數	Download limits	ダウンロード回数制限	限制下载次数	다운로드 횟수 제한	Downloadlimit
+有人下載時通知你	Download notifications	ダウンロード通知	有人下载时通知你	다운로드 알림	Download-Benachrichtigungen
+知道密碼的人才看得到	Only people with the password can access	パスワードを知っている人だけアクセス可能	知道密码的人才能访问	비밀번호를 아는 사람만 접근 가능	Nur mit Passwort zugänglich
+下載完指定次數，連結自動失效	Link expires after the specified number of downloads	指定回数ダウンロードするとリンクが無効化	下载达到指定次数后链接自动失效	지정 횟수 다운로드 후 링크 만료	Link wird nach der festgelegten Downloadzahl ungültig
+誰、什麼時候、下載了哪個檔案	See who downloaded which file and when	誰がいつどのファイルをダウンロードしたか	谁在什么时候下载了哪个文件	누가 언제 어떤 파일을 다운로드했는지	Wer wann welche Datei heruntergeladen hat
+將指定本機相簿備份至 Google Drive，不刪除原檔	Back up selected local albums to Google Drive without deleting originals	指定したローカルアルバムを元のファイルを削除せず Google Drive にバックアップ	将指定本机相册备份至 Google Drive，不删除原文件	원본 삭제 없이 지정된 로컬 앨범을 Google Drive에 백업	Ausgewählte lokale Alben auf Google Drive sichern, ohne Originale zu löschen
+找出完全相同的照片，由你決定是否整理	Find identical photos and decide what to keep	完全に同じ写真を検出し、整理するか自分で決める	找出完全相同的照片，由你决定是否整理	동일한 사진을 찾아 정리 여부를 직접 결정	Identische Fotos finden und selbst entscheiden, was bleibt
+插上硬碟就自動備份，檔案改壞、刪錯都找得回舊版本	Automatically back up when a drive is connected and recover previous versions	ドライブ接続時に自動バックアップし、以前のバージョンを復元	插上硬盘就自动备份，可恢复错误修改或删除的旧版本	드라이브 연결 시 자동 백업 및 이전 버전 복구	Beim Anschließen automatisch sichern und frühere Versionen wiederherstellen
+家裡和公司的電腦，指定的資料夾自動保持一樣	Keep selected folders synchronized across home and work computers	自宅と職場の PC の指定フォルダを同期	家里和公司的电脑，指定文件夹自动保持同步	집과 회사 컴퓨터의 지정 폴더 동기화	Ausgewählte Ordner auf Heim- und Arbeitscomputern synchron halten
+別人不用帳號就能傳檔案給你，例如收客戶資料、收作業、收活動照片	Receive files from others without requiring an account	相手はアカウントなしでファイルを送信できます	别人无需账号即可向你发送文件	다른 사람이 계정 없이 파일을 보낼 수 있음	Dateien von anderen ohne Konto empfangen
+到官方網站查看購買方式	Visit our website to purchase	公式サイトで購入方法を確認	到官方网站查看购买方式	공식 웹사이트에서 구매하기	Auf der offiziellen Website kaufen
+我有授權碼	I have a license key	ライセンスキーを持っています	我有授权码	라이선스 키가 있습니다	Ich habe einen Lizenzschlüssel
+請聯絡管理員升級。	Contact your administrator to upgrade.	アップグレードは管理者にお問い合わせください。	请联系管理员升级。	업그레이드는 관리자에게 문의하세요.	Für ein Upgrade den Administrator kontaktieren.
+輸入授權碼	Enter license key	ライセンスキーを入力	输入授权码	라이선스 키 입력	Lizenzschlüssel eingeben
+Gumroad / HDPRO 授權碼	Gumroad / HDPRO license key	Gumroad / HDPRO ライセンスキー	Gumroad / HDPRO 授权码	Gumroad / HDPRO 라이선스 키	Gumroad / HDPRO-Lizenzschlüssel
+Gumroad 購買碼需要網路驗證；既有 HDPRO 離線授權與免費功能不受影響。	Gumroad keys require online verification. Existing offline HDPRO licenses and free features are unaffected.	Gumroad キーはオンライン認証が必要です。既存の HDPRO オフラインライセンスと無料機能は影響を受けません。	Gumroad 购买码需要联网验证；现有 HDPRO 离线授权与免费功能不受影响。	Gumroad 키는 온라인 인증이 필요합니다. 기존 HDPRO 오프라인 라이선스와 무료 기능은 영향을 받지 않습니다.	Gumroad-Schlüssel erfordern eine Online-Prüfung. Bestehende HDPRO-Offlinelizenzen und kostenlose Funktionen bleiben unverändert.
+貼上 Gumroad 收據或下載頁的完整授權碼；每次啟動需連網驗證，當次執行暫時斷線最多保留 24 小時。既有 HDPRO 授權仍可完全離線驗證。	Paste the full key from your Gumroad receipt or download page. Online verification is required at each launch; temporary outages are tolerated for up to 24 hours in the current session. Existing HDPRO keys still work offline.	Gumroad の領収書またはダウンロードページのキーを入力してください。起動ごとにオンライン認証が必要で、同一セッション中は一時的なオフライン状態に最大24時間対応します。既存の HDPRO キーはオフライン認証可能です。	粘贴 Gumroad 收据或下载页的完整授权码；每次启动需联网验证，当次运行临时断网最多保留 24 小时。现有 HDPRO 授权仍可离线验证。	Gumroad 영수증 또는 다운로드 페이지의 전체 키를 붙여넣으세요. 매번 시작할 때 온라인 인증이 필요하며 같은 세션에서 최대 24시간 동안 일시적인 연결 끊김을 허용합니다. 기존 HDPRO 키는 오프라인에서도 작동합니다.	Vollständigen Schlüssel aus Gumroad-Beleg oder Downloadseite einfügen. Bei jedem Start ist eine Online-Prüfung erforderlich; vorübergehende Ausfälle werden in der aktuellen Sitzung bis zu 24 Stunden toleriert. Bestehende HDPRO-Schlüssel funktionieren offline.
+移除這台電腦的授權	Remove license from this computer	この PC のライセンスを解除	移除这台电脑的授权	이 컴퓨터의 라이선스 제거	Lizenz von diesem Computer entfernen
+移除後 Pro 功能就不能用了（已設定密碼的連結仍然受保護）	Pro features will be disabled (password-protected links remain protected).	Pro 機能が無効になります（パスワード付きリンクの保護は維持されます）。	移除后 Pro 功能将不可用（已设置密码的链接仍受保护）	Pro 기능이 비활성화됩니다(비밀번호 링크는 계속 보호됨).	Pro-Funktionen werden deaktiviert (passwortgeschützte Links bleiben geschützt).
+分享連結加密碼、限制下載次數、下載通知	Password-protected links, download limits and notifications	パスワード付きリンク、回数制限、通知	分享链接加密码、下载次数限制、下载通知	비밀번호 링크, 다운로드 제한 및 알림	Passwortschutz, Downloadlimits und Benachrichtigungen
+登入電腦後在背景執行	Run in the background after login	ログイン後バックグラウンドで実行	登录电脑后在后台运行	로그인 후 백그라운드에서 실행	Nach Anmeldung im Hintergrund ausführen
+只能在伺服器那台電腦上設定	Only configurable on the server computer	サーバー側の PC でのみ設定可能	只能在服务器电脑上设置	서버 컴퓨터에서만 설정 가능	Nur auf dem Servercomputer einstellbar
+有檔案在傳時，電腦不會進入睡眠	Keep the computer awake while transferring files	ファイル転送中はスリープしません	传输文件时电脑不会休眠	파일 전송 중 컴퓨터 잠자기 방지	Computer bleibt bei Dateiübertragungen wach
+當家用 NAS 用：電腦不睡眠，家人隨時連得到（螢幕照樣會關）	Use as a home NAS: stay awake for family access while the display can turn off	家庭用 NAS として常時アクセス可能（画面は消灯可能）	当家用 NAS 使用：电脑不休眠，家人随时可连接（屏幕仍可关闭）	가정용 NAS처럼 사용: 화면이 꺼져도 언제든 연결 가능	Als Heim-NAS nutzen: erreichbar bleiben, während das Display ausgeschaltet werden kann
+在這台電腦上開啟時自動是管理員	Automatically administrator when opened on this computer	この PC では自動的に管理者として開く	在这台电脑上打开时自动为管理员	이 컴퓨터에서 열면 자동으로 관리자 권한	Auf diesem Computer automatisch Administrator
+不用帳號就能瀏覽、下載	Browse and download without an account	アカウントなしで閲覧・ダウンロード	无需账号即可浏览、下载	계정 없이 보기 및 다운로드	Ohne Konto durchsuchen und herunterladen
+只能新增，不能刪除或改名	Add only; cannot delete or rename	追加のみ。削除や名前変更は不可	只能添加，不能删除或重命名	추가만 가능, 삭제 또는 이름 변경 불가	Nur hinzufügen, nicht löschen oder umbenennen
+訪客同時裝置上限	Maximum concurrent guest devices	ゲスト同時接続数の上限	访客同时设备数上限	동시 게스트 기기 제한	Maximale gleichzeitige Gastgeräte
+訪客速度上限	Guest speed limit	ゲストの速度制限	访客速度上限	게스트 속도 제한	Gast-Geschwindigkeitslimit
+每台裝置，上傳下載共用	Per device, shared by uploads and downloads	各デバイスの送受信共通	每台设备，上传下载共用	기기별 업로드 및 다운로드 합산	Je Gerät, für Upload und Download gemeinsam
+照片影片自動存到這台電腦	Automatically save photos and videos to this computer	写真や動画をこの PC に自動保存	照片视频自动保存到这台电脑	사진과 동영상을 이 컴퓨터에 자동 저장	Fotos und Videos automatisch auf diesem Computer speichern
+免登入的相簿連結、讓別人傳檔給你	Share albums and receive files without requiring sign-in	ログイン不要のアルバム共有・ファイル受信	免登录的相册链接、让别人传文件给你	로그인 없이 앨범 공유 및 파일 수신	Alben teilen und Dateien ohne Anmeldung empfangen
+哪個資料夾最佔空間、快滿時提醒	Find large folders and get low-space alerts	容量の大きいフォルダを確認し、空き容量不足を通知	查找占用空间最大的文件夹并在空间不足时提醒	큰 폴더 및 저장 공간 부족 알림	Große Ordner finden und bei knappem Speicher benachrichtigen
+程式的錯誤與狀態，查問題用	Application status and errors for troubleshooting	トラブルシューティング用の状態とエラー	程序错误与状态，用于排查问题	문제 해결을 위한 앱 상태 및 오류	Anwendungsstatus und Fehler zur Fehlersuche
+每天到 GitHub 看一次有沒有新版	Check GitHub daily for new releases	GitHub で毎日更新を確認	每天检查 GitHub 是否有新版本	GitHub에서 매일 새 버전 확인	Täglich auf GitHub nach neuen Versionen suchen
+照片或檔案	Photos or files	写真またはファイル	照片或文件	사진 또는 파일	Fotos oder Dateien
+請別人傳檔案到這裡（收件連結）	Request files here (request link)	ここへファイルを送ってもらう（受信リンク）	请别人传文件到这里（收件链接）	여기로 파일 요청(요청 링크)	Dateien hier anfordern (Anforderungslink)
+建立收件連結（別人傳檔給你）	Create file request link	ファイル受信リンクを作成	创建收件链接	파일 요청 링크 만들기	Dateianforderungslink erstellen
+打包分享至 Gmail / Drive / LINE	Package for Gmail / Drive / LINE	Gmail / Drive / LINE 用にまとめる	打包分享到 Gmail / Drive / LINE	Gmail / Drive / LINE 공유용 압축	Für Gmail / Drive / LINE verpacken
+放開即可上傳	Drop to upload	ドロップしてアップロード	松开即可上传	놓아서 업로드	Zum Hochladen ablegen
+分享的相簿 · HomeDrop	Shared album · HomeDrop	共有アルバム · HomeDrop	分享的相册 · HomeDrop	공유 앨범 · HomeDrop	Geteiltes Album · HomeDrop
+HomeDrop 安全連線設定	HomeDrop secure connection setup	HomeDrop 安全な接続設定	HomeDrop 安全连接设置	HomeDrop 보안 연결 설정	HomeDrop: Sichere Verbindung einrichten
+切換語言會重新載入此頁。請先完成正在進行的傳輸。	Changing language reloads this page. Finish any active transfers first.	言語を変更するとページが再読み込みされます。転送を先に完了してください。	切换语言会重新加载此页。请先完成正在进行的传输。	언어를 변경하면 페이지가 다시 로드됩니다. 진행 중인 전송을 먼저 완료하세요.	Beim Sprachwechsel wird diese Seite neu geladen. Beenden Sie zuerst laufende Übertragungen.
+設定分享資料夾，再用手機連接你的電腦。	Set up a shared folder, then connect your phone to your computer.	共有フォルダを設定してスマホから PC に接続します。	设置共享文件夹，再用手机连接你的电脑。	공유 폴더를 설정한 다음 휴대폰을 컴퓨터에 연결하세요.	Freigabeordner einrichten und das Handy mit dem Computer verbinden.
+保留原始照片	Keep original photos	元の写真を保持	保留原始照片	원본 사진 유지	Originalfotos behalten
+同一雲端資料夾	Same cloud folder	同じクラウドフォルダ	同一云端文件夹	같은 클라우드 폴더	Derselbe Cloud-Ordner
+請先在設定新增本機或外接硬碟分享。	Add a local or external drive share in Settings first.	先に設定でローカルまたは外付けドライブの共有を追加してください。	请先在设置中添加本机或外置硬盘共享。	먼저 설정에서 로컬 또는 외장 드라이브 공유를 추가하세요.	Zuerst in den Einstellungen eine lokale oder externe Freigabe hinzufügen.
+僅限電腦本機管理員	Only the local administrator	ローカル管理者のみ	仅限电脑本机管理员	로컬 관리자만	Nur lokaler Administrator
+雲端權限需由電腦端管理。	Manage cloud access on the host computer.	クラウド権限はホスト PC で管理してください。	云端权限需由电脑端管理。	클라우드 권한은 호스트 컴퓨터에서 관리하세요.	Cloud-Zugriff am Host-Computer verwalten.
+可能需要允許 macOS 鑰匙圈讀取。	You may need to allow macOS Keychain access.	macOS キーチェーンへのアクセスを許可する必要がある場合があります。	可能需要允许 macOS 钥匙串访问。	macOS 키체인 접근 허용이 필요할 수 있습니다.	Möglicherweise muss der Zugriff auf den macOS-Schlüsselbund erlaubt werden.
+請到系統瀏覽器完成登入，再回這裡。	Complete sign-in in your browser, then return here.	ブラウザでログインを完了してから戻ってください。	请在系统浏览器完成登录，再返回这里。	브라우저에서 로그인을 완료한 후 돌아오세요.	Anmeldung im Browser abschließen und hierher zurückkehren.
+開啟 Google 授權頁面	Open Google authorization page	Google の認証ページを開く	打开 Google 授权页面	Google 승인 페이지 열기	Google-Autorisierungsseite öffnen
+在這台 Mac 記住登入（使用系統鑰匙圈）	Remember sign-in on this Mac (using Keychain)	この Mac にログイン情報を保存（キーチェーン使用）	在这台 Mac 记住登录（使用系统钥匙串）	이 Mac에서 로그인 기억(키체인 사용)	Anmeldung auf diesem Mac im Schlüsselbund speichern
+此安裝包未附 Google 登入憑證。可使用自己的桌面 OAuth 憑證，或選擇本機／外接硬碟。	Google sign-in credentials are not included. Use your own desktop OAuth credentials or select a local/external drive.	Google ログイン用の認証情報は含まれていません。独自のデスクトップ OAuth 認証情報を使うか、ローカル／外付けドライブを選択してください。	此安装包未包含 Google 登录凭证。可使用自己的桌面 OAuth 凭证，或选择本机／外置硬盘。	Google 로그인 자격 증명이 포함되지 않았습니다. 자체 데스크톱 OAuth 자격 증명 또는 로컬/외장 드라이브를 사용하세요.	Google-Anmeldedaten sind nicht enthalten. Eigene Desktop-OAuth-Zugangsdaten oder ein lokales/externes Laufwerk verwenden.
+選擇你的 Google 帳號並授權，即可在 HomeDrop 上傳及管理檔案。	Choose your Google account and authorize HomeDrop to upload and manage files.	Google アカウントを選択して承認すると、HomeDrop でファイルのアップロードと管理が可能になります。	选择你的 Google 账号并授权，即可在 HomeDrop 上传及管理文件。	Google 계정을 선택하고 승인하면 HomeDrop에서 파일을 업로드하고 관리할 수 있습니다.	Google-Konto auswählen und HomeDrop zum Hochladen und Verwalten von Dateien autorisieren.
+只讀寫 HomeDrop 建立或已授權給 HomeDrop 的檔案，可選擇記住登入，或在程式結束時清除授權。Google 可能要求重新登入。	Only files created by or authorized for HomeDrop can be accessed. Choose to remember sign-in or clear authorization on exit. Google may require you to sign in again.	HomeDrop が作成したかアクセスを許可されたファイルのみ読み書きできます。ログイン情報を保存するか終了時に認証を消去できます。Google が再ログインを求める場合があります。	仅读写 HomeDrop 创建或已授权给 HomeDrop 的文件。可选择记住登录，或退出程序时清除授权。Google 可能要求重新登录。	HomeDrop에서 만들었거나 승인된 파일만 접근합니다. 로그인 기억 또는 종료 시 인증 삭제를 선택할 수 있습니다. Google에서 다시 로그인을 요청할 수 있습니다.	Nur von HomeDrop erstellte oder dafür autorisierte Dateien sind zugänglich. Anmeldung speichern oder Autorisierung beim Beenden löschen. Google kann eine erneute Anmeldung verlangen.
+若需瀏覽完整 Google Drive，請用本機掛載。	To browse your entire Google Drive, use a locally mounted folder.	Google Drive 全体を閲覧するにはローカルマウントを使用してください。	如需浏览完整 Google Drive，请使用本机挂载。	전체 Google Drive를 보려면 로컬에 탑재된 폴더를 사용하세요.	Für Zugriff auf das gesamte Google Drive einen lokal eingebundenen Ordner verwenden.
+選擇本機資料夾、外接硬碟，或 Google Drive 桌面版 My Drive	Select a local folder, external drive, or My Drive from Google Drive for desktop	ローカルフォルダ、外付けドライブ、またはデスクトップ版 Google Drive のマイドライブを選択	选择本机文件夹、外置硬盘或 Google Drive 桌面版 My Drive	로컬 폴더, 외장 드라이브 또는 데스크톱용 Google Drive의 내 드라이브 선택	Lokalen Ordner, externes Laufwerk oder Meine Ablage von Google Drive für Desktop auswählen
+直接讀寫所選資料夾，不會複製相簿檔案或變更分享權限。若選擇 Google Drive 桌面版資料夾，同步由 Google Drive 負責。	Access the selected folder directly without copying albums or changing sharing permissions. Google Drive for desktop handles sync for its own folders.	選択したフォルダを直接読み書きし、アルバムの複製や共有権限の変更は行いません。デスクトップ版 Google Drive の同期は Google Drive が担当します。	直接读写所选文件夹，不复制相册文件或更改共享权限。Google Drive 桌面版文件夹由 Google Drive 负责同步。	선택한 폴더에 직접 접근하며 앨범 파일을 복사하거나 공유 권한을 변경하지 않습니다. 데스크톱용 Google Drive 폴더는 Google Drive에서 동기화합니다.	Direkter Zugriff auf den ausgewählten Ordner, ohne Alben zu kopieren oder Freigaberechte zu ändern. Die Synchronisierung seiner Ordner übernimmt Google Drive für Desktop.
+只複製指定分享中的照片與影片，保留本機原檔與資料夾結構。不會刪除或覆寫雲端檔案。	Copy only photos and videos in the selected share, preserving local originals and folder structure. Cloud files are not deleted or overwritten.	指定した共有内の写真・動画のみコピーし、ローカルの原本とフォルダ構成を保持します。クラウド上のファイルを削除・上書きしません。	仅复制指定共享中的照片与视频，保留本机原文件和文件夹结构。不删除或覆盖云端文件。	선택된 공유의 사진과 동영상만 복사하고 로컬 원본과 폴더 구조를 유지합니다. 클라우드 파일을 삭제하거나 덮어쓰지 않습니다.	Nur Fotos und Videos der ausgewählten Freigabe kopieren; lokale Originale und Ordnerstruktur bleiben erhalten. Cloud-Dateien werden weder gelöscht noch überschrieben.
+每 5 分鐘自動備份新照片（本次登入期間）	Back up new photos automatically every 5 minutes (this session)	新しい写真を5分ごとに自動バックアップ（今回のログイン中）	每 5 分钟自动备份新照片（本次登录期间）	5분마다 새 사진 자동 백업(이번 세션)	Neue Fotos alle 5 Minuten automatisch sichern (diese Sitzung)
+開始雙重備份	Start dual backup	二重バックアップ開始	开始双重备份	이중 백업 시작	Doppelte Sicherung starten
+無法預覽這張照片，請下載原始檔。	Can't preview this photo. Download the original instead.	写真をプレビューできません。オリジナルをダウンロードしてください。	无法预览这张照片，请下载原始文件。	사진을 미리 볼 수 없습니다. 원본을 다운로드하세요.	Dieses Foto kann nicht angezeigt werden. Bitte Original herunterladen.
+可以切換檔案檢視或載入更多。	Switch to file view or load more.	ファイル表示に切り替えるか、さらに読み込んでください。	可以切换文件视图或加载更多。	파일 보기로 전환하거나 더 불러오세요.	Zur Dateiansicht wechseln oder mehr laden.
+可以新增資料夾或上傳檔案。	Create a folder or upload files.	フォルダを作成するかファイルをアップロードしてください。	可以新建文件夹或上传文件。	폴더를 만들거나 파일을 업로드하세요.	Ordner erstellen oder Dateien hochladen.
+這個資料夾裡沒有符合的項目	No matching items in this folder	このフォルダに一致する項目はありません	此文件夹中没有匹配的项目	이 폴더에 일치하는 항목 없음	Keine passenden Elemente in diesem Ordner
+把檔案或資料夾拖進這個視窗就能上傳	Drag files or folders into this window to upload them	ファイルやフォルダをこのウインドウにドラッグしてアップロード	将文件或文件夹拖入此窗口即可上传	파일이나 폴더를 이 창에 끌어다 놓아 업로드	Dateien oder Ordner zum Hochladen in dieses Fenster ziehen
+點右上角 ⊕ 上傳	Tap ⊕ in the upper right to upload	右上の ⊕ を押してアップロード	点击右上角 ⊕ 上传	오른쪽 위 ⊕를 눌러 업로드	Oben rechts auf ⊕ tippen, um hochzuladen
+關閉入門提示	Dismiss getting started tips	スタートガイドを閉じる	关闭入门提示	시작 안내 닫기	Einführung ausblenden
+尚未連接此來源	Source not connected	ストレージ未接続	尚未连接此来源	저장소 연결 안 됨	Quelle nicht verbunden
+其他儲存空間	Other storage	その他のストレージ	其他存储空间	기타 저장소	Weitere Speicherorte
+搜尋其他儲存空間	Search other storage	その他のストレージを検索	搜索其他存储空间	다른 저장소 검색	Weitere Speicherorte durchsuchen
+其他裝置怎麼設定（到「連線」頁掃 QR Code）	Set up other devices (scan QR code on Connect page)	他のデバイスの設定（接続ページの QR コードをスキャン）	其他设备如何设置（到「连接」页扫描二维码）	다른 기기 설정(연결 페이지에서 QR 코드 스캔)	Andere Geräte einrichten (QR-Code auf Verbindungsseite scannen)
+選擇資料夾…	Choose folder…	フォルダを選択…	选择文件夹…	폴더 선택…	Ordner auswählen…
+僅管理員與以下指定帳號可存取	Only administrators and selected accounts can access	管理者と以下の指定アカウントのみアクセス可能	仅管理员与以下指定账号可访问	관리자와 아래 지정 계정만 접근 가능	Nur Administratoren und ausgewählte Konten haben Zugriff
+移除分享不會刪除電腦上的檔案。	Removing a share does not delete files from the computer.	共有を解除しても PC 上のファイルは削除されません。	移除共享不会删除电脑上的文件。	공유를 제거해도 컴퓨터의 파일은 삭제되지 않습니다.	Das Entfernen der Freigabe löscht keine Dateien auf dem Computer.

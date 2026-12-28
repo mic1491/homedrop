@@ -26,10 +26,13 @@ fn user_root(st: &AppState, w: &crate::auth::Ident) -> Result<PathBuf, ApiErr> {
     }
     let cfg = st.cfg.read().unwrap();
     let share = cfg.share(&cfg.backup.share).ok_or_else(|| ApiErr(StatusCode::CONFLICT, "管理員還沒設定備份要存到哪裡（設定 → 手機自動備份）".into()))?;
+    if share.private || !w.can_see(share) {return Err(ApiErr::forbidden());}
     if !crate::state::valid_name(&w.name) {
         return Err(ApiErr::bad("帳號名稱不能當資料夾名稱"));
     }
-    Ok(share.path.join(cfg.backup.dir.trim_matches('/')).join(&w.name))
+    let rel=format!("{}/{}",cfg.backup.dir.trim_matches('/'),w.name);
+    crate::state::check_dav_path(&share.path,&rel)?;
+    Ok(share.path.join(rel))
 }
 
 #[derive(Deserialize)]

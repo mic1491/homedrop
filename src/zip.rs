@@ -95,13 +95,21 @@ pub fn register(st: &crate::state::AppState, items: Vec<(PathBuf, String)>, root
     format!("/api/zip/{token}/{enc}")
 }
 
-pub async fn download(State(st): St, AxPath((token, name)): AxPath<(String, String)>) -> Result<Response, ApiErr> {
+pub async fn download(State(st): St, Who(w): Who, AxPath((token, name)): AxPath<(String, String)>) -> Result<Response, ApiErr> {
     let job = {
         let jobs = st.zip_jobs.lock().unwrap();
         jobs.get(&token).filter(|j| j.created.elapsed() < TTL).cloned()
     }
     .ok_or_else(|| ApiErr::bad("下載連結已過期，請重新下載"))?;
 
+    {
+        let c=st.cfg.read().unwrap();
+        for share in c.shares.iter().filter(|s|s.private){
+            if let Ok(root)=share.path.canonicalize(){
+                if crate::state::paths_overlap(&job.root,&root) && !w.can_see(share){return Err(ApiErr::forbidden());}
+            }
+        }
+    }
     let (w, r) = tokio::io::duplex(256 * 1024);
     tokio::spawn(async move {
         if let Err(e) = write_zip(w, job).await {

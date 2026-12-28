@@ -188,6 +188,25 @@ fn exif_taken(p: &Path) -> Option<i64> {
     None
 }
 
+
+/// EXIF GPS location; only valid coordinates with explicit hemisphere references.
+pub fn gps(p:&Path)->Option<(f64,f64)> {
+    let ex=exif_data(p)?;
+    fn coord(ex:&exif::Exif,tag:exif::Tag,reference:exif::Tag,pos:u8,neg:u8,max:f64)->Option<f64>{
+        let field=ex.get_field(tag,exif::In::PRIMARY)?;
+        let exif::Value::Rational(v)=&field.value else{return None};
+        if v.len()!=3||v.iter().any(|r|r.denom==0){return None;}
+        let vals:Vec<_>=v.iter().map(|r|r.num as f64/r.denom as f64).collect();
+        if vals[1]>=60.0||vals[2]>=60.0{return None;}
+        let x=vals[0]+vals[1]/60.0+vals[2]/3600.0;
+        if !x.is_finite()||x>max{return None}
+        let exif::Value::Ascii(r)=&ex.get_field(reference,exif::In::PRIMARY)?.value else{return None};
+        match r.first()?.first()? {b if *b==pos=>Some(x),b if *b==neg=>Some(-x),_=>None}
+    }
+    Some((coord(&ex,exif::Tag::GPSLatitude,exif::Tag::GPSLatitudeRef,b'N',b'S',90.0)?,
+        coord(&ex,exif::Tag::GPSLongitude,exif::Tag::GPSLongitudeRef,b'E',b'W',180.0)?))
+}
+
 fn exif_orientation(p: &Path) -> u32 {
     exif_data(p)
         .and_then(|ex| ex.get_field(exif::Tag::Orientation, exif::In::PRIMARY).and_then(|f| f.value.get_uint(0)))

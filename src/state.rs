@@ -253,3 +253,15 @@ pub fn is_system_file(name: &str) -> bool {
         || name.ends_with(".hdpart")
         || name == crate::trash::DIR
 }
+
+/// Canonical paths, plus filesystem identity on Unix for case-insensitive volumes.
+pub fn paths_overlap(a:&Path,b:&Path)->bool {
+    if a.starts_with(b)||b.starts_with(a){return true;}
+    #[cfg(unix)] {
+        use std::os::unix::fs::MetadataExt;
+        let same=|x:&Path,y:&Path|match (x.metadata(),y.metadata()){
+             (Ok(x),Ok(y))=>x.dev()==y.dev()&&x.ino()==y.ino(), _=>false};
+        if a.ancestors().any(|p|same(p,b))||b.ancestors().any(|p|same(p,a)){return true;}
+    }
+    false
+}

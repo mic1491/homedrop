@@ -130,7 +130,7 @@ pub async fn shares(State(st): St, Who(w): Who) -> R {
         .shares
         .iter()
         .filter(|s| w.can_see(s))
-        .map(|s| json!({ "name": s.name, "guest": s.guest, "ok": s.path.is_dir() }))
+        .map(|s| json!({ "name": s.name, "guest": s.guest, "private": s.private, "ok": s.path.is_dir() }))
         .collect();
     Ok(Json(json!({ "shares": list })))
 }
@@ -410,7 +410,7 @@ pub async fn admin_get(State(st): St, Who(w): Who) -> R {
     Ok(Json(json!({
         "users": c.users.iter().map(|u| json!({ "name": u.name, "role": u.role })).collect::<Vec<_>>(),
         "shares": c.shares.iter().map(|s| json!({
-            "name": s.name, "path": s.path, "guest": s.guest, "ok": s.path.is_dir()
+            "name": s.name, "path": s.path, "guest": s.guest, "private": s.private, "members": s.members, "ok": s.path.is_dir()
         })).collect::<Vec<_>>(),
         "guest": c.guest,
         "local_admin": c.local_admin,
@@ -477,6 +477,7 @@ pub async fn admin_user_delete(State(st): St, Who(w): Who, Json(b): Json<NameB>)
     need_admin(&w)?;
     st.update(|c| {
         c.users.retain(|u| u.name != b.name);
+        for s in &mut c.shares { s.members.retain(|n| n != &b.name); }
         if !c.local_admin && !c.users.iter().any(|u| u.role == Role::Admin) {
             return Err(ApiErr::bad("至少要保留一個管理員（或先開啟「本機免登入」）"));
         }
@@ -493,6 +494,8 @@ pub struct ShareB {
     #[serde(default = "t")]
     guest: bool,
     old_name: Option<String>,
+    private: Option<bool>,
+    members: Option<Vec<String>>,
 }
 fn t() -> bool {
     true
@@ -511,7 +514,25 @@ pub async fn admin_share(State(st): St, Who(w): Who, Json(b): Json<ShareB>) -> R
         if c.shares.iter().any(|s| s.name == b.name && s.name != key) {
             return Err(ApiErr(StatusCode::CONFLICT, "分享名稱重複".into()));
         }
-        let share = crate::config::Share { name: b.name.clone(), path: b.path.clone(), guest: b.guest };
+        let old = c.shares.iter().find(|s| s.name == key);
+        let private = b.private.unwrap_or_else(|| old.is_some_and(|s|s.private));
+        let mut members = b.members.clone().or_else(||old.map(|s|s.members.clone())).unwrap_or_default();
+        members.sort(); members.dedup();
+        if members.iter().any(|n| !c.users.iter().any(|u| &u.name==n)) {return Err(ApiErr::bad("找不到指定家庭帳號"));}
+        let canonical=b.path.canonicalize()?;
+        for other in c.shares.iter().filter(|s|s.name!=key && (private||s.private)) {
+            // Fail closed when an existing share is unavailable: overlap cannot be verified.
+            let target=other.path.canonicalize().map_err(|_|ApiErr::bad("請先確認其他分享磁碟已連接，再設定私人空間"))?;
+            if crate::state::paths_overlap(&canonical,&target) {
+                return Err(ApiErr::bad("私人空間不能與其他分享使用相同或上下層資料夾"));
+            }
+        }
+        if private {
+            if c.backup.share==key || c.backup.share==b.name {return Err(ApiErr::bad("請先將共用手機備份目的地改到公用分享"));}
+            c.links.retain(|l| l.share!=key && l.share!=b.name);
+            c.sync_keys.retain(|k| k.share!=key && k.share!=b.name);
+        }
+        let share = crate::config::Share { name: b.name.clone(), path: canonical, guest: !private && b.guest, private, members: if private {members} else {vec![]} };
         if let Some(s) = c.shares.iter_mut().find(|s| s.name == key) {
             *s = share;
         } else {
@@ -519,6 +540,7 @@ pub async fn admin_share(State(st): St, Who(w): Who, Json(b): Json<ShareB>) -> R
         }
         Ok(())
     })?;
+    st.zip_jobs.lock().unwrap().clear();
     st.monitor.log(&w, "分享", format!("設定分享「{}」→ {}", b.name, b.path.display()));
     Ok(Json(json!({ "ok": true })))
 }
@@ -529,6 +551,7 @@ pub async fn admin_share_delete(State(st): St, Who(w): Who, Json(b): Json<NameB>
         c.shares.retain(|s| s.name != b.name);
         Ok(())
     })?;
+    st.zip_jobs.lock().unwrap().clear();
     st.monitor.log(&w, "分享", format!("移除分享「{}」", b.name));
     Ok(Json(json!({ "ok": true })))
 }
@@ -997,13 +1020,17 @@ pub async fn license_get(State(st): St, Who(w): Who) -> R {
     need_admin(&w)?;
     let c = st.cfg.read().unwrap();
     let active = crate::license::active(&c);
-    let err = c.license.as_deref().and_then(|k| crate::license::verify(k).err());
+    let online = c.license.as_deref().and_then(crate::license::gumroad_key).is_some();
+    let err = if online {
+        active.is_none().then(|| "Gumroad 授權尚未通過本次連網驗證。請確認網路或重新輸入授權碼。".to_string())
+    } else { c.license.as_deref().and_then(|k| crate::license::verify(k).err()) };
     Ok(Json(json!({
         "pro": active.is_some(),
         "email": active.as_ref().map(|a| a.e.clone()),
         "expires": active.as_ref().and_then(|a| a.x),
         "id": active.as_ref().map(|a| a.id.clone()),
         "error": err,
+        "online": online,
     })))
 }
 
@@ -1014,8 +1041,10 @@ pub struct LicenseB {
 
 pub async fn license_set(State(st): St, Who(w): Who, Json(b): Json<LicenseB>) -> R {
     need_admin(&w)?;
-    let claims = crate::license::verify(&b.key).map_err(ApiErr::bad)?;
-    let key: String = b.key.chars().filter(|c| !c.is_whitespace()).collect();
+    let key: String = crate::license::gumroad_key(&b.key).unwrap_or_else(|| b.key.chars().filter(|c| !c.is_whitespace()).collect());
+    let check = key.clone();
+    let claims = tokio::task::spawn_blocking(move || crate::license::verify_activation(&check)).await
+        .map_err(|_| ApiErr::internal("授權驗證暫時失敗"))?.map_err(ApiErr::bad)?;
     st.update(|c| {
         c.license = Some(key.clone());
         Ok(())

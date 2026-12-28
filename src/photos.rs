@@ -104,6 +104,45 @@ pub async fn timeline(State(st): St, Who(w): Who, Query(q): Query<PhotosQ>) -> R
     Ok(Json(json!({ "path": q.path, "items": &*items })))
 }
 
+
+/// GPS values stay local; access is governed by the same share policy as photos.
+pub async fn location(State(st):St,Who(w):Who,Query(q):Query<PhotosQ>)->R{
+    let r=resolve(&st.cfg.read().unwrap(),&w,&q.path)?;
+    if !r.path.is_file()||!crate::media::is_image(r.path.file_name().and_then(|s|s.to_str()).unwrap_or("")){return Err(ApiErr::bad("請選擇照片"))}
+    let v=tokio::task::spawn_blocking(move||crate::media::gps(&r.path)).await.map_err(|_|ApiErr::internal("讀取位置失敗"))?;
+    Ok(Json(match v{Some((lat,lon))=>json!({"lat":lat,"lon":lon}),None=>json!({"lat":null,"lon":null})}))
+}
+pub async fn locations(State(st):St,Who(w):Who,Query(q):Query<PhotosQ>)->R{
+    let r=resolve(&st.cfg.read().unwrap(),&w,&q.path)?;
+    let root=r.path.canonicalize()?;
+    if !root.is_dir(){return Err(ApiErr::bad("請選擇相簿"))}
+    let result=tokio::task::spawn_blocking(move||{
+        let start=Instant::now();let mut dirs=vec![root.clone()];let mut items=vec![];let mut scanned=0;let mut checked=0;let mut partial=false;
+        'scan:while let Some(dir)=dirs.pop(){
+            if !dir.canonicalize().is_ok_and(|p|p==dir&&p.starts_with(&root)){partial=true;continue}
+            let Ok(entries)=std::fs::read_dir(dir)else{partial=true;continue};
+            for e in entries {
+                scanned+=1;
+                if scanned>50000||checked>=3000||items.len()>=500||start.elapsed()>Duration::from_secs(20){partial=true;break 'scan}
+                let Ok(e)=e else{partial=true;continue};
+                let name=e.file_name();let Some(name)=name.to_str()else{continue};
+                if name.starts_with('.')||is_system_file(name)||name==crate::trash::DIR||!crate::state::valid_name(name){continue}
+                let Ok(t)=e.file_type()else{partial=true;continue};if t.is_symlink(){continue;}
+                if t.is_dir(){dirs.push(e.path());continue;}
+                if t.is_file()&&crate::media::is_image(name){
+                    checked+=1;
+                    let p=e.path();
+                    if !p.canonicalize().is_ok_and(|x|x==p&&x.starts_with(&root)){partial=true;continue;}
+                    if let Some((lat,lon))=crate::media::gps(&p){
+                        if let Ok(rel)=p.strip_prefix(&root){items.push(json!({"p":rel.to_string_lossy().replace(std::path::MAIN_SEPARATOR,"/"),"lat":lat,"lon":lon}));}
+                    }
+                }
+            }
+        }
+        json!({"items":items,"checked":checked,"partial":partial})
+    }).await.map_err(|_|ApiErr::internal("整理位置失敗"))?;
+    Ok(Json(result))
+}
 /// 送出縮圖檔（長時間快取：網址裡的檔案變了，縮圖檔名也會不同）
 async fn send_thumb(file: PathBuf) -> R<Response> {
     send_image_preview(file, false).await
@@ -245,10 +284,12 @@ pub fn link_dir(st: &AppState, token: &str) -> Result<(Link, PathBuf), ApiErr> {
         return Err(ApiErr(StatusCode::GONE, if l.is_request() { "這個收件連結已經收滿了".into() } else { "這個分享連結的下載次數已經用完".into() }));
     }
     let share = cfg.share(&l.share).ok_or_else(|| ApiErr::bad("分享資料夾已被移除"))?;
+    if share.private {return Err(ApiErr::forbidden());}
     let mut p = share.path.clone();
     for seg in l.rel.split('/').filter(|s| !s.is_empty()) {
         p.push(seg);
     }
+    crate::state::check_dav_path(&share.path,&l.rel)?;
     Ok((l, p))
 }
 
@@ -332,6 +373,7 @@ pub async fn link_create(State(st): St, Who(w): Who, Json(b): Json<NewLink>) -> 
         let cfg = st.cfg.read().unwrap();
         resolve(&cfg, &w, &b.path)?
     };
+    if r.share.private {return Err(ApiErr::bad("私人空間不能建立公開連結"));}
     if !r.path.is_dir() {
         return Err(ApiErr::bad("只能分享資料夾"));
     }
@@ -746,6 +788,7 @@ fn backup_target(st: &AppState, key: &str) -> Result<(String, PathBuf), ApiErr> 
         .find(|d| d.key_hash.len() == h.len() && d.key_hash.bytes().zip(h.bytes()).fold(0u8, |a, (x, y)| a | (x ^ y)) == 0)
         .ok_or_else(|| ApiErr(StatusCode::UNAUTHORIZED, "備份金鑰不正確或已被移除".into()))?;
     let share = cfg.share(&cfg.backup.share).ok_or_else(|| ApiErr::bad("還沒設定備份要存到哪個分享"))?;
+    if share.private {return Err(ApiErr::forbidden());}
     let mut root = share.path.join(cfg.backup.dir.trim_matches('/'));
     root.push(&dev.name);
     Ok((dev.name.clone(), root))
@@ -910,8 +953,8 @@ pub async fn admin_backup_set(State(st): St, Who(w): Who, Json(b): Json<BackupSe
         return Err(ApiErr::bad("資料夾名稱不合法"));
     }
     st.update(|c| {
-        if c.share(&b.share).is_none() {
-            return Err(ApiErr::bad("找不到這個分享"));
+        if c.share(&b.share).is_none_or(|s|s.private) {
+            return Err(ApiErr::bad("請選擇公用分享作為手機備份位置"));
         }
         c.backup = BackupCfg { share: b.share.clone(), dir: dir.clone() };
         Ok(())

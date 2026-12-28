@@ -1374,7 +1374,7 @@ dependencies = [
 
 [[package]]
 name = "homedrop"
-version = "0.13.0"
+version = "1.1.0-beta.1"
 dependencies = [
  "async-compression",
  "axum",

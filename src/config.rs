@@ -40,6 +40,10 @@ pub struct Share {
     /// 訪客（Guest）是否看得到這個分享
     #[serde(default = "yes")]
     pub guest: bool,
+    #[serde(default)]
+    pub private: bool,
+    #[serde(default)]
+    pub members: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -84,6 +88,8 @@ pub struct Config {
     /// HomeDrop Pro 授權碼
     #[serde(default)]
     pub license: Option<String>,
+    #[serde(default)]
+    pub remember_google: bool,
     /// 相簿分享連結
     #[serde(default)]
     pub links: Vec<crate::photos::Link>,
@@ -199,7 +205,7 @@ impl Config {
             let base = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
             let dir = base.join("HomeDrop");
             let _ = std::fs::create_dir_all(&dir);
-            cfg.shares.push(Share { name: "HomeDrop".into(), path: dir, guest: true });
+            cfg.shares.push(Share { name: "HomeDrop".into(), path: dir, guest: true, private: false, members: vec![] });
             dirty = true;
         }
         if dirty {

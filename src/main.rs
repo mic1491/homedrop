@@ -3,6 +3,7 @@
 
 mod api;
 mod cloud;
+mod keychain;
 mod auth;
 mod autostart;
 mod config;
@@ -127,7 +128,7 @@ async fn root(st: axum::extract::State<Arc<state::AppState>>, who: api::Who, req
         Method::GET | Method::HEAD => {
             let mut r = (
                 [(header::CONTENT_TYPE, "text/html; charset=utf-8"), (header::CACHE_CONTROL, "no-cache")],
-                include_str!("../web/index.html"),
+                include_str!("../web/localized/index.html"),
             )
                 .into_response();
             r.headers_mut().insert("X-Frame-Options", HeaderValue::from_static("DENY"));
@@ -152,6 +153,8 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/me/recent/clear", post(userdata::recent_clear))
         .route("/update", get(extras::update))
         .route("/admin/storage", get(extras::storage))
+        .route("/admin/home", get(extras::home_summary))
+        .route("/admin/photo-duplicates", get(extras::photo_duplicates))
         .route("/upload", get(upload::status).put(upload::put))
         .route("/upload-batch", axum::routing::put(upload::batch))
         .route("/zip", post(zip::create))
@@ -184,6 +187,8 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/admin/trash/purge", post(api::admin_trash_purge))
         .route("/admin/diag", get(api::admin_diag))
         .route("/photos", get(photos::timeline))
+        .route("/photos/location", get(photos::location))
+        .route("/photos/map", get(photos::locations))
         .route("/links", get(photos::link_list).post(photos::link_create))
         .route("/links/delete", post(photos::link_delete))
         .route("/links/update", post(photos::link_update))
@@ -209,7 +214,11 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/admin/cloud/mount", post(cloud::pick_mount))
         .route("/admin/cloud/unmount", post(cloud::unmount))
         .route("/admin/cloud/list", get(cloud::list))
+        .route("/admin/cloud/search", get(cloud::search))
         .route("/admin/cloud/download", get(cloud::download))
+        .route("/admin/cloud/preview", get(cloud::preview))
+        .route("/admin/cloud/backup", get(cloud::backup_status).post(cloud::backup_start))
+        .route("/admin/cloud/backup/stop", post(cloud::backup_stop))
         .route("/admin/cloud/upload", axum::routing::put(cloud::upload))
         .route("/admin/cloud/mkdir", post(cloud::mkdir))
         .route("/admin/drives", get(drivebackup::admin_get))
@@ -234,18 +243,19 @@ fn router(st: Arc<state::AppState>) -> Router {
 
     Router::new()
         .route("/", any(root))
-        .route("/app.js", asset!("app.js", "text/javascript; charset=utf-8"))
+        .route("/app.js", asset!("localized/app.js", "text/javascript; charset=utf-8"))
+        .route("/i18n.js", asset!("localized/i18n.js", "text/javascript; charset=utf-8"))
         .route("/app.css", asset!("app.css", "text/css; charset=utf-8"))
         .route("/icon.svg", asset!("icon.svg", "image/svg+xml"))
         .route("/icon-180.png", asset!("icon-180.png", "image/png"))
         .route("/manifest.json", asset!("manifest.json", "application/manifest+json"))
         .route("/f/{*path}", get(api::download))
         .route("/t/{*path}", get(photos::thumb))
-        .route("/s/{token}", asset!("share.html", "text/html; charset=utf-8"))
-        .route("/r/{token}", asset!("request.html", "text/html; charset=utf-8"))
+        .route("/s/{token}", asset!("localized/share.html", "text/html; charset=utf-8"))
+        .route("/r/{token}", asset!("localized/request.html", "text/html; charset=utf-8"))
         .route("/s/{token}/zip", post(photos::public_zip))
         .route("/s/{token}/{kind}/{*rest}", get(photos::public_file))
-        .route("/ca", asset!("ca.html", "text/html; charset=utf-8"))
+        .route("/ca", asset!("localized/ca.html", "text/html; charset=utf-8"))
         .route("/ca/{name}", get(api::ca_file))
         .route("/dav", any(dav::handle))
         .route("/dav/", any(dav::handle))
@@ -410,12 +420,15 @@ fn run_server(listener: std::net::TcpListener, st: Arc<state::AppState>, name: &
         let sid = net::server_id(&st.cfg.read().unwrap().secret);
         let _mdns = net::start_mdns(name, port, &sid);
         upload::spawn_cleanup(st.clone());
+        license::spawn_online_refresh(st.clone());
         api::spawn_trash_cleanup(st.clone());
         tokio::task::spawn_blocking(media::cleanup_thumbs);
         st.monitor.load_recent();
         awake::spawn(st.clone());
         sync::spawn(st.clone());
         drivebackup::spawn(st.clone());
+        cloud::spawn_restore(st.clone());
+        cloud::spawn_backup(st.clone());
         extras::spawn_update_check(st.clone());
         extras::spawn_space_watch(st.clone());
         let router = router(st.clone());

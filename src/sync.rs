@@ -130,8 +130,8 @@ pub async fn admin_key(axum::extract::State(st): St, Who(w): Who, Json(b): Json<
     let id = crate::config::random_hex(6);
     let label = if b.label.trim().is_empty() { "另一台電腦".to_string() } else { b.label.trim().chars().take(30).collect() };
     let (name, port, https, hport) = st.update(|c| {
-        if c.share(&b.share).is_none() {
-            return Err(ApiErr::bad("沒有這個分享"));
+        if c.share(&b.share).is_none_or(|s|s.private) {
+            return Err(ApiErr::bad("同步配對只能用公用分享"));
         }
         c.sync_keys.push(SyncKey { id: id.clone(), label: label.clone(), share: b.share.clone(), key_hash: key_hash(&key), created: now(), last_seen: 0 });
         Ok((c.name.clone(), st.port, c.https && st.https_task.lock().unwrap().is_some(), c.https_port()))
@@ -184,6 +184,7 @@ fn sync_root(st: &AppState, h: &HeaderMap) -> Result<(String, PathBuf), ApiErr> 
             .find(|k| k.key_hash.len() == hh.len() && k.key_hash.bytes().zip(hh.bytes()).fold(0u8, |a, (x, y)| a | (x ^ y)) == 0)
             .ok_or_else(|| ApiErr(StatusCode::UNAUTHORIZED, "同步配對已被對方移除，請重新配對".into()))?;
         let s = c.share(&k.share).ok_or_else(|| ApiErr(StatusCode::CONFLICT, "對方的分享已被移除".into()))?;
+        if s.private {return Err(ApiErr::forbidden());}
         (s.name.clone(), s.path.clone(), k.id.clone())
     };
     // 最後連線時間（每分鐘最多寫一次設定檔）

@@ -374,3 +374,109 @@ mod tests {
         assert!(!is_low(500 << 30, 1 << 40));
     }
 }
+
+
+// Quick storage summary: no recursive directory scan.
+pub async fn home_summary(axum::extract::State(st): St, Who(w): Who) -> Result<Json<Value>, ApiErr> {
+    if !w.local || !w.is_admin() { return Err(ApiErr::forbidden()); }
+    let shares = st.cfg.read().unwrap().shares.clone();
+    let result = tokio::task::spawn_blocking(move || {
+        let volumes: Vec<_> = shares.iter().filter_map(|s| {
+            let (free,total) = crate::drivebackup::space(&s.path)?;
+            Some(json!({"name":s.name,"free":free,"total":total,"low":is_low(free,total)}))
+        }).collect();
+        json!({"volumes": volumes})
+    }).await.map_err(|_| ApiErr::internal("無法取得硬碟狀態"))?;
+    Ok(Json(result))
+}
+
+#[derive(Deserialize)]
+pub struct DuplicateQ { path: String }
+
+/// Read-only exact duplicates. Bounds both directory traversal and content reads.
+pub async fn photo_duplicates(axum::extract::State(st): St, Who(w): Who, Query(q): Query<DuplicateQ>) -> Result<Json<Value>, ApiErr> {
+    if !w.local || !w.is_admin() { return Err(ApiErr::forbidden()); }
+    let root = {
+        let c = st.cfg.read().unwrap();
+        if crate::license::active(&c).is_none() { return Err(ApiErr::forbidden()); }
+        resolve(&c,&w,&q.path)?.path.canonicalize()?
+    };
+    if !root.is_dir() { return Err(ApiErr::bad("請選擇相簿資料夾")); }
+    let result = tokio::task::spawn_blocking(move || {
+        duplicate_scan(&root)
+    }).await.map_err(|_| ApiErr::internal("重複照片檢查中斷"))?;
+    Ok(Json(result))
+}
+
+fn duplicate_scan(root: &Path) -> Value {
+    use std::io::Read;
+    use sha2::{Sha256, Digest};
+    let start = Instant::now();
+    let mut by_size: HashMap<u64, Vec<PathBuf>> = HashMap::new();
+    let mut dirs = vec![root.to_path_buf()];
+    let mut scanned=0usize; let mut partial=false; let mut unreadable=0usize;
+    'scan: while let Some(dir)=dirs.pop() {
+        if !dir.canonicalize().is_ok_and(|p|p==dir && p.starts_with(root)) { partial=true; continue; }
+        let Ok(rd)=std::fs::read_dir(&dir) else { unreadable+=1; continue };
+        for entry in rd {
+            if scanned>=100_000 || start.elapsed()>Duration::from_secs(30) { partial=true; break 'scan; }
+            scanned+=1;
+            let Ok(e)=entry else { unreadable+=1; continue };
+            let name=e.file_name();
+            let Some(name)=name.to_str() else { unreadable+=1; continue };
+            if name.starts_with('.') || is_system_file(name) || name==crate::trash::DIR || !crate::state::valid_name(name) { continue; }
+            let Ok(t)=e.file_type() else { unreadable+=1; continue };
+            if t.is_symlink() {continue;}
+            if t.is_dir(){dirs.push(e.path());}
+            else if t.is_file() && crate::media::is_image(name) {
+                if let Ok(m)=e.metadata(){if m.len()>0 {by_size.entry(m.len()).or_default().push(e.path());}}
+                else {unreadable+=1;}
+            }
+        }
+    }
+    let mut groups: Vec<Value>=Vec::new(); let mut hashed=0usize; let mut bytes=0u64;
+    let mut buffer=vec![0u8;1024*1024];
+    let mut sizes: Vec<_>=by_size.into_iter().filter(|(_,v)|v.len()>1).collect();
+    sizes.sort_by_key(|(size,_)|*size);
+    'hash: for (size,mut paths) in sizes {
+        paths.sort();
+        let mut matches: HashMap<String,Vec<String>>=HashMap::new();
+        let mut stop=false;
+        for path in paths {
+            if start.elapsed()>Duration::from_secs(45) || bytes.saturating_add(size)>4*1024*1024*1024 || hashed>=20_000 {
+                partial=true; stop=true; break;
+            }
+            let h=(|| -> Option<String>{
+                if path.canonicalize().ok()? != path || !path.starts_with(root){return None;}
+                let mut opts=std::fs::OpenOptions::new();opts.read(true);
+                #[cfg(unix)] { use std::os::unix::fs::OpenOptionsExt; opts.custom_flags(libc::O_NOFOLLOW); }
+                let mut f=opts.open(&path).ok()?;
+                let before=f.metadata().ok()?;
+                if !before.is_file() || before.len()!=size{return None;}
+                let mut hash=Sha256::new();let mut total=0u64;
+                loop {
+                    let n=f.read(&mut buffer).ok()?; if n==0{break;}
+                    total+=n as u64;bytes+=n as u64;
+                    if total>size || start.elapsed()>Duration::from_secs(45){return None;}
+                    hash.update(&buffer[..n]);
+                }
+                let after=f.metadata().ok()?;
+                if total!=size || after.len()!=size || before.modified().ok()?!=after.modified().ok()? {return None;}
+                Some(hex::encode(hash.finalize()))
+            })();
+            hashed+=1;
+            if let Some(h)=h {
+                if let Ok(rel)=path.strip_prefix(root){matches.entry(h).or_default().push(rel.to_string_lossy().replace(std::path::MAIN_SEPARATOR,"/"));}
+            }else{unreadable+=1;}
+        }
+        for (_,mut paths) in matches {
+            if paths.len()>1 {
+                paths.sort();groups.push(json!({"size":size,"paths":paths}));
+                if groups.len()>=200 {partial=true;break 'hash;}
+            }
+        }
+        if stop{break;}
+    }
+    groups.sort_by(|a,b| b["size"].as_u64().cmp(&a["size"].as_u64()));
+    json!({"groups":groups,"checked":hashed,"partial":partial||unreadable>0,"unreadable":unreadable})
+}

@@ -130,7 +130,7 @@ impl Ident {
         self.can_write() || (self.guest && self.guest_upload)
     }
     pub fn can_see(&self, share: &Share) -> bool {
-        self.role.is_some() || (self.guest && share.guest)
+        if share.private { self.is_admin() || (self.signed_in() && share.members.iter().any(|n| n == &self.name)) } else { self.role.is_some() || (self.guest && share.guest) }
     }
     pub fn signed_in(&self) -> bool {
         self.role.is_some()
