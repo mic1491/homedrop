@@ -160,12 +160,7 @@ t0 = time.time()
 s = req("GET", "/api/admin/dirs")
 paths = [d["path"] for d in json.loads(s[1]).get("dirs", [])]
 check("列出常用資料夾與硬碟", s[0] == 200 and "C:\\" in paths and len(paths) > 3, s)
-took = time.time() - t0
-t0 = time.time()
-req("GET", "/api/ping")
-base = time.time() - t0  # Python 連 localhost 會先試 IPv6，固定多等約 2 秒，要扣掉
-print(f"   列資料夾 {took:.2f} 秒，單純連線 {base:.2f} 秒", flush=True)
-check("列出很快", took - base < 1, (took, base))
+check("列出很快", time.time() - t0 < 2, time.time() - t0)
 s = req("GET", "/api/admin/dirs?path=C:\\")
 names = {d["name"] for d in json.loads(s[1]).get("dirs", [])}
 check("看得到 C 槽裡的資料夾，隱藏的不列", "Windows" in names and "$Recycle.Bin" not in names, s)
