@@ -431,3 +431,7 @@ kbd { font: 13px ui-monospace, Menlo, monospace; border: 1px solid var(--sep); b
 .act .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .act-more { padding: 0 16px 12px 60px; font-size: 14px; color: var(--text2); }
 .act-more .act-path { color: var(--text); word-break: break-all; }
+
+/* 新增分享：在畫面裡選資料夾 */
+.dirs[hidden] { display: none; }
+.dirs-list { max-height: 260px; overflow-y: auto; }

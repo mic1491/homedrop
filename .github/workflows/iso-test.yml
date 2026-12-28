@@ -17,5 +17,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: pip install pycdlib==1.14.0
       - run: cargo build
+      - run: curl.exe -sSfL -o "$env:RUNNER_TEMP\old.exe" https://github.com/mic1491/homedrop/releases/download/1.1.0/HomeDrop.exe
       - run: python tests/iso_windows.py
-        env: { PYTHONUTF8: "1" }
+        env: { PYTHONUTF8: "1", OLD_EXE: "${{ runner.temp }}\\old.exe" }

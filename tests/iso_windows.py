@@ -154,6 +154,42 @@ if new:
         u.PostMessageW(h, 0x0010, 0, 0)
 t.join(30)
 check("取消不算錯誤", bool(res) and res[0][0] == 200 and json.loads(res[0][1])["path"] is None, res)
+
+# ── 在 HomeDrop 畫面裡選資料夾 ──
+t0 = time.time()
+s = req("GET", "/api/admin/dirs")
+paths = [d["path"] for d in json.loads(s[1]).get("dirs", [])]
+check("列出常用資料夾與硬碟", s[0] == 200 and "C:\\" in paths and len(paths) > 3, s)
+check("列出很快", time.time() - t0 < 2, time.time() - t0)
+s = req("GET", "/api/admin/dirs?path=C:\\")
+names = {d["name"] for d in json.loads(s[1]).get("dirs", [])}
+check("看得到 C 槽裡的資料夾，隱藏的不列", "Windows" in names and "$Recycle.Bin" not in names, s)
+check("C 槽上一層回到所有位置", json.loads(s[1]).get("parent") is None, s)
+(W / "我的 照片").mkdir()
+s = req("GET", "/api/admin/dirs?path=" + str(W))
+hit = [d["path"] for d in json.loads(s[1])["dirs"] if d["name"] == "我的 照片"]
+check("中文資料夾", bool(hit), s)
+s = req("POST", "/api/admin/share", {"name": "照片", "path": hit[0] if hit else "", "guest": True})
+check("選好後能新增分享", s[0] == 200 and req("GET", "/api/list?path=/照片")[0] == 200, s)
+req("POST", "/api/quit")
+p.wait(timeout=30)
+
+# ── 舊版還在背景時打開新版：新版接手 ──
+env = {**os.environ, "HOMEDROP_HOME": str(W / "home")}
+version = lambda: json.loads(req("GET", "/api/me")[1])["version"]
+old = subprocess.Popen([os.environ["OLD_EXE"], "--headless", "--background", "--port", str(PORT)], env=env)
+for _ in range(60):
+    try:
+        old_v = version()
+        break
+    except OSError:
+        time.sleep(0.5)
+new = subprocess.Popen([app, "--headless", "--port", str(PORT)], env=env)
+time.sleep(8)
+check(f"舊版 {old_v} 結束", old.poll() is not None)
+check("新版接手", new.poll() is None and version() != old_v, version())
+check("分享還在", req("GET", "/api/list?path=/照片")[0] == 200)
+
 req("POST", "/api/quit")
 print("結果：", "全部通過" if not FAILS else f"{len(FAILS)} 項失敗：{FAILS}")
 sys.exit(bool(FAILS))

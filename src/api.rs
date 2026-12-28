@@ -680,6 +680,32 @@ pub async fn show_window(State(st): St, Who(w): Who) -> R {
     Ok(Json(json!({ "shown": shown })))
 }
 
+#[derive(Deserialize)]
+pub struct DirsQ {
+    path: Option<PathBuf>,
+}
+
+/// 新增分享時，在 HomeDrop 畫面裡瀏覽這台電腦的資料夾（只限本機管理員，只列出資料夾名稱）
+pub async fn browse_dirs(Who(w): Who, Query(q): Query<DirsQ>) -> R {
+    need_local(&w)?;
+    let v = tokio::task::spawn_blocking(move || match q.path {
+        None => Ok(json!({ "path": null, "dirs": crate::desktop::places().into_iter().map(|(n, p)| json!({ "name": n, "path": p })).collect::<Vec<_>>() })),
+        Some(p) => {
+            if !p.is_absolute() {
+                return Err(ApiErr::bad("請用完整路徑"));
+            }
+            let dirs = crate::desktop::subdirs(&p).map_err(|e| match e.kind() {
+                std::io::ErrorKind::PermissionDenied => ApiErr(StatusCode::FORBIDDEN, "系統不允許讀取這個資料夾".into()),
+                _ => ApiErr::bad("打不開這個資料夾"),
+            })?;
+            Ok(json!({ "path": p, "parent": p.parent(), "name": p.file_name().map(|n| n.to_string_lossy().into_owned()), "dirs": dirs.into_iter().map(|(n, p)| json!({ "name": n, "path": p })).collect::<Vec<_>>() }))
+        }
+    })
+    .await
+    .map_err(|e| ApiErr::internal(e.to_string()))??;
+    Ok(Json(v))
+}
+
 pub async fn pick_folder(Who(w): Who) -> R {
     need_local(&w)?;
     let p = tokio::task::spawn_blocking(crate::desktop::pick_folder)

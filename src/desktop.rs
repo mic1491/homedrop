@@ -76,6 +76,58 @@ pub fn open_dir(p: &Path) {
     spawn(cmd, &[&p.to_string_lossy()]);
 }
 
+/// 選資料夾的起點：常用資料夾與各顆硬碟。不碰硬碟內容，離線的網路磁碟才不會卡住
+pub fn places() -> Vec<(String, PathBuf)> {
+    let mut v: Vec<(String, PathBuf)> = [
+        ("桌面", dirs::desktop_dir()),
+        ("下載", dirs::download_dir()),
+        ("文件", dirs::document_dir()),
+        ("圖片", dirs::picture_dir()),
+        ("影片", dirs::video_dir()),
+        ("音樂", dirs::audio_dir()),
+        ("個人資料夾", dirs::home_dir()),
+    ]
+    .into_iter()
+    .filter_map(|(n, p)| Some((n.to_string(), p?)))
+    .collect();
+    #[cfg(windows)]
+    {
+        let mask = unsafe { windows_sys::Win32::Storage::FileSystem::GetLogicalDrives() };
+        v.extend((0..26u8).filter(|i| mask & (1 << i) != 0).map(|i| {
+            let d = (b'A' + i) as char;
+            (format!("{d}:"), PathBuf::from(format!("{d}:\\")))
+        }));
+    }
+    #[cfg(target_os = "macos")]
+    v.extend(subdirs(std::path::Path::new("/Volumes")).unwrap_or_default());
+    #[cfg(all(unix, not(target_os = "macos")))]
+    v.push(("/".into(), PathBuf::from("/")));
+    v
+}
+
+/// 列出一層子資料夾（略過隱藏的），依名稱排序
+pub fn subdirs(p: &std::path::Path) -> std::io::Result<Vec<(String, PathBuf)>> {
+    let mut v = Vec::new();
+    for e in std::fs::read_dir(p)?.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let Ok(t) = e.file_type() else { continue };
+        if name.starts_with('.') || !(t.is_dir() || t.is_symlink() && e.path().is_dir()) {
+            continue;
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            // 隱藏或系統資料夾（$Recycle.Bin 等）
+            if e.metadata().is_ok_and(|m| m.file_attributes() & 0x6 != 0) {
+                continue;
+            }
+        }
+        v.push((name, e.path()));
+    }
+    v.sort_by_cached_key(|(n, _)| n.to_lowercase());
+    Ok(v)
+}
+
 const PICK_JS: &str = r#"ObjC.import('AppKit');
 function run() {
   var app = $.NSApplication.sharedApplication;

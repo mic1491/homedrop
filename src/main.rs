@@ -180,6 +180,7 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/admin/settings", post(api::admin_settings))
         .route("/admin/autostart", post(api::admin_autostart))
         .route("/admin/pick-folder", post(api::pick_folder))
+        .route("/admin/dirs", get(api::browse_dirs))
         .route("/ping", get(|| async { "homedrop" }))
         .route("/show-window", post(api::show_window))
         .route("/quit", post(api::quit))
@@ -376,15 +377,19 @@ fn main() {
     let listener = match std::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], port))) {
         Ok(l) => l,
         Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
-            if already_running(port) {
+            // 使用者打開較新的版本，但舊版還在背景：請舊版結束，由新版接手
+            if let Some(l) = (!args.background).then(|| take_over(port)).flatten() {
+                l
+            } else if already_running(port) {
                 println!("HomeDrop 已在執行中");
                 if !args.background && !show_existing_window(port) {
                     desktop::open_url(&format!("http://localhost:{port}"));
                 }
                 std::process::exit(0); // 正常結束：LaunchAgent 不會重啟
+            } else {
+                diag::error(format!("連接埠 {port} 被其他程式占用，請用 --port 換一個"));
+                std::process::exit(2);
             }
-            diag::error(format!("連接埠 {port} 被其他程式占用，請用 --port 換一個"));
-            std::process::exit(2);
         }
         Err(e) => {
             diag::error(format!("無法啟動伺服器：{e}"));
@@ -470,6 +475,41 @@ fn run_server(listener: std::net::TcpListener, st: Arc<state::AppState>, name: &
         iso::eject_all();
         std::process::exit(0);
     });
+}
+
+/// 對本機已在執行的 HomeDrop 送一個簡單請求，拿回整段回應
+fn local_request(port: u16, method: &str, path: &str) -> Option<String> {
+    let mut s = TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_secs(1)).ok()?;
+    let _ = s.set_read_timeout(Some(Duration::from_secs(3)));
+    s.write_all(format!("{method} {path} HTTP/1.0\r\nHost: localhost\r\nx-hd: 1\r\nContent-Length: 0\r\n\r\n").as_bytes()).ok()?;
+    let mut buf = Vec::new();
+    let _ = s.read_to_end(&mut buf);
+    Some(String::from_utf8_lossy(&buf).into_owned())
+}
+
+/// 執行中的是舊版就請它結束，並接手連接埠。不是舊版、或舊版不肯結束就回傳 None
+fn take_over(port: u16) -> Option<std::net::TcpListener> {
+    if !already_running(port) {
+        return None;
+    }
+    let me = local_request(port, "GET", "/api/me")?;
+    let old = me.split("\"version\":\"").nth(1)?.split('"').next()?.to_string();
+    if !updater::is_newer(VERSION, &old) || !local_request(port, "POST", "/api/quit")?.contains("\"ok\":true") {
+        return None;
+    }
+    // 舊版要先退出 ISO 才會結束，最多等 15 秒
+    for _ in 0..75 {
+        std::thread::sleep(Duration::from_millis(200));
+        if let Ok(l) = std::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], port))) {
+            diag::info(format!("已結束執行中的舊版 {old}，由 {VERSION} 接手"));
+            // 開機啟動原本指向舊版的位置，一起換成新版（測試用設定資料夾不動真正的開機設定）
+            if std::env::var_os("HOMEDROP_HOME").is_none() && autostart::is_enabled() {
+                let _ = autostart::set(true);
+            }
+            return Some(l);
+        }
+    }
+    None
 }
 
 /// 請已在執行的 HomeDrop 把視窗叫到最前面

@@ -3421,6 +3421,37 @@ function userForm(u) {
   }), 350); };
 }
 
+/** 直接在畫面裡瀏覽這台電腦的資料夾，不用另外跳視窗（跳出的視窗可能被蓋住） */
+const PLACE_NAME = { 桌面: '桌面', 下載: '下載', 文件: '文件', 圖片: '圖片', 影片: '影片', 音樂: '音樂', 個人資料夾: '個人資料夾' };
+async function folderBrowser(box, start, done) {
+  let seq = 0;
+  const go = async (path) => {
+    const me = ++seq;
+    box.innerHTML = '<div class="row sub">讀取中…</div>';
+    let r;
+    try {
+      r = await api('GET', '/api/admin/dirs' + (path ? '?path=' + encodeURIComponent(path) : ''));
+    } catch (e) {
+      if (me !== seq) return;
+      box.innerHTML = `<button class="row action" data-top type="button">‹ ${'所有位置'}</button><div class="row sub">${esc(e.message || String(e))}</div>`;
+      $('[data-top]', box).onclick = () => go('');
+      return;
+    }
+    if (me !== seq) return;
+    box.innerHTML = (r.path
+      ? `<button class="row action" data-up type="button"><span class="grow">‹ ${r.parent ? '上一層' : '所有位置'}</span></button>
+         <button class="row action" data-use type="button"><b class="grow">${'選這個資料夾'}：${esc(r.name || r.path)}</b></button>`
+      : '')
+      + `<div class="dirs-list">${r.dirs.map((d, i) => `<button class="row has-icon" data-i="${i}" type="button"><span class="ic ic-folder">${I.folder}</span><div class="grow"><div class="name">${esc(r.path ? d.name : PLACE_NAME[d.name] || d.name)}</div></div>${I.chev}</button>`).join('') || '<div class="row sub">裡面沒有其他資料夾</div>'}</div>`;
+    const up = $('[data-up]', box);
+    if (up) up.onclick = () => go(r.parent || '');
+    const use = $('[data-use]', box);
+    if (use) use.onclick = () => { seq++; done(r.path, r.name); };
+    box.querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => go(r.dirs[+b.dataset.i].path)));
+  };
+  go(start);
+}
+
 function shareForm(s, A) {
   const isNew = !s;
   const local = S.me.local;
@@ -3430,6 +3461,7 @@ function shareForm(s, A) {
       <div class="row"><div style="width:70px">位置</div><input class="left" id="sp" value="${esc(s?.path || '')}" placeholder="${S.me.os === 'windows' ? 'D:\\Photos' : '/Users/你/Pictures'}" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
       ${local ? `<button class="row action" id="pick" type="button">${I.folder.replace('<svg', '<svg width="22" height="22"')} 選擇資料夾…</button>` : ''}
     </div>
+    <div id="dirs" class="group dirs" style="margin-top:12px" hidden></div>
     <div class="group" style="margin-top:22px">
       <div class="row"><div class="grow">訪客看得到<div class="sub">${A.guest.enabled ? '' : '（目前訪客功能已關閉）'}</div></div>${sw('sg', s ? s.guest : true)}</div>
       <div class="row"><div class="grow">私人空間<div class="sub">僅管理員與以下指定帳號可存取</div></div>${sw('sprivate', !!s?.private)}</div>
@@ -3444,17 +3476,18 @@ function shareForm(s, A) {
   const syncPrivacy=()=>{const p=$('#sprivate',sh).checked;$('#privateMembers',sh).hidden=!p;$('#sg',sh).disabled=p;if(p)$('#sg',sh).checked=false;};
   $('#sprivate',sh).onchange=syncPrivacy;syncPrivacy();
   const pick = $('#pick', sh);
-  if (pick) pick.onclick = async () => {
-    pick.disabled = true;
-    toast('請在跳出的視窗選擇資料夾');
-    try {
-      const r = await api('POST', '/api/admin/pick-folder');
-      if (r.path) {
-        $('#sp', sh).value = r.path;
-        if (!$('#sn', sh).value) $('#sn', sh).value = r.path.split(/[\\/]/).filter(Boolean).pop() || '';
-      }
-    } catch (e) { fail(e); } finally { pick.disabled = false; }
+  if (pick) pick.onclick = () => {
+    const box = $('#dirs', sh);
+    box.hidden = !box.hidden;
+    if (!box.hidden) folderBrowser(box, $('#sp', sh).value.trim(), (path, name) => {
+      $('#sp', sh).value = path;
+      const n = $('#sn', sh);
+      if (!n.value || n.dataset.auto) { n.value = name || path.replace(/[\\/:]+/g, ''); n.dataset.auto = '1'; }
+      box.hidden = true;
+      toast('已選好資料夾');
+    });
   };
+  $('#sn', sh).oninput = (e) => { delete e.target.dataset.auto; };
   const d = $('#sdel', sh);
   if (d) d.onclick = () => { closeSheet(); setTimeout(() => confirmSheet(`移除分享「${s.name}」？檔案不會被刪除`, '移除', async () => {
     try { await api('POST', '/api/admin/share/delete', { name: s.name }); toast('已移除'); renderSettings(); } catch (e) { fail(e); }
