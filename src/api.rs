@@ -49,7 +49,7 @@ fn need_admin(w: &Ident) -> Result<(), ApiErr> {
     }
 }
 
-fn need_local(w: &Ident) -> Result<(), ApiErr> {
+pub fn need_local(w: &Ident) -> Result<(), ApiErr> {
     if w.local && w.is_admin() { Ok(()) } else { Err(ApiErr::forbidden()) }
 }
 

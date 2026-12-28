@@ -435,3 +435,5 @@ kbd { font: 13px ui-monospace, Menlo, monospace; border: 1px solid var(--sep); b
 /* 新增分享：在畫面裡選資料夾 */
 .dirs[hidden] { display: none; }
 .dirs-list { max-height: 260px; overflow-y: auto; }
+
+.send-bar{width:100%;height:6px;margin-top:10px;accent-color:var(--blue)}

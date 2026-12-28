@@ -15,6 +15,10 @@ pub fn no_window(_c: &mut Command) {
 fn spawn(cmd: &str, args: &[&str]) {
     let mut c = Command::new(cmd);
     c.args(args);
+    run(c, cmd);
+}
+
+fn run(mut c: Command, cmd: &str) {
     no_window(&mut c);
     match c.spawn() {
         // 背景等待結束，避免殭屍行程
@@ -58,7 +62,14 @@ pub fn reveal(p: &Path) {
     if cfg!(target_os = "macos") {
         spawn("open", &["-R", &s]);
     } else if cfg!(windows) {
-        spawn("explorer", &[&format!("/select,{s}")]);
+        // 檔名有空白時，引號要包在路徑外面，不能包住整個參數
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            let mut c = Command::new("explorer");
+            c.raw_arg(format!("/select,\"{s}\""));
+            run(c, "explorer");
+        }
     } else {
         spawn("xdg-open", &[&p.parent().unwrap_or(p).to_string_lossy()]);
     }

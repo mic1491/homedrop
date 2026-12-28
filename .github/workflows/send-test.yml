@@ -1,0 +1,21 @@
+# Windows 打包傳送實測。只測試，不會發佈。
+name: send-test
+on:
+  push:
+    branches: ["dev/**"]
+    paths: ["src/send.rs", "src/zip.rs", "src/desktop.rs", "tests/send_windows.py", ".github/workflows/send-test.yml"]
+  workflow_dispatch:
+
+permissions: { contents: read }
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test
+      - run: cargo build
+      - run: python tests/send_windows.py
+        env: { PYTHONUTF8: "1" }

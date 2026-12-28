@@ -1107,50 +1107,172 @@ async function zipDownload(dirParts, names) {
  * 不會跳過使用者操作擅自將私人檔案上傳至任何服務。
  */
 const ZIP_SHARE_LIMIT = 24 * 1024 * 1024;
-async function zipShare(dirParts, names) {
+/** 直接傳照片不經過打包，但一樣要先放進瀏覽器記憶體 */
+const PHOTO_SHARE_LIMIT = 100 * 1024 * 1024;
+/** Gmail 附件上限 25 MB，寄出時會變大約三分之一 */
+const GMAIL_LIMIT = 18 * 1024 * 1024;
+
+/** 讀進記憶體；超過 limit 就停下來回傳 null */
+async function fetchLimited(url, limit) {
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error('讀取檔案失敗');
+  if (!resp.body) return null;
+  const reader = resp.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return { chunks, total };
+      total += value.byteLength;
+      if (total > limit) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally { reader.releaseLock(); }
+}
+
+/** 手機沒用 HTTPS 時，瀏覽器不給網頁開系統分享面板 */
+async function shareNeedsHttps() {
+  let on = false;
+  try { on = (await api('GET', '/api/info')).https; } catch { /* 當成沒開 */ }
+  const acts = [];
+  if (on) acts.push({ label: '查看怎麼用安全連線打開', icon: I.lock, run: () => go('#/connect') });
+  else if (S.me.admin) acts.push({ label: '到設定開啟安全連線', icon: I.lock, run: () => go('#/settings') });
+  actionSheet('手機瀏覽器規定要用安全連線（HTTPS），才能直接分享到其他 App。' + (on ? '' : S.me.admin ? '' : '請管理員到「設定」開啟安全連線。'), acts);
+}
+
+/** names 省略 = 整個目前資料夾；entries 是選到的項目，全是照片影片時可以不打包 */
+async function zipShare(dirParts, names, entries) {
   if (names && !names.length) return;
+  const size = (entries || []).reduce((n, e) => n + (e.size || 0), 0);
+  if (entries && canShareFiles() && entries.length <= 30 && size <= PHOTO_SHARE_LIMIT && entries.every((e) => !e.dir && isMediaName(e.name))) {
+    return actionSheet(`${entries.length} 個照片或影片，共 ${fmtSize(size)}`, [
+      { label: '直接傳照片（不用解壓縮）', icon: I.image, run: () => photoShare(dirParts, entries) },
+      { label: '打包成 ZIP 再傳', icon: I.zip, run: () => zipShare2(dirParts, names) },
+    ]);
+  }
+  return zipShare2(dirParts, names);
+}
+
+async function photoShare(dirParts, entries) {
+  try {
+    const files = [];
+    for (const e of entries) {
+      toast(`正在準備 ${files.length + 1} / ${entries.length}…`);
+      const parts = [...dirParts, e.name];
+      const got = await fetchLimited(fileUrl(parts), PHOTO_SHARE_LIMIT);
+      if (!got) throw new Error('檔案太大，請改用下載');
+      files.push(new File(got.chunks, e.name, { type: mediaMime(e.name) }));
+    }
+    const share = { files };
+    if (!navigator.canShare(share)) {
+      return actionSheet('這支手機不能直接分享這些格式，可以改用 ZIP。', [{ label: '打包成 ZIP 再傳', icon: I.zip, run: () => zipShare2(dirParts, entries.map((e) => e.name)) }]);
+    }
+    actionSheet('準備好了，選擇 LINE、Gmail 或其他 App。', [
+      { label: '開啟系統分享', icon: I.shareOut, run: async () => {
+        try { await navigator.share(share); }
+        catch (err) { if (err.name !== 'AbortError') toast('這裡無法使用系統分享，請改用下載', true); }
+      }},
+    ]);
+  } catch (err) { fail(err); }
+}
+const mediaMime = (n) => ({ jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif', avif: 'image/avif', mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', '3gp': 'video/3gpp' }[ext(n)] || 'application/octet-stream');
+
+async function zipShare2(dirParts, names) {
   try {
     toast('正在準備 ZIP…');
-    const r = await api('POST', '/api/zip', { path: vpath(dirParts), names });
+    const r = await api('POST', '/api/zip', { path: vpath(dirParts), names, measure: true });
     const name = decodeURIComponent(r.url.split('/').pop());
+    const info = `${r.files} 個檔案，打包前共 ${fmtSize(r.size)}。`;
+    const tip = r.fixed > GMAIL_LIMIT ? '超過 Gmail 附件大約 18 MB 的上限，建議改用 Google Drive。' : '';
     const save = () => {
       const a = document.createElement('a');
       a.href = r.url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
       toast('下載後可於 Gmail 附加檔案、Google Drive 上傳或 LINE 傳送');
     };
-    const fallback = () => actionSheet('下載 ZIP 後可自行附加至 Gmail、Google Drive 或 LINE。大型檔案依各服務限制處理。', [
-      { label: '下載 ZIP', icon: I.download, run: save },
-    ]);
+    const dl = { label: '下載 ZIP', icon: I.download, run: save };
+    // 坐在開著 HomeDrop 的電腦前：直接放到「下載」並選取，或上傳 Drive
+    if (S.me.local && S.me.admin && !isMobile()) {
+      let drive = false;
+      try { drive = (await api('GET', '/api/admin/cloud')).connected; } catch { /* 沒連接就不顯示 */ }
+      const acts = [{ label: S.me.os === 'windows' ? '存到「下載」並在檔案總管選取' : '存到「下載」並在 Finder 選取', icon: I.finder, run: () => sendZip(r.url, 'save') }];
+      if (drive) acts.push({ label: '上傳到 Google Drive', icon: I.upload, run: () => sendZip(r.url, 'drive') });
+      return actionSheet(info + tip, acts);
+    }
+    const fallback = (why = '') => actionSheet(info + (why || tip || '下載 ZIP 後可自行附加至 Gmail、Google Drive 或 LINE。'), [dl]);
+    if (isMobile() && !window.isSecureContext) {
+      return actionSheet(info + tip, [dl, { label: '為什麼不能直接分享？', icon: I.lock, run: shareNeedsHttps }]);
+    }
     if (!canShareFiles() || typeof navigator.share !== 'function') return fallback();
-    const resp = await fetch(r.url);
-    if (!resp.ok) throw new Error('ZIP 打包失敗');
-    if (!resp.body) return fallback();
-    const reader = resp.body.getReader();
-    const chunks = [];
-    let total = 0;
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        total += value.byteLength;
-        if (total > ZIP_SHARE_LIMIT) {
-          await reader.cancel();
-          return fallback();
-        }
-        chunks.push(value);
-      }
-    } finally { reader.releaseLock(); }
-    const file = new File(chunks, name, { type: 'application/zip' });
+    const big = '超過 24 MB，手機瀏覽器不能直接分享。請先下載，再到 Google Drive 或 LINE 選取。';
+    if (r.fixed > ZIP_SHARE_LIMIT) return fallback(big); // 一定超過，不用白等
+    const got = await fetchLimited(r.url, ZIP_SHARE_LIMIT);
+    if (!got) return fallback(big);
+    const file = new File(got.chunks, name, { type: 'application/zip' });
     const share = { files: [file] };
     if (!navigator.canShare(share)) return fallback();
-    actionSheet('ZIP 已準備好，選擇系統中已安裝的 Gmail、Google Drive、LINE 或其他分享 App。', [
+    actionSheet(`ZIP 已準備好（${fmtSize(got.total)}）。` + (got.total > GMAIL_LIMIT ? '超過 Gmail 附件大約 18 MB 的上限，建議改用 Google Drive。' : '選擇 Gmail、Google Drive、LINE 或其他 App。'), [
       { label: '開啟系統分享', icon: I.shareOut, run: async () => {
         try { await navigator.share(share); }
         catch (err) { if (err.name !== 'AbortError') fallback(); }
       }},
-      { label: '下載 ZIP', icon: I.download, run: save },
+      dl,
     ]);
   } catch (err) { fail(err); }
+}
+
+/** 本機打包：to = save（存到下載）或 drive（上傳 Google Drive），顯示進度，可取消 */
+async function sendZip(url, to) {
+  let id;
+  try { id = (await api('POST', url.split('/').slice(0, 4).join('/') + '/' + to)).id; } catch (e) { return fail(e); }
+  const sh = openSheet(`
+    <div class="grabber"></div>
+    <div class="form-head"><button class="x">取消</button><b>${to === 'drive' ? '上傳到 Google Drive' : '存到「下載」'}</b><span></span></div>
+    <div class="form-body"><div class="group"><div class="row"><div class="grow"><div id="szText" role="status">正在打包…</div>
+      <progress id="szBar" class="send-bar" max="100"></progress></div></div></div>
+      <div id="szActs"></div></div>`, 'form');
+  let open = true;
+  sheetClose = () => { open = false; };
+  let ended = false;
+  $('.x', sh).onclick = async () => {
+    if (ended) return closeSheet();
+    $('.x', sh).disabled = true;
+    try { await api('POST', `/api/send/${id}/cancel`); } catch (e) { fail(e); }
+  };
+  while (true) {
+    await new Promise((r) => setTimeout(r, 400));
+    let s;
+    try { s = await api('GET', '/api/send/' + id); }
+    catch (e) { if (e.offline) continue; if (open) closeSheet(); return fail(e); }
+    const skipped = s.skipped ? `有 ${s.skipped} 個檔案讀不到，沒有放進去。` : '';
+    if (s.phase === 'zip' || s.phase === 'upload') {
+      if (!open || !$('#szText', sh)) { open = false; continue; } // 面板關掉後在背景繼續
+      $('#szText', sh).textContent = (s.phase === 'zip' ? '正在打包…' : '正在上傳…') + (s.total ? ` ${fmtSize(Math.min(s.sent, s.total))} / ${fmtSize(s.total)}` : '');
+      if (s.total) $('#szBar', sh).value = Math.min(99, (s.sent / s.total) * 100);
+      continue;
+    }
+    ended = true;
+    if (!$('#szText', sh)) open = false;
+    if (s.phase === 'cancelled') { if (open) closeSheet(); return toast('已取消'); }
+    if (s.phase === 'error') { if (open) closeSheet(); return alertSheet('打包傳送失敗', s.error); }
+    if (!open) return toast((to === 'drive' ? '已上傳到 Google Drive' : '已存到「下載」') + (skipped ? '，' + skipped : ''));
+    const x = $('.x', sh);
+    x.disabled = false;
+    x.textContent = '完成';
+    $('#szBar', sh).remove();
+    $('#szText', sh).textContent = `${s.name}（${fmtSize(s.size)}）`;
+    const tip = to === 'drive' ? '檔案只有你自己看得到。要給別人，請在 Google Drive 按「共用」。'
+      : `已在資料夾裡選取好，把它拖進 LINE 或 Gmail 就能傳。${s.size > GMAIL_LIMIT ? '超過 Gmail 附件大約 18 MB 的上限，建議改用 Google Drive。' : ''}`;
+    const site = (u) => () => window.open(u, '_blank', 'noopener,noreferrer');
+    const acts = to === 'drive' ? [['在 Google Drive 打開', site(s.link || 'https://drive.google.com/drive/my-drive')]]
+      : [['再次顯示檔案', () => api('POST', `/api/send/${id}/reveal`).catch(fail)], ['打開 Gmail', site('https://mail.google.com/mail/?view=cm&fs=1')], ['打開 Google Drive', site('https://drive.google.com/drive/my-drive')]];
+    $('#szActs', sh).innerHTML = `<div class="section-foot">${skipped ? `<b>${esc(skipped)}</b><br>` : ''}${esc(tip)}</div><div class="group" style="margin-top:14px">${acts.map((a, i) => `<button class="row action" data-i="${i}" style="justify-content:center">${esc(a[0])}</button>`).join('')}</div>`;
+    sh.querySelectorAll('#szActs [data-i]').forEach((b) => (b.onclick = acts[+b.dataset.i][1]));
+    return;
+  }
 }
 
 async function download(parts) {
@@ -1254,7 +1376,7 @@ function enterSelect() {
     zipDownload(S.path, sel.map((e) => e.name));
   };
   if (local) $('#sbAd').onclick = () => airdrop(picked().filter((e) => !e.dir).map((e) => vpath([...S.path, e.name])));
-  if ($('#sbSh')) $('#sbSh').onclick = () => zipShare([...S.path], picked().map((e) => e.name));
+  if ($('#sbSh')) $('#sbSh').onclick = () => zipShare([...S.path], picked().map((e) => e.name), picked());
   if ($('#sbDel')) $('#sbDel').onclick = () => del([...S.selected]);
   drawEntries();
   updateSelBar();

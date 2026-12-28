@@ -30,6 +30,8 @@ pub struct AppState {
     pub batches: Mutex<HashMap<String, (std::time::Instant, HashMap<String, String>)>>,
     /// ZIP 下載工作
     pub zip_jobs: Mutex<HashMap<String, crate::zip::ZipJob>>,
+    /// 打包後存到「下載」或上傳 Drive 的工作
+    pub sends: Mutex<HashMap<String, Arc<crate::send::SendJob>>>,
     /// HTTPS 伺服器（開著時才有）
     pub https_task: Mutex<Option<tokio::task::JoinHandle<()>>>,
     /// 路由（開啟 HTTPS 時要用同一份）
@@ -66,6 +68,7 @@ impl AppState {
             parts_busy: Mutex::new(HashSet::new()),
             batches: Mutex::new(HashMap::new()),
             zip_jobs: Mutex::new(HashMap::new()),
+            sends: Mutex::new(HashMap::new()),
             ui: Mutex::new(None),
             monitor: Default::default(),
             media: crate::media::Index::load(),

@@ -938,14 +938,30 @@ fn backup_snapshot(path:&Path,root:&Path)->Result<(Temp,u64,String),ApiErr>{
     }
     Ok((tmp,n,hex::encode(sha.finalize())))
 }
+/// 目前連接的帳號（識別用，不是 Email）；沒連接就是 None
+pub fn account(st:&AppState)->Option<String>{
+    st.cloud.lock().unwrap().session.as_ref().map(|s|s.generation.clone())
+}
+/// 打包好的 ZIP 上傳到「我的雲端硬碟」，維持私人
+pub fn send_zip(st:&AppState,account_id:&str,name:&str,size:u64,data:impl Read)->Result<Value,ApiErr>{
+    let same=||account(st).as_deref()==Some(account_id);
+    if !same(){return Err(ApiErr::bad("Google 帳號已變更，請重新操作"));}
+    let tok=access(st)?;
+    if !same(){return Err(ApiErr::bad("Google 帳號已變更，請重新操作"));}
+    let mime="application/zip";
+    upload_reader(&agent(),&tok,UPLOAD,json!({"name":name,"parents":["root"],"mimeType":mime}),mime,size,data)
+}
 fn upload_staged(a:&ureq::Agent,tok:&str,meta:Value,mime:&str,size:u64,p:&Path)->Result<Value,ApiErr>{
-    let r=bearer(a,"POST",&format!("{UPLOAD}?uploadType=resumable&fields={}",enc(FIELDS)),tok)
+    upload_reader(a,tok,UPLOAD,meta,mime,size,std::fs::File::open(p)?)
+}
+fn upload_reader(a:&ureq::Agent,tok:&str,base:&str,meta:Value,mime:&str,size:u64,data:impl Read)->Result<Value,ApiErr>{
+    let r=bearer(a,"POST",&format!("{base}?uploadType=resumable&fields={}",enc(FIELDS)),tok)
         .set("X-Upload-Content-Type",mime).set("X-Upload-Content-Length",&size.to_string())
         .send_json(meta).map_err(ge)?;
-    let loc=r.header("Location").filter(|x|x.starts_with("https://www.googleapis.com/upload/drive/v3/files?"))
+    let loc=r.header("Location").filter(|x|x.strip_prefix(base).is_some_and(|rest|rest.starts_with('?')))
         .ok_or_else(||ApiErr::internal("Google 未提供有效上傳工作階段"))?.to_string();
     parse(bearer(a,"PUT",&loc,tok).set("Content-Type",mime).set("Content-Length",&size.to_string())
-        .send(std::fs::File::open(p)?).map_err(ge)?)
+        .send(data).map_err(ge)?)
 }
 fn backup_run(st:&AppState,j:&mut BackupJob)->Result<(),ApiErr>{
     let root={
@@ -1201,6 +1217,43 @@ mod tests {
         assert_eq!(n,4);assert_eq!(sha,backup_key("test"));
         assert_ne!(backup_key("a"),backup_key("b"));
         std::fs::remove_dir_all(root).unwrap();
+    }
+    /// 假的 Drive：確認上傳內容完整、只用檔名和根目錄（不帶分享權限），中斷會回錯誤
+    #[test]
+    fn zip_upload_to_fake_drive() {
+        fn serve(l:std::net::TcpListener,n:usize)->Vec<(String,Vec<u8>)>{
+            let base=format!("http://{}/upload",l.local_addr().unwrap());
+            (0..n).map(|i|{
+                let (mut s,_)=l.accept().unwrap();
+                let (mut head,mut b)=(Vec::new(),[0u8;1]);
+                while !head.ends_with(b"\r\n\r\n"){s.read_exact(&mut b).unwrap();head.push(b[0]);}
+                let head=String::from_utf8(head).unwrap();
+                let len=head.lines().find_map(|l|l.to_ascii_lowercase().strip_prefix("content-length: ").map(|v|v.parse::<u64>().unwrap())).unwrap();
+                let mut body=Vec::new();(&s).take(len).read_to_end(&mut body).unwrap();
+                let reply=r#"{"name":"a.zip","webViewLink":"https://drive.google.com/x"}"#;
+                let loc=if i==0{format!("Location: {base}?upload_id=1\r\n")}else{String::new()};
+                let _=write!(s,"HTTP/1.1 200 OK\r\n{loc}Connection: close\r\nContent-Length: {}\r\n\r\n{reply}",reply.len());
+                (head,body)
+            }).collect()
+        }
+        struct Broken(usize);
+        impl Read for Broken{fn read(&mut self,b:&mut [u8])->std::io::Result<usize>{if self.0==0{return Err(std::io::Error::other("已取消"));}let n=b.len().min(self.0);self.0-=n;Ok(n)}}
+        let data=vec![7u8;300_000];
+        for ok in [true,false]{
+            let l=std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let base=format!("http://{}/upload",l.local_addr().unwrap());
+            let t=std::thread::spawn(move||serve(l,2));
+            let meta=json!({"name":"a.zip","parents":["root"],"mimeType":"application/zip"});
+            let a=ureq::AgentBuilder::new().try_proxy_from_env(false).build();
+            let r=if ok{upload_reader(&a,"tok",&base,meta.clone(),"application/zip",data.len() as u64,&data[..])}
+                else{upload_reader(&a,"tok",&base,meta.clone(),"application/zip",data.len() as u64,Broken(1000))};
+            drop(a);
+            let got=t.join().unwrap();
+            assert_eq!(serde_json::from_slice::<Value>(&got[0].1).unwrap(),meta);
+            assert!(got.iter().all(|g|g.0.contains("Bearer tok")));
+            if ok{assert_eq!(got[1].1,data);assert_eq!(r.unwrap()["name"],"a.zip");}
+            else{assert!(r.is_err());assert!(got[1].1.len()<data.len());}
+        }
     }
     #[test]
     fn photo_preview_is_bounded_raster() {

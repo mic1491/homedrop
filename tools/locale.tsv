@@ -405,3 +405,23 @@ ISO 選項	ISO options	ISO オプション	ISO 选项	ISO 옵션	ISO-Optionen
 裡面沒有其他資料夾	No folders inside	中にフォルダはありません	里面没有其他文件夹	하위 폴더가 없습니다	Keine Ordner enthalten
 已選好資料夾	Folder selected	フォルダを選択しました	已选好文件夹	폴더를 선택했습니다	Ordner ausgewählt
 讀取中…	Loading…	読み込み中…	读取中…	불러오는 중…	Wird geladen…
+打包分享	Share ZIP	ZIP 共有	打包分享	ZIP 공유	ZIP teilen
+直接傳照片（不用解壓縮）	Send photos directly (no ZIP)	写真をそのまま送る（ZIP なし）	直接发送照片（无需解压）	사진 바로 보내기(ZIP 없음)	Fotos direkt senden (ohne ZIP)
+打包成 ZIP 再傳	Send as ZIP	ZIP にして送る	打包成 ZIP 再发送	ZIP으로 보내기	Als ZIP senden
+存到「下載」並在 Finder 選取	Save to Downloads and show in Finder	「ダウンロード」に保存して Finder で選択	存到“下载”并在访达中选中	다운로드에 저장하고 Finder에서 선택	In „Downloads“ sichern und im Finder zeigen
+存到「下載」並在檔案總管選取	Save to Downloads and show in File Explorer	「ダウンロード」に保存してエクスプローラーで選択	存到“下载”并在资源管理器中选中	다운로드에 저장하고 파일 탐색기에서 선택	In „Downloads“ speichern und im Explorer zeigen
+存到「下載」	Save to Downloads	「ダウンロード」に保存	存到“下载”	다운로드에 저장	In „Downloads“ speichern
+上傳到 Google Drive	Upload to Google Drive	Google Drive にアップロード	上传到 Google Drive	Google Drive에 업로드	Zu Google Drive hochladen
+正在打包…	Creating ZIP…	ZIP を作成中…	正在打包…	ZIP 만드는 중…	ZIP wird erstellt…
+正在上傳…	Uploading…	アップロード中…	正在上传…	업로드 중…	Wird hochgeladen…
+開啟系統分享	Open share menu	共有メニューを開く	打开系统分享	공유 메뉴 열기	Teilen-Menü öffnen
+為什麼不能直接分享？	Why can’t I share directly?	直接共有できない理由	为什么不能直接分享？	바로 공유할 수 없는 이유	Warum kann ich nicht direkt teilen?
+再次顯示檔案	Show file again	ファイルをもう一度表示	再次显示文件	파일 다시 표시	Datei erneut anzeigen
+打開 Gmail	Open Gmail	Gmail を開く	打开 Gmail	Gmail 열기	Gmail öffnen
+打開 Google Drive	Open Google Drive	Google Drive を開く	打开 Google Drive	Google Drive 열기	Google Drive öffnen
+在 Google Drive 打開	Open in Google Drive	Google Drive で開く	在 Google Drive 中打开	Google Drive에서 열기	In Google Drive öffnen
+已上傳到 Google Drive	Uploaded to Google Drive	Google Drive にアップロードしました	已上传到 Google Drive	Google Drive에 업로드됨	Zu Google Drive hochgeladen
+已存到「下載」	Saved to Downloads	「ダウンロード」に保存しました	已存到“下载”	다운로드에 저장됨	In „Downloads“ gespeichert
+超過 Gmail 附件大約 18 MB 的上限，建議改用 Google Drive。	Over Gmail’s attachment limit of about 18 MB. Google Drive is a better choice.	Gmail の添付上限（約 18 MB）を超えています。Google Drive をおすすめします。	超过 Gmail 附件约 18 MB 的上限，建议改用 Google Drive。	Gmail 첨부 한도(약 18MB)를 넘습니다. Google Drive를 권장합니다.	Über dem Gmail-Limit von etwa 18 MB. Besser Google Drive verwenden.
+檔案只有你自己看得到。要給別人，請在 Google Drive 按「共用」。	Only you can see this file. To give others access, use Share in Google Drive.	このファイルは自分だけが見られます。共有するには Google Drive の「共有」を使ってください。	只有你自己能看到该文件。要给别人，请在 Google Drive 点“共享”。	이 파일은 나만 볼 수 있습니다. 다른 사람과 공유하려면 Google Drive의 공유를 사용하세요.	Nur du siehst diese Datei. Zum Freigeben „Teilen“ in Google Drive verwenden.
+已在資料夾裡選取好，把它拖進 LINE 或 Gmail 就能傳。	The file is selected in its folder. Drag it into LINE or Gmail to send it.	フォルダで選択済みです。LINE や Gmail にドラッグして送れます。	已在文件夹中选中，拖进 LINE 或 Gmail 即可发送。	폴더에서 파일이 선택되어 있습니다. LINE이나 Gmail로 끌어다 보내세요.	Die Datei ist im Ordner ausgewählt. Zum Senden in LINE oder Gmail ziehen.

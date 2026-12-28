@@ -11,6 +11,7 @@ mod dav;
 mod desktop;
 mod diag;
 mod net;
+mod send;
 mod state;
 mod upload;
 mod license;
@@ -161,7 +162,11 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/upload", get(upload::status).put(upload::put))
         .route("/upload-batch", axum::routing::put(upload::batch))
         .route("/zip", post(zip::create))
-        .route("/zip/{token}/{name}", get(zip::download))
+        // POST：{name} 是 save（存到下載）或 drive（上傳 Google Drive）
+        .route("/zip/{token}/{name}", get(zip::download).post(send::start))
+        .route("/send/{id}", get(send::status))
+        .route("/send/{id}/cancel", post(send::cancel))
+        .route("/send/{id}/reveal", post(send::reveal))
         .route("/mkdir", post(api::mkdir))
         .route("/delete", post(api::delete))
         .route("/rename", post(api::rename))
