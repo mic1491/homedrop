@@ -55,16 +55,17 @@ pub fn path() -> Option<PathBuf> {
 fn dirs() -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
     if cfg!(windows) {
+        // 只找一般使用者不能替別人放檔案的地方。C:\ffmpeg、ProgramData 這類誰都能建立，
+        // 所以不直接找；使用者或安裝程式把它加進 PATH 才算
+        v.extend(registry_path());
         let env = |k: &str| std::env::var_os(k).map(PathBuf::from);
         for base in [env("LOCALAPPDATA").map(|p| p.join("Microsoft")), env("ProgramFiles")].into_iter().flatten() {
             let w = base.join("WinGet");
             v.push(w.join("Links"));
             v.extend(winget(&w.join("Packages")));
         }
-        v.extend(env("ProgramData").map(|p| p.join("chocolatey").join("bin")));
         v.extend(env("USERPROFILE").map(|p| p.join("scoop").join("shims")));
         v.extend(env("ProgramFiles").map(|p| p.join("ffmpeg").join("bin")));
-        v.push(PathBuf::from(r"C:\ffmpeg\bin"));
     } else {
         v.extend(["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin", "/usr/bin"].map(PathBuf::from));
     }
@@ -73,6 +74,47 @@ fn dirs() -> Vec<PathBuf> {
     let mut seen = std::collections::HashSet::new();
     v.retain(|d| seen.insert(d.clone()));
     v
+}
+
+/// 剛裝好的程式只更新登錄裡的 PATH，已經開著的 HomeDrop 拿不到，所以直接讀
+fn registry_path() -> Vec<PathBuf> {
+    let reg = std::env::var_os("SystemRoot").map(|r| PathBuf::from(r).join("System32").join("reg.exe"));
+    let Some(reg) = reg else { return Vec::new() };
+    [r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment", r"HKCU\Environment"]
+        .iter()
+        .filter_map(|k| output(&reg, &["query", k, "/v", "Path"]))
+        .flat_map(|s| parse_reg(&s, |n| std::env::var(n).ok()))
+        .collect()
+}
+
+/// reg query 的一行：「    Path    REG_EXPAND_SZ    %SystemRoot%;C:\...」
+fn parse_reg(text: &str, var: impl Fn(&str) -> Option<String>) -> Vec<PathBuf> {
+    let line = text.lines().find_map(|l| l.split_once("REG_EXPAND_SZ").or_else(|| l.split_once("REG_SZ")));
+    let Some((_, v)) = line else { return Vec::new() };
+    v.trim()
+        .split(';')
+        .map(|d| d.trim().trim_matches('"'))
+        .filter(|d| !d.is_empty())
+        .map(|d| {
+            // 展開 %名稱%，不認得的照原樣留著
+            let mut out = String::new();
+            let mut rest = d;
+            while let Some((a, b)) = rest.split_once('%') {
+                out.push_str(a);
+                match b.split_once('%').and_then(|(n, r)| Some((var(n)?, r))) {
+                    Some((val, r)) => {
+                        out.push_str(&val);
+                        rest = r;
+                    }
+                    None => {
+                        out.push('%');
+                        rest = b;
+                    }
+                }
+            }
+            PathBuf::from(out + rest)
+        })
+        .collect()
 }
 
 /// winget 的可攜版：Packages\Gyan.FFmpeg_…\ffmpeg-8.0-full_build\bin
@@ -120,10 +162,19 @@ fn output(p: &Path, args: &[&str]) -> Option<String> {
         let _ = tx.send(b);
     });
     let got = rx.recv_timeout(Duration::from_secs(8));
-    if got.is_err() {
-        let _ = child.kill();
-    }
-    let ok = child.wait().is_ok_and(|s| s.success());
+    // 輸出完就該結束了；沒結束的不等，直接中止
+    let end = Instant::now() + Duration::from_secs(if got.is_ok() { 2 } else { 0 });
+    let ok = loop {
+        match child.try_wait() {
+            Ok(Some(s)) => break s.success(),
+            Ok(None) if Instant::now() < end => std::thread::sleep(Duration::from_millis(20)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break false;
+            }
+        }
+    };
     got.ok().filter(|_| ok).map(|b| String::from_utf8_lossy(&b).into_owned())
 }
 
@@ -151,7 +202,21 @@ mod tests {
         assert_eq!(find(&[none.clone(), broken.clone(), other]), None);
         assert_eq!(find(&[broken.clone(), plain.clone()]).map(|f| (f.version, f.hevc)), Some(("5.1".into(), false)));
         assert_eq!(find(&[none, broken, plain, full.clone()]), Some(Found { path: full.join("ffmpeg"), version: "8.0-full".into(), hevc: true }));
+        // 輸出完、關掉輸出後賴著不走：要放棄，不能一直等
+        let stuck = fake(&r, "stuck", "echo 'ffmpeg version 9'; exec sleep 60 >&- 2>&-");
+        let t = Instant::now();
+        assert_eq!(find(&[stuck]), None);
+        assert!(t.elapsed() < Duration::from_secs(6));
         std::fs::remove_dir_all(&r).unwrap();
+    }
+
+    #[test]
+    fn reads_registry_path() {
+        let var = |n: &str| (n == "SystemRoot").then(|| r"C:\Windows".to_string());
+        let t = "\r\nHKEY_LOCAL_MACHINE\\SYSTEM\r\n    Path    REG_EXPAND_SZ    %SystemRoot%\\system32;;\"C:\\Program Files\\ffmpeg\\bin\";%Nope%\\x;D:\\100%\r\n\r\n";
+        let want = [r"C:\Windows\system32", r"C:\Program Files\ffmpeg\bin", r"%Nope%\x", r"D:\100%"];
+        assert_eq!(parse_reg(t, var), want.map(PathBuf::from));
+        assert!(parse_reg("ERROR: not found", var).is_empty());
     }
 
     #[test]

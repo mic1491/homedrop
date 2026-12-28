@@ -3498,7 +3498,7 @@ async function renderMedia(recheck = false) {
       ${d.os === 'macos' ? ("<a class=\"row action\" href=\"https://brew.sh\" target=\"_blank\" rel=\"noopener\" style=\"text-decoration:none\">"+HDI18N.h("Homebrew 官方網站")+"</a>") : ''}
       <a class="row action" href="https://ffmpeg.org/download.html" target="_blank" rel="noopener" style="text-decoration:none">${HDI18N.h("FFmpeg 官方網站")}</a>
     </div>
-    <div class="section-foot">${HDI18N.h("裝好後回到這頁按「重新檢查」，不用重新開啟 HomeDrop。")}${d.os === 'windows' ? (""+HDI18N.t("自己下載的話，請解壓縮到 C:\\ffmpeg，讓 ffmpeg.exe 在 C:\\ffmpeg\\bin 裡。")+"") : ''}</div>`}`;
+    <div class="section-foot">${HDI18N.h("裝好後回到這頁按「重新檢查」，不用重新開啟 HomeDrop。")}${d.os === 'windows' ? (""+HDI18N.t("自己下載的話，請解壓縮到 C:\\Program Files\\ffmpeg，讓 ffmpeg.exe 在 C:\\Program Files\\ffmpeg\\bin 裡。")+"") : ''}</div>`}`;
   $('#ffAgain').onclick = async (ev) => {
     const b = ev.currentTarget;
     b.disabled = true;
