@@ -32,6 +32,8 @@ pub struct ZipJob {
     root: PathBuf,
     hide: bool,
     name: String,
+    /// 第一次下載時要寫進活動紀錄的內容
+    pending_log: Option<String>,
 }
 
 impl ZipJob {
@@ -127,22 +129,31 @@ pub async fn create(State(st): St, Who(w): Who, Json(b): Json<ZipReq>) -> Result
     };
     let mut out = json!({});
     if b.measure {
-        let job = ZipJob { created: Instant::now(), items: items.clone(), root: root.clone(), hide, name: String::new() };
+        let job = ZipJob { created: Instant::now(), items: items.clone(), root: root.clone(), hide, name: String::new(), pending_log: None };
         let m = tokio::task::spawn_blocking(move || measure(&job)).await.map_err(|e| ApiErr::internal(e.to_string()))?;
         out = json!({ "files": m.files, "size": m.size, "fixed": m.fixed });
     }
-    st.monitor.log(&w, "打包下載", format!("{}/{}.zip", b.path.trim_end_matches('/'), zip_name));
-    out["url"] = json!(register(&st, items, root, hide, &zip_name));
+    let log = format!("{}/{}.zip", b.path.trim_end_matches('/'), zip_name);
+    // 只是先看大小：等真的下載時再記
+    let pending = b.measure.then(|| log.clone());
+    if !b.measure {
+        st.monitor.log(&w, "打包下載", log);
+    }
+    out["url"] = json!(register_logged(&st, items, root, hide, &zip_name, pending));
     Ok(Json(out))
 }
 
 /// 登記一個 ZIP 下載工作，回傳下載網址（相簿分享連結也用這個）
 pub fn register(st: &crate::state::AppState, items: Vec<(PathBuf, String)>, root: PathBuf, hide: bool, zip_name: &str) -> String {
+    register_logged(st, items, root, hide, zip_name, None)
+}
+
+fn register_logged(st: &crate::state::AppState, items: Vec<(PathBuf, String)>, root: PathBuf, hide: bool, zip_name: &str, pending_log: Option<String>) -> String {
     let token = crate::config::random_hex(16);
     {
         let mut jobs = st.zip_jobs.lock().unwrap();
         jobs.retain(|_, j| j.created.elapsed() < TTL);
-        jobs.insert(token.clone(), ZipJob { created: Instant::now(), items, root, hide, name: zip_name.to_string() });
+        jobs.insert(token.clone(), ZipJob { created: Instant::now(), items, root, hide, name: zip_name.to_string(), pending_log });
     }
     let enc = percent_encoding::utf8_percent_encode(&format!("{zip_name}.zip"), percent_encoding::NON_ALPHANUMERIC).to_string();
     format!("/api/zip/{token}/{enc}")
@@ -169,6 +180,9 @@ pub fn take(st: &crate::state::AppState, w: &crate::auth::Ident, token: &str) ->
 
 pub async fn download(State(st): St, Who(w): Who, AxPath((token, name)): AxPath<(String, String)>) -> Result<Response, ApiErr> {
     let job = take(&st, &w, &token)?;
+    if let Some(log) = st.zip_jobs.lock().unwrap().get_mut(&token).and_then(|j| j.pending_log.take()) {
+        st.monitor.log(&w, "打包下載", log);
+    }
     let (w, r) = tokio::io::duplex(256 * 1024);
     tokio::spawn(async move {
         if let Err(e) = write_zip(w, job).await {

@@ -1240,7 +1240,7 @@ async function sendZip(url, to) {
   $('.x', sh).onclick = async () => {
     if (ended) return closeSheet();
     $('.x', sh).disabled = true;
-    try { await api('POST', `/api/send/${id}/cancel`); } catch (e) { fail(e); }
+    try { await api('POST', `/api/send/${id}/cancel`); } catch (e) { $('.x', sh).disabled = false; fail(e); }
   };
   while (true) {
     await new Promise((r) => setTimeout(r, 400));
@@ -1257,7 +1257,11 @@ async function sendZip(url, to) {
     ended = true;
     if (!$('#szText', sh)) open = false;
     if (s.phase === 'cancelled') { if (open) closeSheet(); return toast('已取消'); }
-    if (s.phase === 'error') { if (open) closeSheet(); return alertSheet('打包傳送失敗', s.error); }
+    if (s.phase === 'error') {
+      if (!open) return toast('打包傳送失敗：' + s.error, true); // 不蓋掉使用者正在用的面板
+      closeSheet();
+      return alertSheet('打包傳送失敗', s.error);
+    }
     if (!open) return toast((to === 'drive' ? '已上傳到 Google Drive' : '已存到「下載」') + (skipped ? '，' + skipped : ''));
     const x = $('.x', sh);
     x.disabled = false;

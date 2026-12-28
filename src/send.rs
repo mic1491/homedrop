@@ -122,6 +122,12 @@ fn new_part(dir: &Path) -> std::io::Result<(Part, std::fs::File)> {
     let p = dir.join(format!("{}{}{}", PART.0, crate::config::random_hex(8), PART.1));
     let mut o = std::fs::OpenOptions::new();
     o.write(true).create_new(true);
+    // 暫存資料夾可能是共用的，別讓同一台電腦的其他帳號讀到
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        o.mode(0o600);
+    }
     let f = o.open(&p)?;
     Ok((Part(p), f))
 }
@@ -182,6 +188,7 @@ fn enough(free: Option<u64>, need: u64) -> Result<(), ApiErr> {
 async fn pack(job: &Arc<SendJob>, zip: crate::zip::ZipJob, dir: PathBuf) -> Result<(Part, u64, usize), ApiErr> {
     let (z, d) = (zip.clone(), dir.clone());
     let (m, free, made) = tokio::task::spawn_blocking(move || {
+        sweep(&d);
         let m = crate::zip::measure(&z);
         (m, crate::drivebackup::space(&d).map(|s| s.0), new_part(&d))
     })
@@ -203,7 +210,7 @@ fn downloads() -> Result<PathBuf, ApiErr> {
 }
 
 async fn run_save(job: &Arc<SendJob>, zip: crate::zip::ZipJob, name: String) -> Result<(), ApiErr> {
-    let dir = tokio::task::spawn_blocking(|| downloads().inspect(|d| sweep(d))).await.map_err(|e| ApiErr::internal(e.to_string()))??;
+    let dir = tokio::task::spawn_blocking(downloads).await.map_err(|e| ApiErr::internal(e.to_string()))??;
     let (part, size, skipped) = pack(job, zip, dir.clone()).await?;
     if job.cancelled() {
         return Err(stopped().into());
@@ -315,7 +322,19 @@ mod tests {
         assert_eq!(place(part, &d, "相簿").unwrap(), d.join("相簿 (2).zip"));
         assert_eq!(std::fs::read(d.join("相簿.zip")).unwrap(), b"mine");
         assert_eq!(std::fs::read(d.join("相簿 (2).zip")).unwrap(), b"new");
-        drop(new_part(&d).unwrap());
+        let (p, _f) = new_part(&d).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&p.0).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        // 剛建立的暫存檔不能被當成殘留清掉；放超過一天的要清
+        sweep(&d);
+        assert!(p.0.exists());
+        _f.set_modified(SystemTime::now() - Duration::from_secs(2 * 86400)).unwrap();
+        drop(_f);
+        sweep(&d);
+        assert!(!p.0.exists());
         assert_eq!(std::fs::read_dir(&d).unwrap().count(), 2);
         std::fs::remove_dir_all(d).unwrap();
     }
