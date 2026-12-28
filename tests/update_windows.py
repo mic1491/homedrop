@@ -178,7 +178,8 @@ for s, port in PORTS.items():
     check(f"{s}：設定和旁邊的檔案有保留", api(port, "admin")["update_mode"] == "click" and (inst[s].parent / "google-oauth.json").read_text() == "keep")
 
 print("等 2 分鐘，確認舊版備份會清掉…", flush=True)
-left = lambda s: sorted(p.name for p in inst[s].parent.iterdir())
+# HomeDrop.exe.WebView2 是開視窗時 Windows 自己建的資料夾，不是更新留下的
+left = lambda s: sorted(p.name for p in inst[s].parent.iterdir() if p.name != "HomeDrop.exe.WebView2")
 for s in ("good", "busy", "broken", "tamper"):
     check(f"{s}：沒有留下多餘檔案", wait(lambda: left(s) == ["HomeDrop.exe", "google-oauth.json"], 150), str(left(s)))
 
