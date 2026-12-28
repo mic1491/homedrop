@@ -1,0 +1,19 @@
+# Windows 一鍵更新實測（真的換掉執行中的 exe）。只測試，不會發佈。
+name: update-test
+on:
+  push:
+    branches: ["dev/**"]
+    paths: ["src/updater.rs", "tests/update_windows.py", ".github/workflows/update-test.yml"]
+  workflow_dispatch:
+
+permissions: { contents: read }
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: python tests/update_windows.py
+        env: { PYTHONUTF8: "1" }

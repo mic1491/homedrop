@@ -20,7 +20,12 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// 更新專用公鑰（私鑰由作者離線保管，和授權碼的金鑰不同把）
-const PUBLIC_KEY: &str = "HAsBwQe1X9L5w3wBCzvkWGg_ATXgKRUHk8fuFSySrHQ";
+///
+/// 自動測試在編譯前設 HOMEDROP_UPDATE_PUBKEY 換成臨時金鑰；正式版不設，執行時也改不了
+const PUBLIC_KEY: &str = match option_env!("HOMEDROP_UPDATE_PUBKEY") {
+    Some(k) => k,
+    None => "HAsBwQe1X9L5w3wBCzvkWGg_ATXgKRUHk8fuFSySrHQ",
+};
 pub const MANIFEST: &str = "homedrop-update.json";
 const PLATFORM: &str = if cfg!(target_os = "macos") { "macos" } else if cfg!(windows) { "windows" } else { "linux" };
 const MAX_SIZE: u64 = 300 * 1024 * 1024;
