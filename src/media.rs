@@ -272,6 +272,17 @@ pub fn find_box(f: &mut std::fs::File, from: u64, to: u64, kind: &[u8; 4]) -> Op
 
 // ───────── 縮圖 ─────────
 
+/// 忘掉「做不出縮圖」的紀錄，下次重新試
+pub fn forget_failures() {
+    for d in std::fs::read_dir(thumb_dir()).into_iter().flatten().flatten() {
+        for f in std::fs::read_dir(d.path()).into_iter().flatten().flatten() {
+            if f.path().extension().is_some_and(|x| x == "none") {
+                let _ = std::fs::remove_file(f.path());
+            }
+        }
+    }
+}
+
 fn thumb_dir() -> PathBuf {
     crate::config::config_dir().join("thumbs")
 }
@@ -449,9 +460,9 @@ fn system_thumbnail(p: &Path, work: &Path, size: u32) -> Option<image::DynamicIm
             "mts" | "m2ts" => Some("mpegts"),
             _ => None,
         };
-        if let Some(format) = format {
+        if let Some((format, ffmpeg)) = format.and_then(|f| Some((f, crate::ffmpeg::path()?))) {
             let out = tmpdir.join("ffmpeg.png");
-            let mut c = std::process::Command::new("ffmpeg");
+            let mut c = std::process::Command::new(ffmpeg);
             let filter = format!("scale={size}:{size}:force_original_aspect_ratio=decrease");
             c.args(["-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe", "-threads", "1", "-f", format, "-i"])
                 .arg(p).args(["-map", "0:v:0", "-frames:v", "1", "-vf", &filter, "-threads", "1", "-y"]).arg(&out);

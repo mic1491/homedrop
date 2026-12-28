@@ -11,6 +11,7 @@ mod dav;
 mod desktop;
 mod diag;
 mod net;
+mod ffmpeg;
 mod heic;
 mod raw;
 mod send;
@@ -199,6 +200,7 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/admin/trash/restore", post(api::admin_trash_restore))
         .route("/admin/trash/purge", post(api::admin_trash_purge))
         .route("/admin/diag", get(api::admin_diag))
+        .route("/admin/ffmpeg", get(api::admin_ffmpeg))
         .route("/photos", get(photos::timeline))
         .route("/photos/location", get(photos::location))
         .route("/photos/map", get(photos::locations))

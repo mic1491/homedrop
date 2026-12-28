@@ -907,6 +907,14 @@ pub fn spawn_trash_cleanup(st: Arc<AppState>) {
 
 // ───────── 診斷紀錄 ─────────
 
+/// 影音解碼狀態。recheck=1：馬上重新找一次
+pub async fn admin_ffmpeg(Who(w): Who, uri: axum::http::Uri) -> R {
+    need_admin(&w)?;
+    let again = uri.query() == Some("recheck=1");
+    let f = tokio::task::spawn_blocking(move || crate::ffmpeg::get(again)).await.map_err(|e| ApiErr::internal(e.to_string()))?;
+    Ok(Json(json!({ "found": f, "os": std::env::consts::OS })))
+}
+
 pub async fn admin_diag(State(_st): St, Who(w): Who) -> R {
     need_admin(&w)?;
     let lines = tokio::task::spawn_blocking(|| crate::diag::tail(600)).await.unwrap_or_default();

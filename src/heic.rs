@@ -270,6 +270,7 @@ fn turn(mut i: image::DynamicImage, turns: &[Turn]) -> image::DynamicImage {
 
 /// work 是呼叫端準備好、用完會刪的暫存資料夾
 pub fn decode(p: &Path, work: &Path, size: u32) -> Option<image::DynamicImage> {
+    let ffmpeg = crate::ffmpeg::path()?;
     let ph = read(p)?;
     let (src, out) = (work.join("heic.hevc"), work.join("heic.png"));
     std::fs::File::create(&src).ok()?.write_all(&ph.hevc).ok()?;
@@ -277,7 +278,7 @@ pub fn decode(p: &Path, work: &Path, size: u32) -> Option<image::DynamicImage> {
         "tile={}x{},crop=min(iw\\,{}):min(ih\\,{}):0:0,scale=w=min(iw\\,{size}):h=min(ih\\,{size}):force_original_aspect_ratio=decrease:flags=area",
         ph.cols, ph.rows, ph.w, ph.h
     );
-    let mut c = std::process::Command::new("ffmpeg");
+    let mut c = std::process::Command::new(ffmpeg);
     c.args(["-nostdin", "-v", "error", "-protocol_whitelist", "file", "-f", "hevc", "-i"]).arg(&src);
     c.args(["-frames:v", "1", "-vf", &filter, "-pix_fmt", "rgb24", "-y"]).arg(&out);
     // 要解開整張，慢的電腦需要久一點

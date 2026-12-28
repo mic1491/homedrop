@@ -3,7 +3,7 @@ name: photo-test
 on:
   push:
     branches: ["dev/**"]
-    paths: ["src/heic.rs", "src/raw.rs", "src/media.rs", "tests/photo_windows.py", ".github/workflows/photo-test.yml"]
+    paths: ["src/heic.rs", "src/raw.rs", "src/media.rs", "src/ffmpeg.rs", "tests/photo_windows.py", ".github/workflows/photo-test.yml"]
   workflow_dispatch:
 
 permissions: { contents: read }
@@ -17,7 +17,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test
       - run: cargo build
-      - run: choco install ffmpeg -y --no-progress
       - run: pip install pillow==13.0.0 pillow-heif==1.9.0
       - run: python tests/photo_windows.py
         env: { PYTHONUTF8: "1" }

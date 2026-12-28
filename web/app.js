@@ -317,6 +317,7 @@ function route() {
   else if (rest[0] === 'trash') renderTrash();
   else if (rest[0] === 'storage') renderStorage();
   else if (rest[0] === 'diag') renderDiag();
+  else if (rest[0] === 'media') renderMedia();
   else if (rest[0] === 'links') renderLinks();
   else if (rest[0] === 'sync') renderSync();
   else if (rest[0] === 'drives') renderDrives();
@@ -1544,7 +1545,7 @@ function viewer(files, cur, opts = {}) {
     if (slide) $('.viewer-body', v).onclick = stopSlide;
     const img = k === 'image' ? $('.viewer-body img', v) : null;
     if (img) {
-      if (!webOk) img.onerror = () => { if (img.isConnected) img.replaceWith(photoFallback(e, () => download(parts))); $('.viewer-note', v)?.remove(); };
+      if (!webOk) img.onerror = () => { if (img.isConnected) img.replaceWith(photoFallback(e, () => download(parts), () => { close(); go('#/settings/media'); })); $('.viewer-note', v)?.remove(); };
       // 看細節：預覽圖換成更清楚的，好了才換上
       const sharpen = () => {
         if (webOk || img.dataset.hd) return;
@@ -1626,15 +1627,16 @@ function viewer(files, cur, opts = {}) {
 }
 
 /** 這台電腦做不出預覽時，說明原因，不要只留空白 */
-function photoFallback(e, dl) {
+function photoFallback(e, dl, setup) {
   const panel = document.createElement('div');
   panel.className = 'media-fallback';
   const add = (tag, text) => { const x = document.createElement(tag); x.textContent = text; panel.append(x); return x; };
   add('p', '這台電腦無法產生這張照片的預覽，可下載原檔觀看。');
-  if (S.me.admin && S.me.os === 'windows' && ['heic', 'heif'].includes(ext(e.name))) {
-    add('p', '想直接看 HEIC：在執行 HomeDrop 的電腦安裝 FFmpeg，或從 Microsoft Store 安裝 HEIF 和 HEVC 擴充功能（HEVC 可能要付費）。裝好後重新開啟 HomeDrop，約 10 分鐘後再看。');
-  }
   add('button', '下載原檔').onclick = dl;
+  if (S.me.admin && S.me.os !== 'macos' && ['heic', 'heif'].includes(ext(e.name))) {
+    add('p', '想直接看 HEIC，可以在執行 HomeDrop 的電腦安裝免費的 FFmpeg。');
+    add('button', '看怎麼安裝').onclick = setup;
+  }
   return panel;
 }
 
@@ -2291,6 +2293,7 @@ async function renderSettings() {
       ${S.me.admin ? `<button class="row has-icon" data-go="#/settings/sync"><span class="ic ic-indigo">${I.sync}</span><div class="grow">多台電腦同步 ${PRO}<div class="sub">家裡、公司的電腦，資料夾自動保持一樣</div></div>${I.chev}</button>` : ''}
       <button class="row has-icon" data-go="#/settings/links"><span class="ic ic-teal">${I.shareOut}</span><div class="grow">分享與收件連結<div class="sub">免登入的相簿連結、讓別人傳檔給你</div></div>${I.chev}</button>
       <button class="row has-icon" data-go="#/settings/storage"><span class="ic ic-orange">${I.drive}</span><div class="grow">硬碟空間<div class="sub">哪個資料夾最佔空間、快滿時提醒</div></div>${I.chev}</button>
+      ${S.me.admin ? `<button class="row has-icon" data-go="#/settings/media"><span class="ic ic-pink">${I.play}</span><div class="grow">影音解碼<div class="sub">HEIC 照片與影片縮圖</div></div>${I.chev}</button>` : ''}
       <button class="row has-icon" data-go="#/settings/diag"><span class="ic ic-indigo">${I.code}</span><div class="grow">診斷紀錄<div class="sub">程式的錯誤與狀態，查問題用</div></div>${I.chev}</button>
       <button class="row has-icon" data-go="#/settings/trash"><span class="ic ic-gray">${I.trash}</span><div class="grow">垃圾桶<div class="sub">刪掉的檔案保留 ${A.trash_days ? A.trash_days + ' 天' : '到手動清空'}</div></div>${I.chev}</button>
     </div>
@@ -3469,6 +3472,41 @@ async function renderDiag() {
   $('#dClear').onclick = () => confirmSheet('清除後無法復原', '清除診斷紀錄', async () => {
     try { await api('POST', '/api/admin/diag/clear'); toast('已清除'); renderDiag(); } catch (e) { fail(e); }
   });
+}
+
+// ───────── 影音解碼（FFmpeg） ─────────
+async function renderMedia(recheck = false) {
+  setNav({ title: '影音解碼', back: { label: '設定', run: () => go('#/settings') } });
+  if (!recheck) view().innerHTML = '<div class="spinner"></div>';
+  let d;
+  try { d = await api('GET', '/api/admin/ffmpeg' + (recheck ? '?recheck=1' : '')); } catch (e) { return fail(e); }
+  if (!location.hash.startsWith('#/settings/media')) return;
+  const f = d.found, cmd = { macos: 'brew install ffmpeg', windows: 'winget install Gyan.FFmpeg' }[d.os] || 'sudo apt install ffmpeg';
+  view().innerHTML = `
+    <div class="group">
+      <div class="row has-icon"><span class="ic ${f ? 'ic-green' : 'ic-gray'}">${I.play}</span><div class="grow">FFmpeg<div class="sub">${f ? `版本 <span translate="no">${esc(f.version)}</span>` : '免費的影音轉檔工具，要自己安裝'}</div></div><span class="value">${f ? '可用' : '沒找到'}</span></div>
+      ${f ? `<div class="row"><div class="grow sub" translate="no" style="word-break:break-all">${esc(f.path)}</div></div>` : ''}
+      <button class="row action" id="ffAgain">重新檢查</button>
+    </div>
+    ${f && !f.hevc ? '<div class="section-foot" style="color:var(--orange)">這個版本不能解 HEVC，iPhone 的 HEIC 照片和部分影片可能看不到。請改裝完整版。</div>' : ''}
+    <div class="section-foot">有 FFmpeg 時，影片會有縮圖；電腦本身看不了 HEIC 照片時，也會改用它。沒裝也能用，其他功能不受影響。</div>
+    ${f ? '' : `
+    <div class="section-title">怎麼安裝</div>
+    <div class="group">
+      <div class="row"><div class="grow">${d.os === 'windows' ? '在執行 HomeDrop 的電腦，打開「終端機」貼上這行' : d.os === 'macos' ? '在執行 HomeDrop 的 Mac，打開「終端機」貼上這行（要先裝 Homebrew）' : '在執行 HomeDrop 的電腦，打開終端機貼上這行'}<div class="sub" translate="no" style="font-family:ui-monospace,Menlo,Consolas,monospace;user-select:all;margin-top:4px">${cmd}</div></div></div>
+      <button class="row action" id="ffCopy">複製指令</button>
+      ${d.os === 'macos' ? '<a class="row action" href="https://brew.sh" target="_blank" rel="noopener" style="text-decoration:none">Homebrew 官方網站</a>' : ''}
+      <a class="row action" href="https://ffmpeg.org/download.html" target="_blank" rel="noopener" style="text-decoration:none">FFmpeg 官方網站</a>
+    </div>
+    <div class="section-foot">裝好後回到這頁按「重新檢查」，不用重新開啟 HomeDrop。${d.os === 'windows' ? '自己下載的話，請解壓縮到 C:\\ffmpeg，讓 ffmpeg.exe 在 C:\\ffmpeg\\bin 裡。' : ''}</div>`}`;
+  $('#ffAgain').onclick = async (ev) => {
+    const b = ev.currentTarget;
+    b.disabled = true;
+    await renderMedia(true);
+    b.disabled = false;
+    if ($('#ffAgain') && $('#ffAgain') !== b) toast('已重新檢查');
+  };
+  if ($('#ffCopy')) $('#ffCopy').onclick = () => copyText(cmd);
 }
 
 // ───────── 使用說明 ─────────

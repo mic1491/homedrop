@@ -1,5 +1,5 @@
 """Windows 實測：HEIC 和 RAW 預覽，和 libheif 解出來的圖比對。由 .github/workflows/photo-test.yml 執行。"""
-import hashlib, io, json, os, pathlib, shutil, struct, subprocess, sys, tarfile, time, urllib.error, urllib.parse, urllib.request
+import hashlib, io, json, os, pathlib, struct, subprocess, sys, tarfile, time, urllib.error, urllib.parse, urllib.request
 
 import pillow_heif
 from PIL import Image
@@ -114,11 +114,23 @@ def with_ffmpeg():
     check("HEIC 放大更清楚", not isinstance(i, int) and i.width > 3000, i)
 
 
-ff = shutil.which("ffmpeg")
-print("FFmpeg：", ff)
-no = [d for d in os.environ["PATH"].split(os.pathsep) if d and not (pathlib.Path(d) / "ffmpeg.exe").exists()]
-run("沒有 FFmpeg", {**os.environ, "PATH": os.pathsep.join(no)}, without)
-check("有裝到 FFmpeg", bool(ff))
-run("有 FFmpeg", dict(os.environ), with_ffmpeg)
+def api(again):
+    with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/admin/ffmpeg" + ("?recheck=1" if again else ""), timeout=60) as r:
+        return json.loads(r.read())["found"]
+
+
+def install():
+    """HomeDrop 開著的時候才安裝：不重開、PATH 也沒變，要能自己找到"""
+    check("還沒裝 FFmpeg", api(False) is None, "這台主機本來就有 FFmpeg，下面測不出差別")
+    without()
+    subprocess.run(["choco", "install", "ffmpeg", "-y", "--no-progress"], check=True, stdout=subprocess.DEVNULL, timeout=600, shell=True)
+    f = api(True)
+    print("找到：", f, flush=True)
+    check("裝好後不用重開就找到", bool(f) and f["hevc"], f)
+    with_ffmpeg()
+
+
+no = [d for d in os.environ["PATH"].split(os.pathsep) if d and "chocolatey" not in d.lower() and not (pathlib.Path(d) / "ffmpeg.exe").exists()]
+run("FFmpeg", {**os.environ, "PATH": os.pathsep.join(no)}, install)
 print("結果：", "全部通過" if not FAILS else f"{len(FAILS)} 項失敗：{FAILS}")
 sys.exit(bool(FAILS))
