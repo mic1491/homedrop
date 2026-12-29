@@ -473,3 +473,13 @@ Windows 帳號	Windows account	Windows アカウント	Windows 账户	Windows �
 請至少選一個資料夾	Choose at least one folder	フォルダを1つ以上選んでください	请至少选择一个文件夹	폴더를 하나 이상 선택하세요	Mindestens einen Ordner wählen
 已開啟檔案分享	File sharing is on	ファイル共有をオンにしました	已开启文件共享	파일 공유를 켰습니다	Dateifreigabe eingeschaltet
 已關閉檔案分享	File sharing is off	ファイル共有をオフにしました	已关闭文件共享	파일 공유를 껐습니다	Dateifreigabe ausgeschaltet
+分享專用帳號（建議）	Dedicated sharing account (recommended)	共有専用アカウント（推奨）	共享专用账户（建议）	공유 전용 계정(권장)	Eigenes Freigabekonto (empfohlen)
+至少 12 個字，別台電腦連線時要輸入	At least 12 characters; needed when other computers connect	12文字以上。他のパソコンから接続する際に使います	至少 12 个字，其他电脑连接时要输入	12자 이상, 다른 컴퓨터에서 연결할 때 입력	Mindestens 12 Zeichen; wird beim Verbinden anderer PCs benötigt
+密碼至少要 12 個字	Use at least 12 characters	パスワードは12文字以上にしてください	密码至少要 12 个字	비밀번호는 12자 이상이어야 합니다	Mindestens 12 Zeichen verwenden
+兩次輸入的密碼不一樣	The passwords do not match	パスワードが一致しません	两次输入的密码不一样	비밀번호가 일치하지 않습니다	Die Passwörter stimmen nicht überein
+分享專用帳號由 HomeDrop 建立，只給你選的資料夾權限；關閉時會停用。HomeDrop 不會儲存密碼。再次開啟時輸入同一組密碼，別台電腦就不用重新登入。	HomeDrop creates this account for the folders you choose and disables it when you turn sharing off. HomeDrop does not store the password. Use the same password next time so other computers stay signed in.	このアカウントは HomeDrop が選択したフォルダ用に作成し、オフにすると無効になります。パスワードは保存しません。次回も同じパスワードにすれば、他のパソコンで再ログインは不要です。	共享专用账户由 HomeDrop 为你选择的文件夹创建；关闭时会停用。HomeDrop 不会保存密码。再次开启时输入同一组密码，其他电脑就不用重新登录。	HomeDrop이 선택한 폴더용으로 만들며, 끄면 비활성화됩니다. 비밀번호는 저장하지 않습니다. 다음에도 같은 비밀번호를 쓰면 다른 컴퓨터에서 다시 로그인할 필요가 없습니다.	HomeDrop erstellt dieses Konto für die gewählten Ordner und deaktiviert es beim Ausschalten. Das Passwort wird nicht gespeichert. Mit demselben Passwort bleiben andere PCs angemeldet.
+別台電腦第一次連線	First connection from another computer	他のパソコンから初めて接続するとき	其他电脑第一次连接	다른 컴퓨터에서 처음 연결할 때	Erste Verbindung von einem anderen PC
+登入帳號	Account	ログインアカウント	登录账户	로그인 계정	Anmeldekonto
+在別台電腦的終端機貼上其中一行，輸入密碼後就會記住，之後不用再登入。不要在公用電腦上使用。	Paste one of these lines into Terminal on the other computer and enter the password. It will be remembered. Do not use this on a public computer.	他のパソコンのターミナルにどれか1行を貼り付け、パスワードを入力すると記憶されます。共用パソコンでは使わないでください。	在其他电脑的终端粘贴其中一行，输入密码后就会记住，之后不用再登录。不要在公用电脑上使用。	다른 컴퓨터의 터미널에 한 줄을 붙여넣고 비밀번호를 입력하면 저장됩니다. 공용 컴퓨터에서는 사용하지 마세요.	Eine dieser Zeilen im Terminal des anderen PCs einfügen und das Passwort eingeben; es wird gespeichert. Nicht auf öffentlichen PCs verwenden.
+設定密碼	Set a password	パスワードを設定	设置密码	비밀번호 설정	Passwort festlegen
+再輸入一次	Enter it again	もう一度入力	再输入一次	다시 입력	Erneut eingeben

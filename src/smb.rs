@@ -15,13 +15,13 @@ use std::process::{Command, Stdio};
 type R = Result<Json<Value>, ApiErr>;
 const MAX_SHARES: usize = 20;
 
-#[derive(Serialize, Deserialize, Debug, PartialEq)]
+#[derive(Serialize, Deserialize)]
 struct Item {
     name: String,
     path: String,
 }
 
-#[derive(Serialize, Deserialize, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Default)]
 struct Plan {
     on: bool,
     #[serde(default)]
@@ -30,6 +30,14 @@ struct Plan {
     write: bool,
     #[serde(default)]
     shares: Vec<Item>,
+    /// 用 HomeDrop 自己建立的分享專用帳號（這時 sid 是空的）
+    #[serde(default)]
+    account: bool,
+    /// 密碼不放在指令列：`file` 是用 `pad` 蓋過的密碼，兩個合起來才看得懂
+    #[serde(default)]
+    file: String,
+    #[serde(default)]
+    pad: String,
 }
 
 impl Plan {
@@ -41,10 +49,46 @@ impl Plan {
         let sid = self.sid.strip_prefix("S-1-").is_some_and(|r| r.len() < 180 && r.split('-').all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())));
         // 只能是單一使用者（本機、網域或 Microsoft Entra 帳號），不能是 Everyone 這類群組
         let person = self.sid.starts_with("S-1-5-21-") || self.sid.starts_with("S-1-12-1-");
-        sid && person
-            && !self.shares.is_empty()
+        let who = if self.account { self.sid.is_empty() && !self.file.is_empty() } else { sid && person };
+        who && !self.shares.is_empty()
             && self.shares.len() <= MAX_SHARES
             && self.shares.iter().all(|s| clean_name(&s.name) == s.name && drive_path(&s.path))
+    }
+}
+
+const MIN_PASSWORD: usize = 12;
+
+fn good_password(p: &str) -> bool {
+    (MIN_PASSWORD..=100).contains(&p.chars().count()) && !p.chars().any(char::is_control)
+}
+
+fn xor(a: &[u8], b: &[u8]) -> Vec<u8> {
+    a.iter().zip(b).map(|(x, y)| x ^ y).collect()
+}
+
+/// 交給系統管理員程序的密碼檔，離開時一定會刪掉
+struct Secret(std::path::PathBuf);
+
+impl Secret {
+    fn new(password: &str) -> Result<(Self, String), String> {
+        let mut pad = vec![0u8; password.len()];
+        getrandom::fill(&mut pad).map_err(|e| e.to_string())?;
+        let mut id = [0u8; 8];
+        getrandom::fill(&mut id).map_err(|e| e.to_string())?;
+        let me = Self(crate::config::config_dir().join(format!("smb-{}.tmp", hex::encode(id))));
+        std::fs::write(&me.0, xor(password.as_bytes(), &pad)).map_err(|e| e.to_string())?;
+        Ok((me, hex::encode(pad)))
+    }
+
+    fn open(file: &str, pad: &str) -> Option<String> {
+        let (data, pad) = (std::fs::read(file).ok()?, hex::decode(pad).ok()?);
+        (data.len() == pad.len()).then(|| String::from_utf8(xor(&data, &pad)).ok())?.filter(|p| good_password(p))
+    }
+}
+
+impl Drop for Secret {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
     }
 }
 
@@ -95,9 +139,11 @@ $k=Get-Item 'HKLM:\SYSTEM\CurrentControlSet\Services\LanmanServer\Shares'
 $s=@(foreach($n in $k.GetValueNames()){ $o=@{name=$n;path='';remark=''}
   foreach($l in @($k.GetValue($n))){ if($l -like 'Path=*'){$o.path=$l.Substring(5)} elseif($l -like 'Remark=*'){$o.remark=$l.Substring(7)} }; $o })
 $i=[Security.Principal.WindowsIdentity]::GetCurrent()
-$u=@(@{sid=$i.User.Value;name=$i.Name})
-try{ $u+=@(Get-LocalUser | Where-Object { $_.Enabled -and $_.SID.Value -ne $i.User.Value } | ForEach-Object { @{sid=$_.SID.Value;name=$env:COMPUTERNAME+'\'+$_.Name} }) }catch{}
-ConvertTo-Json -Compress -Depth 4 @{shares=$s;users=$u;running=((Get-Service LanmanServer).Status -eq 'Running')}
+$u=@(@{sid=$i.User.Value;name=$i.Name}); $acct=''
+try{ $l=@(Get-LocalUser | Where-Object { $_.Enabled })
+  $l | Where-Object { $_.Description -eq 'HomeDrop share only' } | Select-Object -First 1 | ForEach-Object { $acct=$env:COMPUTERNAME+'\'+$_.Name }
+  $u+=@($l | Where-Object { $_.Description -ne 'HomeDrop share only' -and $_.SID.Value -ne $i.User.Value } | ForEach-Object { @{sid=$_.SID.Value;name=$env:COMPUTERNAME+'\'+$_.Name} }) }catch{}
+ConvertTo-Json -Compress -Depth 4 @{shares=$s;users=$u;account=$acct;running=((Get-Service LanmanServer).Status -eq 'Running')}
 ";
 
 /// 要系統管理員權限。先拿掉 HomeDrop 以前建的，再照新的建；失敗就全部拿掉。
@@ -105,9 +151,17 @@ ConvertTo-Json -Compress -Depth 4 @{shares=$s;users=$u;running=((Get-Service Lan
 const APPLY: &str = r"
 $ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'
 $p=$env:HD_SMB | ConvertFrom-Json
-$rule='HomeDrop-SMB-In'; $code=30; $before=$null
-function Clear-Ours { Get-SmbShare | Where-Object { $_.Description -like 'HomeDrop:*' } | Remove-SmbShare -Force
-  Get-NetFirewallRule -Name $rule -ErrorAction SilentlyContinue | Remove-NetFirewallRule }
+$rule='HomeDrop-SMB-In'; $code=30; $before=$null; $icacls=$env:SystemRoot+'\System32\icacls.exe'
+# HomeDrop 建立的帳號用描述認，別人的同名帳號不會動到
+function Get-Acct { @(Get-LocalUser | Where-Object { $_.Description -eq 'HomeDrop share only' })[0] }
+function Test-Ace($dir,$sid){ @((Get-Acl -LiteralPath $dir).GetAccessRules($true,$false,[Security.Principal.SecurityIdentifier]) | Where-Object { $_.IdentityReference.Value -eq $sid }).Count -gt 0 }
+function Clear-Ours { $old=@(Get-SmbShare | Where-Object { $_.Description -like 'HomeDrop:*' })
+  $dirs=@($old | ForEach-Object { $_.Path }) + @($p.shares | ForEach-Object { $_.path })
+  $old | Remove-SmbShare -Force
+  Get-NetFirewallRule -Name $rule -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+  $a=Get-Acct
+  if($a){ if($a.Enabled){ Disable-LocalUser -SID $a.SID }
+    foreach($d in $dirs){ try{ if($d -and (Test-Path -LiteralPath $d) -and (Test-Ace $d $a.SID.Value)){ & $icacls $d /remove:g ('*'+$a.SID.Value) /C /Q | Out-Null } }catch{} } } }
 function Get-Open { @(Get-NetFirewallRule -Group '@FirewallAPI.dll,-28502' -ErrorAction SilentlyContinue | Where-Object { $_.Enabled -eq 'True' } | ForEach-Object { $_.Name }) }
 # 建立分享時 Windows 會順便打開內建的「檔案及印表機共用」規則（28502 這組），範圍可能太大，所以關回去，只用自己的
 function Undo-Open { if($null -ne $before){ Get-Open | Where-Object { $before -notcontains $_ -and $_ -ne $rule } | ForEach-Object { Disable-NetFirewallRule -Name $_ } } }
@@ -116,6 +170,21 @@ try{
   $code=31; Clear-Ours
   if(-not $p.on){ exit 0 }
   $code=32; Start-Service LanmanServer
+  if($p.account){
+    $code=37; $pw=New-Object Security.SecureString; foreach($c in $env:HD_PW.ToCharArray()){ $pw.AppendChar($c) }
+    $a=Get-Acct
+    if($a){ Set-LocalUser -SID $a.SID -Password $pw -PasswordNeverExpires $true; Enable-LocalUser -SID $a.SID }
+    else{ $names=@(Get-LocalUser | ForEach-Object { $_.Name }) + @(Get-LocalGroup | ForEach-Object { $_.Name })
+      $n='hdshare'; for($i=2; $names -contains $n; $i++){ $n='hdshare'+$i }
+      $a=New-LocalUser -Name $n -Password $pw -PasswordNeverExpires -UserMayNotChangePassword -Description 'HomeDrop share only' }
+    $p.sid=$a.SID.Value
+    $code=38
+    # 資料夾本身也要讓這個帳號進得去。exFAT 這類沒有權限設定的磁碟不用
+    foreach($s in $p.shares){ if(@('NTFS','ReFS') -contains (New-Object IO.DriveInfo($s.path.Substring(0,1))).DriveFormat){
+      $m='RX'; if($p.write){ $m='M' }
+      & $icacls $s.path /grant ('*'+$p.sid+':(OI)(CI)'+$m) /C /Q | Out-Null
+      if(-not (Test-Ace $s.path $p.sid)){ throw 'acl' } } }
+  }
   $code=33; $who=(New-Object Security.Principal.SecurityIdentifier($p.sid)).Translate([Security.Principal.NTAccount]).Value
   $code=34; $before=Get-Open
   $code=35
@@ -142,8 +211,14 @@ pub fn cli_apply(data: &str) -> i32 {
         .and_then(|b| serde_json::from_slice::<Plan>(&b).ok())
         .filter(Plan::valid);
     let Some(plan) = plan else { return 40 };
+    let password = if plan.on && plan.account {
+        let Some(p) = Secret::open(&plan.file, &plan.pad) else { return 40 };
+        p
+    } else {
+        String::new()
+    };
     let text = serde_json::to_string(&plan).unwrap();
-    powershell(APPLY, &[("HD_SMB", &text)]).ok().and_then(|o| o.status.code()).unwrap_or(41)
+    powershell(APPLY, &[("HD_SMB", &text), ("HD_PW", &password)]).ok().and_then(|o| o.status.code()).unwrap_or(41)
 }
 
 fn system() -> Result<Value, String> {
@@ -182,6 +257,8 @@ fn elevate(plan: &Plan) -> Result<bool, String> {
         99 => Err("沒有取得系統管理員同意，設定沒有改變".into()),
         22 => Err("這台電腦停用了檔案分享服務，可能是公司或學校的設定".into()),
         31 => Err("沒有完全關閉，請再試一次".into()),
+        37 => Err("分享專用帳號設定失敗，密碼可能不符合這台電腦的規定，請換一組".into()),
+        38 => Err("資料夾的權限設定失敗，請換一個資料夾".into()),
         33 => Err("找不到選的 Windows 帳號".into()),
         _ => Err(format!("設定失敗（代碼 {code}）")),
     }
@@ -211,6 +288,7 @@ pub async fn status(State(st): St, Who(w): Who, h: HeaderMap) -> R {
         let (sys, hosts) = blocking(|| Ok((system()?, hosts()))).await?;
         out["on"] = list(&sys["shares"]).iter().filter(|s| is_ours(s)).cloned().collect();
         out["users"] = sys["users"].clone();
+        out["account"] = sys["account"].clone();
         out["running"] = sys["running"].clone();
         out["hosts"] = json!(hosts);
         let c = st.cfg.read().unwrap();
@@ -234,6 +312,9 @@ pub struct SetB {
     write: bool,
     #[serde(default)]
     sid: String,
+    /// 有填就用分享專用帳號，密碼不儲存
+    #[serde(default)]
+    password: Option<String>,
 }
 
 /// POST /api/admin/smb
@@ -251,6 +332,17 @@ pub async fn set(State(st): St, Who(w): Who, h: HeaderMap, Json(b): Json<SetB>) 
     if b.on && picked.is_empty() {
         return Err(ApiErr::bad("請至少選一個資料夾"));
     }
+    let password = b.password.filter(|_| b.on);
+    if let Some(p) = &password {
+        if !good_password(p) {
+            return Err(ApiErr::bad(format!("密碼要 {MIN_PASSWORD} 到 100 個字")));
+        }
+        // 會改到整顆系統磁碟的權限，不做
+        let system = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+        if picked.iter().any(|(_, d)| d.len() == 3 && d.to_lowercase().starts_with(&system.to_lowercase())) {
+            return Err(ApiErr::bad("不能用專用帳號分享整顆系統磁碟，請改分享裡面的資料夾"));
+        }
+    }
     let on = b.on;
     let what = if on { picked.iter().map(|p| p.0.as_str()).collect::<Vec<_>>().join("、") + if b.write { "（可以改）" } else { "（只能看）" } } else { "關閉".into() };
     let wide = blocking(move || {
@@ -261,7 +353,12 @@ pub async fn set(State(st): St, Who(w): Who, h: HeaderMap, Json(b): Json<SetB>) 
             taken.push(name.clone());
             shares.push(Item { name, path });
         }
-        let plan = Plan { on, sid: b.sid, write: b.write, shares };
+        let secret = password.map(|p| Secret::new(&p)).transpose()?;
+        let mut plan = Plan { on, sid: b.sid, write: b.write, shares, ..Plan::default() };
+        if let Some((f, pad)) = &secret {
+            (plan.account, plan.file, plan.pad) = (true, f.0.to_string_lossy().into_owned(), pad.clone());
+            plan.sid.clear();
+        }
         if !plan.valid() {
             return Err("選的帳號或資料夾不能用".into());
         }
@@ -315,7 +412,7 @@ mod tests {
 
     #[test]
     fn plans() {
-        let plan = |sid: &str, name: &str, path: &str| Plan { on: true, sid: sid.into(), write: false, shares: vec![Item { name: name.into(), path: path.into() }] }.valid();
+        let plan = |sid: &str, name: &str, path: &str| Plan { on: true, sid: sid.into(), write: false, shares: vec![Item { name: name.into(), path: path.into() }], ..Plan::default() }.valid();
         let me = "S-1-5-21-1-2-3-1001";
         assert!(plan(me, "公用", r"C:\a b\it's $(x)"));
         assert!(!plan("S-1-1-0", "公用", r"C:\a")); // Everyone
@@ -324,8 +421,25 @@ mod tests {
         assert!(!plan(me, "a*", r"C:\a"));
         assert!(!plan(me, "a", r"\\server\x"));
         assert!(!plan(me, "a", "/etc"));
-        assert!(Plan { on: false, sid: String::new(), write: false, shares: vec![] }.valid());
-        assert!(!Plan { on: true, sid: me.into(), write: false, shares: vec![] }.valid());
+        assert!(Plan::default().valid());
+        let acct = |sid: &str, file: &str| Plan { on: true, account: true, sid: sid.into(), file: file.into(), shares: vec![Item { name: "a".into(), path: r"C:\a".into() }], ..Plan::default() }.valid();
+        assert!(acct("", "x") && !acct(me, "x") && !acct("", ""));
+        assert!(!Plan { on: true, sid: me.into(), ..Plan::default() }.valid());
+    }
+
+    #[test]
+    fn password_handover() {
+        assert!(good_password("abcdefgh1234") && good_password("密碼要十二個字以上才可以用"));
+        assert!(!good_password("short") && !good_password("abcdefgh12\n34"));
+        let pw = "it's \"密碼\" $x 1234";
+        let pad = vec![7u8; pw.len()];
+        let f = std::env::temp_dir().join(format!("hd-smb-{}", std::process::id()));
+        std::fs::write(&f, xor(pw.as_bytes(), &pad)).unwrap();
+        let s = Secret(f.clone());
+        assert_eq!(Secret::open(&f.to_string_lossy(), &hex::encode(&pad)).as_deref(), Some(pw));
+        assert!(Secret::open(&f.to_string_lossy(), "00").is_none());
+        drop(s);
+        assert!(!f.exists());
     }
 
     #[test]

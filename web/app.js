@@ -3532,18 +3532,31 @@ async function renderSmb() {
     ${d.running ? '' : '<div class="section-foot" style="color:var(--orange)">Windows 的檔案分享服務沒有在執行，現在連不進來。</div>'}
     <div class="section-title">在檔案總管輸入</div>
     ${d.on.map((s) => `<div class="group">${d.hosts.map((h) => `<button class="row" data-copy="${esc(unc(h, s.name))}"><div class="grow"><div class="name" translate="no" style="word-break:break-all;white-space:normal">${esc(unc(h, s.name))}</div><div class="sub">${s.remark === 'HomeDrop:rw' ? '可以改' : '只能看'}</div></div><span class="value">${I.copy.replace('<svg', '<svg width="18" height="18"')}</span></button>`).join('')}</div>`).join('')}
+    ${d.account ? `
+    <div class="section-title">別台電腦第一次連線</div>
+    <div class="group">
+      <div class="row"><div class="grow">登入帳號</div><span class="value" translate="no" style="user-select:all">${esc(d.account)}</span></div>
+      ${d.hosts.map((h) => `cmdkey /add:${h} /user:${d.account} /pass`).map((c) => `<button class="row" data-copy="${esc(c)}"><div class="grow"><div class="sub" translate="no" style="font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all;white-space:normal">${esc(c)}</div></div><span class="value">${I.copy.replace('<svg', '<svg width="18" height="18"')}</span></button>`).join('')}
+    </div>
+    <div class="section-foot">在別台電腦的終端機貼上其中一行，輸入密碼後就會記住，之後不用再登入。不要在公用電腦上使用。</div>` : ''}
     <div class="section-foot">要改資料夾或權限，請先關閉再重新開啟。在 HomeDrop 移除分享資料夾，不會關掉這裡的分享。</div>`
     : `
     <div class="section-title">要分享的資料夾</div>
     <div class="group">${d.shares.map((n, i) => `<label class="row"><div class="grow" translate="no">${esc(n)}</div>${sw('smbS' + i, false)}</label>`).join('') || '<div class="row"><div class="grow sub">還沒有可以分享的資料夾</div></div>'}</div>
     <div class="section-title">誰可以用</div>
     <div class="group">
-      <label class="row"><div class="grow">Windows 帳號</div><select id="smbUser" translate="no" style="max-width:60%">${d.users.map((u) => `<option value="${esc(u.sid)}">${esc(u.name)}</option>`).join('')}</select></label>
+      <label class="row"><div class="grow">Windows 帳號</div><select id="smbUser" translate="no" style="max-width:60%"><option value="" translate="yes">分享專用帳號（建議）</option>${d.users.map((u) => `<option value="${esc(u.sid)}">${esc(u.name)}</option>`).join('')}</select></label>
+      <div id="smbNew">
+        <label class="row"><div class="grow">設定密碼<div class="sub">至少 12 個字，別台電腦連線時要輸入</div></div><input id="smbP1" type="password" autocomplete="new-password" maxlength="100" style="width:45%"></label>
+        <label class="row"><div class="grow">再輸入一次</div><input id="smbP2" type="password" autocomplete="new-password" maxlength="100" style="width:45%"></label>
+      </div>
       <div class="row"><div class="grow">可以改檔案<div class="sub">關閉時只能看和複製</div></div>${sw('smbW', false)}</div>
     </div>`}
+    ${on ? '' : '<div class="section-foot">分享專用帳號由 HomeDrop 建立，只給你選的資料夾權限；關閉時會停用。HomeDrop 不會儲存密碼。再次開啟時輸入同一組密碼，別台電腦就不用重新登入。</div>'}
     <div class="section-foot">登入要用 Windows 的帳號和密碼，不是 HomeDrop 的帳號，也不能用 PIN。沒有設密碼的帳號連不進來。</div>
     <div class="section-foot">從這裡改或刪的檔案，不會進 HomeDrop 垃圾桶，也不會出現在活動紀錄。就算關掉或移除 HomeDrop，分享還是開著，不用時請先在這裡關閉。</div>`;
   view().querySelectorAll('[data-copy]').forEach((b) => (b.onclick = () => copyText(b.dataset.copy)));
+  if (!on) $('#smbUser').onchange = (e) => { $('#smbNew').hidden = !!e.target.value; };
   $('#smbOn').onchange = async (e) => {
     const c = e.currentTarget, body = { on: c.checked };
     if (body.on) {
@@ -3551,6 +3564,11 @@ async function renderSmb() {
       body.write = $('#smbW').checked;
       body.sid = $('#smbUser').value;
       if (!body.shares.length) { c.checked = false; return toast('請至少選一個資料夾'); }
+      if (!body.sid) {
+        body.password = $('#smbP1').value;
+        const bad = [...body.password].length < 12 ? '密碼至少要 12 個字' : body.password !== $('#smbP2').value ? '兩次輸入的密碼不一樣' : '';
+        if (bad) { c.checked = false; return toast(bad, true); }
+      }
     }
     view().querySelectorAll('input,select').forEach((x) => (x.disabled = true));
     toast('請在 Windows 跳出的視窗按「是」');

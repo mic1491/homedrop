@@ -38,9 +38,9 @@ def net(*a):
     return subprocess.run(["net", *a], capture_output=True, stdin=subprocess.DEVNULL, timeout=90).returncode
 
 
-def login(unc, pw):
+def login(unc, pw, user=None):
     subprocess.run(["net", "use", "*", "/delete", "/y"], capture_output=True, timeout=60)
-    return net("use", unc, pw, "/user:" + USER) == 0
+    return net("use", unc, pw, "/user:" + (user or USER)) == 0
 
 
 def can_write(unc):
@@ -61,9 +61,10 @@ def rules():
     return set(ps("Get-NetFirewallRule -Direction Inbound -Enabled True -Action Allow | ForEach-Object Name").splitlines())
 
 
-A, B = W / "it's 照片 & $(x)", W / "mine"
-for d in (A, B, W / "home"):
+A, B, C = W / "it's 照片 & $(x)", W / "mine", W / "專用 & it's"
+for d in (A, B, C / "sub", W / "home"):
     d.mkdir(parents=True)
+(C / "sub/x.txt").write_text("deep")
 (A / "檔案.txt").write_text("hello", encoding="utf-8")
 pw = "Hd1!" + secrets.token_urlsafe(18)
 print("::add-mask::" + pw)
@@ -73,7 +74,7 @@ sid = ps("(Get-LocalUser hdtest).SID.Value")
 subprocess.run(["icacls", str(A), "/grant", f"*{sid}:(OI)(CI)M"], check=True, capture_output=True)
 # 使用者原本就有的分享，名稱故意和 HomeDrop 的一樣
 ps("New-SmbShare -Name 'Mine' -Path $env:P | Out-Null", P=str(B))
-(W / "home/config.json").write_text(json.dumps({"port": PORT, "name": "t", "shares": [{"name": "照片 & it's", "path": str(A)}, {"name": "mine", "path": str(A)}]}), encoding="utf-8")
+(W / "home/config.json").write_text(json.dumps({"port": PORT, "name": "t", "shares": [{"name": "照片 & it's", "path": str(A)}, {"name": "mine", "path": str(A)}, {"name": "專用", "path": str(C)}]}), encoding="utf-8")
 app = subprocess.Popen([ROOT / "target/debug/homedrop.exe", "--headless", "--background", "--port", str(PORT)], env=os.environ | {"HOMEDROP_HOME": str(W / "home")})
 try:
     for _ in range(60):
@@ -82,7 +83,7 @@ try:
             break
         except OSError:
             time.sleep(0.5)
-    check("讀得到狀態，一開始是關的", code == 200 and d["on"] == [] and len(d["shares"]) == 2, d)
+    check("讀得到狀態，一開始是關的", code == 200 and d["on"] == [] and len(d["shares"]) == 3, d)
     check("看得到可以選的 Windows 帳號", any(u["sid"] == sid for u in d["users"]), d)
     check("從轉送網址進來不能操作", api("GET", host="pc.example.ts.net")[0] == 403)
     before_s, before_r = shares(), rules()
@@ -114,11 +115,42 @@ try:
     check("關閉", code == 200 and api("GET")[1]["on"] == [], r)
     check("原本的分享還在，HomeDrop 的都不見", shares() == before_s and "Mine" in before_s, shares() ^ before_s)
     check("防火牆恢復原狀", rules() == before_r, rules() ^ before_r)
+
+    # ── 分享專用帳號 ──
+    # 電腦上本來就有的同名帳號，不可以動到
+    ps("New-LocalUser hdshare -Password (ConvertTo-SecureString $env:PW -AsPlainText -Force) -Description mine | Out-Null", PW=pw)
+    mine = ps("Get-LocalUser hdshare | Select-Object Enabled,Description,PasswordLastSet | ConvertTo-Json -Compress")
+    acl0 = ps("(Get-Acl -LiteralPath $env:P).Sddl", P=str(C))
+    apw = "it's \"密\" $x&%" + secrets.token_urlsafe(12)
+    print("::add-mask::" + apw)
+    check("密碼太短會拒絕", api("POST", {"on": True, "shares": ["專用"], "password": "short"})[0] == 400)
+    code, r = api("POST", {"on": True, "shares": ["專用"], "password": apw})
+    d = api("GET")[1]
+    acct = d.get("account", "")
+    check("自動建立帳號，避開同名的", code == 200 and acct.endswith("\\hdshare2"), (code, r, acct))
+    check("專用帳號不列在可選的帳號裡", acct not in [u["name"] for u in d["users"]])
+    unc = r"\\127.0.0.1\專用"
+    check("密碼錯進不去（專用帳號）", not login(unc, "wrong-" + apw, acct))
+    check("專用帳號連得進去、讀得到裡面的檔案", login(unc, apw, acct) and (pathlib.Path(unc) / "sub/x.txt").read_text() == "deep")
+    check("專用帳號預設不能寫", not can_write(unc))
+    check("專用帳號不在任何群組", ps("Get-LocalGroup | ForEach-Object { Get-LocalGroupMember $_ -ErrorAction SilentlyContinue } | Where-Object { $_.Name -like '*hdshare2' } | ForEach-Object Name") == "")
+    code, r = api("POST", {"on": True, "shares": ["專用"], "write": True, "password": apw})
+    check("改成可以改，沿用同一個帳號", code == 200 and api("GET")[1]["account"] == acct and login(unc, apw, acct) and can_write(unc), r)
+    code, r = api("POST", {"on": False})
+    check("關閉後帳號停用、連不進去", code == 200 and api("GET")[1]["account"] == "" and ps("(Get-LocalUser hdshare2).Enabled") == "False" and not login(unc, apw, acct), r)
+    check("資料夾權限恢復原狀", ps("(Get-Acl -LiteralPath $env:P).Sddl", P=str(C)) == acl0, ps("(Get-Acl -LiteralPath $env:P).Sddl", P=str(C)))
+    check("原本的 hdshare 沒被動到", ps("Get-LocalUser hdshare | Select-Object Enabled,Description,PasswordLastSet | ConvertTo-Json -Compress") == mine)
+    code, r = api("POST", {"on": True, "shares": ["專用"], "password": apw})
+    check("再次開啟可用同一組密碼", code == 200 and login(unc, apw, acct), r)
+    api("POST", {"on": False})
+    left = [p.name for p in (W / "home").rglob("*") if p.is_file() and (p.name.startswith("smb-") or apw.encode() in p.read_bytes())]
+    check("沒有留下密碼", not left, left)
+    check("防火牆和分享恢復原狀", shares() == before_s and rules() == before_r)
 finally:
     app.kill()
     log = W / "home/homedrop.log"
     if FAILS and log.exists():
         print(log.read_text(encoding="utf-8", errors="replace")[-3000:])
-    ps("Remove-SmbShare Mine -Force; Remove-LocalUser hdtest")
+    ps("Remove-SmbShare Mine -Force; Remove-LocalUser hdtest,hdshare,hdshare2")
 print("結果：", "全部通過" if not FAILS else f"失敗 {FAILS}")
 sys.exit(bool(FAILS))
