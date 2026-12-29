@@ -108,8 +108,8 @@ $p=$env:HD_SMB | ConvertFrom-Json
 $rule='HomeDrop-SMB-In'; $code=30; $before=$null
 function Clear-Ours { Get-SmbShare | Where-Object { $_.Description -like 'HomeDrop:*' } | Remove-SmbShare -Force
   Get-NetFirewallRule -Name $rule -ErrorAction SilentlyContinue | Remove-NetFirewallRule }
-function Get-Open { @(Get-NetFirewallRule -Direction Inbound -Enabled True -Action Allow -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }) }
-# 建立分享時 Windows 會順便打開內建的防火牆規則，範圍可能太大，所以關回去，只用自己的
+function Get-Open { @(Get-NetFirewallRule -Group '@FirewallAPI.dll,-28502' -ErrorAction SilentlyContinue | Where-Object { $_.Enabled -eq 'True' } | ForEach-Object { $_.Name }) }
+# 建立分享時 Windows 會順便打開內建的「檔案及印表機共用」規則（28502 這組），範圍可能太大，所以關回去，只用自己的
 function Undo-Open { if($null -ne $before){ Get-Open | Where-Object { $before -notcontains $_ -and $_ -ne $rule } | ForEach-Object { Disable-NetFirewallRule -Name $_ } } }
 try{
   if($p.on -and (Get-Service LanmanServer).StartType -eq 'Disabled'){ exit 22 }
@@ -182,8 +182,8 @@ fn elevate(plan: &Plan) -> Result<bool, String> {
         99 => Err("沒有取得系統管理員同意，設定沒有改變".into()),
         22 => Err("這台電腦停用了檔案分享服務，可能是公司或學校的設定".into()),
         31 => Err("沒有完全關閉，請再試一次".into()),
-        33 => Err("找不到選的 Windows 帳號，檔案分享已關閉".into()),
-        _ => Err(format!("設定失敗，檔案分享已關閉（代碼 {code}）")),
+        33 => Err("找不到選的 Windows 帳號".into()),
+        _ => Err(format!("設定失敗（代碼 {code}）")),
     }
 }
 
@@ -265,10 +265,14 @@ pub async fn set(State(st): St, Who(w): Who, h: HeaderMap, Json(b): Json<SetB>) 
         if !plan.valid() {
             return Err("選的帳號或資料夾不能用".into());
         }
-        let wide = elevate(&plan)?;
-        // 以系統實際的狀態為準
-        let now = system()?;
-        let n = list(&now["shares"]).iter().filter(|s| is_ours(s)).count();
+        // 成功或失敗，都以系統實際的狀態為準
+        let count = || system().map(|v| list(&v["shares"]).iter().filter(|s| is_ours(s)).count());
+        let wide = elevate(&plan).map_err(|e| match count() {
+            Ok(0) => format!("{e}。檔案分享目前是關閉的"),
+            Ok(_) => format!("{e}。檔案分享目前還開著"),
+            Err(_) => format!("{e}。無法確認檔案分享有沒有關閉，請到 Windows 檢查"),
+        })?;
+        let n = count()?;
         if n != plan.shares.len() {
             return Err("Windows 沒有套用設定，請再試一次".into());
         }

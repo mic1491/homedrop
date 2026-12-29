@@ -88,7 +88,8 @@ try:
     before_s, before_r = shares(), rules()
 
     check("Everyone 不能選", api("POST", {"on": True, "shares": ["mine"], "sid": "S-1-1-0"})[0] == 400)
-    check("不存在的帳號會失敗", api("POST", {"on": True, "shares": ["mine"], "sid": sid[:-1] + "99999"})[0] == 400)
+    code, r = api("POST", {"on": True, "shares": ["mine"], "sid": sid[:-1] + "99999"})
+    check("不存在的帳號會失敗，並說明目前是關閉的", code == 400 and "目前是關閉的" in r, r)
     check("失敗後沒有留下東西", shares() == before_s and rules() == before_r, (shares() ^ before_s, rules() ^ before_r))
 
     code, r = api("POST", {"on": True, "shares": ["照片 & it's", "mine"], "sid": sid})
