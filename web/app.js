@@ -2035,6 +2035,7 @@ addEventListener('beforeunload', (e) => { if (UP.active || UP.queue.length) { e.
 // ───────── 連線頁 ─────────
 let connectTimer = null;
 let connectSig = '';
+let wanIp = ''; // 查過的外網 IP，重新整理就清掉
 
 async function renderConnect(silent) {
   if (!silent) {
@@ -2105,6 +2106,11 @@ async function renderConnect(silent) {
       <button class="row has-icon" id="tsHow"><span class="ic ic-indigo">${I.globe}</span><div class="grow">${info.tailscale?.installed ? 'Tailscale 已安裝，但還沒登入或沒開啟' : '在外面也想打開家裡的 HomeDrop？'}<div class="sub">${info.tailscale?.installed ? '打開 Tailscale 並登入，這裡就會出現外網網址' : '用免費的 Tailscale，3 分鐘設定好'}</div></div>${I.chev}</button>
     </div>`}
 
+    ${S.me.admin ? `
+    <div class="section-title">外網 IP</div>
+    <div class="group" id="wan"></div>
+    <div class="section-foot">按了才查，會連到 Amazon 的查 IP 網站，對方會看到你的外網 IP。查得到不代表外面連得進來；要在外面用，建議用上面的 Tailscale。開著 VPN 時，查到的是 VPN 的 IP。</div>` : ''}
+
     <div class="section-title">附近的 HomeDrop</div>
     <div class="group" id="nearby"><div class="row"><div class="grow sub">尋找中…</div></div></div>
     <div class="section-foot">同一個網路裡、其他裝了 HomeDrop 的電腦。點一下就能打開它的檔案（要用那台的帳號登入）。</div>
@@ -2154,8 +2160,25 @@ async function renderConnect(silent) {
   if (fx) fx.onclick = () => fixedAddressSheet(info);
   if ($('#tsCopy')) $('#tsCopy').onclick = () => copyText(info.tailscale.url);
   if ($('#tsHow')) $('#tsHow').onclick = tailscaleGuide;
+  if ($('#wan')) drawWan();
   loadNearby();
   if (silent) scrollTo(0, scroll);
+}
+
+function drawWan() {
+  const box = $('#wan');
+  const copy = I.copy.replace('<svg', '<svg width="18" height="18"');
+  box.innerHTML = `
+    ${wanIp ? `<button class="row has-icon" id="wanCopy"><span class="ic ic-indigo">${I.globe}</span><div class="grow"><div class="name mono" style="background:none;padding:0">${esc(wanIp)}</div><div class="sub">這台電腦上網時用的 IP</div></div><span class="value">${copy}</span></button>` : ''}
+    <button class="row action" id="wanGo" style="justify-content:center">${wanIp ? '重新查詢' : '查詢外網 IP'}</button>`;
+  if (wanIp) $('#wanCopy').onclick = () => copyText(wanIp);
+  const go = $('#wanGo');
+  go.onclick = async () => {
+    go.disabled = true;
+    go.textContent = '查詢中…';
+    try { wanIp = (await api('POST', '/api/admin/wan-ip')).ip; } catch (e) { wanIp = ''; fail(e); }
+    if ($('#wan')) drawWan();
+  };
 }
 
 function tailscaleGuide() {

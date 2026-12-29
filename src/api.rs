@@ -907,6 +907,13 @@ pub fn spawn_trash_cleanup(st: Arc<AppState>) {
 
 // ───────── 診斷紀錄 ─────────
 
+/// 查這台電腦的外網 IP。會連到外部網站，所以只在管理員按下時才查
+pub async fn admin_wan_ip(Who(w): Who) -> R {
+    need_admin(&w)?;
+    let ip = tokio::task::spawn_blocking(crate::net::wan_ip).await.map_err(|e| ApiErr::internal(e.to_string()))?;
+    Ok(Json(json!({ "ip": ip.map_err(|e| ApiErr(StatusCode::BAD_GATEWAY, e))? })))
+}
+
 /// 影音解碼狀態。recheck=1：馬上重新找一次
 pub async fn admin_ffmpeg(Who(w): Who, uri: axum::http::Uri) -> R {
     need_admin(&w)?;

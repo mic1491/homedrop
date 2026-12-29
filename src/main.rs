@@ -201,6 +201,7 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/admin/trash/purge", post(api::admin_trash_purge))
         .route("/admin/diag", get(api::admin_diag))
         .route("/admin/ffmpeg", get(api::admin_ffmpeg))
+        .route("/admin/wan-ip", post(api::admin_wan_ip))
         .route("/photos", get(photos::timeline))
         .route("/photos/location", get(photos::location))
         .route("/photos/map", get(photos::locations))

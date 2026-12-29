@@ -1,5 +1,5 @@
 """Windows 實測：HEIC 和 RAW 預覽，和 libheif 解出來的圖比對。由 .github/workflows/photo-test.yml 執行。"""
-import hashlib, io, json, os, pathlib, struct, subprocess, sys, tarfile, time, urllib.error, urllib.parse, urllib.request
+import hashlib, io, ipaddress, json, os, pathlib, struct, subprocess, sys, tarfile, time, urllib.error, urllib.parse, urllib.request
 
 import pillow_heif
 from PIL import Image
@@ -128,6 +128,17 @@ def install():
     print("找到：", f, flush=True)
     check("裝好後不用重開就找到", bool(f) and f["hevc"], f)
     with_ffmpeg()
+    wan_ip()
+
+
+def wan_ip():
+    """真的連到查 IP 的網站。不把 IP 印出來"""
+    req = urllib.request.Request(f"http://127.0.0.1:{PORT}/api/admin/wan-ip", data=b"", headers={"x-hd": "1"}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            check("查得到外網 IP", ipaddress.ip_address(json.load(r)["ip"]).is_global)
+    except (OSError, ValueError) as e:
+        check("查得到外網 IP", False, e)
 
 
 no = [d for d in os.environ["PATH"].split(os.pathsep) if d and "chocolatey" not in d.lower() and not (pathlib.Path(d) / "ffmpeg.exe").exists()]
