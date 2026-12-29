@@ -1,5 +1,5 @@
 """Windows 實測：445 檔案分享開關。會建立暫時的 Windows 帳號與分享，只在 GitHub 主機上跑（.github/workflows/smb-test.yml）。"""
-import json, os, pathlib, secrets, subprocess, sys, time, urllib.error, urllib.request
+import json, os, pathlib, re, secrets, subprocess, sys, time, urllib.error, urllib.request
 
 if os.environ.get("GITHUB_ACTIONS") != "true":
     sys.exit("只能在 GitHub Actions 執行")
@@ -41,6 +41,11 @@ def net(*a):
 def login(unc, pw, user=None):
     subprocess.run(["net", "use", "*", "/delete", "/y"], capture_output=True, timeout=60)
     return net("use", unc, pw, "/user:" + (user or USER)) == 0
+
+
+def aces(sddl):
+    """只比每一條權限，不比 AI 這類狀態標記（icacls 改過就會加上，不影響誰能用）"""
+    return sorted(re.findall(r"\([^)]*\)", sddl))
 
 
 def can_write(unc):
@@ -130,6 +135,8 @@ try:
     code, r = api("POST", {"on": True, "shares": ["專用"], "password": apw})
     d = api("GET")[1]
     acct = d.get("account", "")
+    shsid = ps("(Get-LocalUser hdshare2).SID.Value")
+    check("專用帳號有資料夾權限", shsid.startswith("S-1-5-21-") and shsid in ps("(Get-Acl -LiteralPath $env:P).Sddl", P=str(C)), shsid)
     check("自動建立帳號，避開同名的", code == 200 and acct.endswith("\\hdshare2"), (code, r, acct))
     check("專用帳號不列在可選的帳號裡", acct not in [u["name"] for u in d["users"]])
     unc = r"\\127.0.0.1\專用"
@@ -140,8 +147,14 @@ try:
     code, r = api("POST", {"on": True, "shares": ["專用"], "write": True, "password": apw})
     check("改成可以改，沿用同一個帳號", code == 200 and api("GET")[1]["account"] == acct and login(unc, apw, acct) and can_write(unc), r)
     code, r = api("POST", {"on": False})
-    check("關閉後帳號停用、連不進去", code == 200 and api("GET")[1]["account"] == "" and ps("(Get-LocalUser hdshare2).Enabled") == "False" and not login(unc, apw, acct), r)
-    check("資料夾權限恢復原狀", ps("(Get-Acl -LiteralPath $env:P).Sddl", P=str(C)) == acl0, ps("(Get-Acl -LiteralPath $env:P).Sddl", P=str(C)))
+    check("關閉（專用帳號）", code == 200, r)
+    d = api("GET")[1]
+    check("關閉後不再顯示專用帳號", d["account"] == "" and d["on"] == [], d)
+    state = ps("(Get-LocalUser hdshare2).Enabled")
+    check("關閉後帳號停用", state == "False", state)
+    check("關閉後連不進去", not login(unc, apw, acct), ps("net use; Get-SmbShare | Format-Table Name,Description | Out-String"))
+    acl1 = ps("(Get-Acl -LiteralPath $env:P).Sddl", P=str(C))
+    check("資料夾權限恢復原狀", aces(acl1) == aces(acl0) and shsid not in acl1, (acl0, acl1))
     check("原本的 hdshare 沒被動到", ps("Get-LocalUser hdshare | Select-Object Enabled,Description,PasswordLastSet | ConvertTo-Json -Compress") == mine)
     code, r = api("POST", {"on": True, "shares": ["專用"], "password": apw})
     check("再次開啟可用同一組密碼", code == 200 and login(unc, apw, acct), r)
