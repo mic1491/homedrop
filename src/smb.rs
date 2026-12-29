@@ -176,7 +176,9 @@ try{
     if($a){ Set-LocalUser -SID $a.SID -Password $pw -PasswordNeverExpires $true; Enable-LocalUser -SID $a.SID }
     else{ $names=@(Get-LocalUser | ForEach-Object { $_.Name }) + @(Get-LocalGroup | ForEach-Object { $_.Name })
       $n='hdshare'; for($i=2; $names -contains $n; $i++){ $n='hdshare'+$i }
-      $a=New-LocalUser -Name $n -Password $pw -PasswordNeverExpires -UserMayNotChangePassword -Description 'HomeDrop share only' }
+      # 密碼不合規定時可能已經建到一半；這個名字剛確認過沒人用，可以放心移除
+      try{ $a=New-LocalUser -Name $n -Password $pw -PasswordNeverExpires -UserMayNotChangePassword -Description 'HomeDrop share only' }
+      catch{ Get-LocalUser | Where-Object { $_.Name -eq $n } | Remove-LocalUser; throw } }
     $p.sid=$a.SID.Value
     $code=38
     # 資料夾本身也要讓這個帳號進得去。exFAT 這類沒有權限設定的磁碟不用

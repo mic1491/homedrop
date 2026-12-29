@@ -124,6 +124,9 @@ try:
     apw = "it's \"密\" $x&%" + secrets.token_urlsafe(12)
     print("::add-mask::" + apw)
     check("密碼太短會拒絕", api("POST", {"on": True, "shares": ["專用"], "password": "short"})[0] == 400)
+    code, r = api("POST", {"on": True, "shares": ["專用"], "password": "a" * 14})
+    print("   太簡單的密碼：", code, r)
+    check("密碼不合規定時沒有留下帳號", code == 400 and ps("(Get-LocalUser hdshare2 -ErrorAction SilentlyContinue).Name") == "", r)
     code, r = api("POST", {"on": True, "shares": ["專用"], "password": apw})
     d = api("GET")[1]
     acct = d.get("account", "")
