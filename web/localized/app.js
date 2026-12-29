@@ -318,6 +318,7 @@ function route() {
   else if (rest[0] === 'storage') renderStorage();
   else if (rest[0] === 'diag') renderDiag();
   else if (rest[0] === 'media') renderMedia();
+  else if (rest[0] === 'smb') renderSmb();
   else if (rest[0] === 'links') renderLinks();
   else if (rest[0] === 'sync') renderSync();
   else if (rest[0] === 'drives') renderDrives();
@@ -2317,6 +2318,7 @@ async function renderSettings() {
       <button class="row has-icon" data-go="#/settings/links"><span class="ic ic-teal">${I.shareOut}</span><div class="grow">${HDI18N.h("分享與收件連結")}<div class="sub">${HDI18N.h("免登入的相簿連結、讓別人傳檔給你")}</div></div>${I.chev}</button>
       <button class="row has-icon" data-go="#/settings/storage"><span class="ic ic-orange">${I.drive}</span><div class="grow">${HDI18N.h("硬碟空間")}<div class="sub">${HDI18N.h("哪個資料夾最佔空間、快滿時提醒")}</div></div>${I.chev}</button>
       ${S.me.admin ? `<button class="row has-icon" data-go="#/settings/media"><span class="ic ic-pink">${I.play}</span><div class="grow">${HDI18N.h("影音解碼")}<div class="sub">${HDI18N.h("HEIC 照片與影片縮圖")}</div></div>${I.chev}</button>` : ''}
+      ${S.me.local && S.me.admin && ['windows', 'macos'].includes(S.me.os) ? `<button class="row has-icon" data-go="#/settings/smb"><span class="ic ic-blue">${I.folder}</span><div class="grow">${HDI18N.h("Windows 檔案分享（445）")}<div class="sub">在檔案總管用 \\\\電腦IP 打開</div></div>${I.chev}</button>` : ''}
       <button class="row has-icon" data-go="#/settings/diag"><span class="ic ic-indigo">${I.code}</span><div class="grow">${HDI18N.h("診斷紀錄")}<div class="sub">${HDI18N.h("程式的錯誤與狀態，查問題用")}</div></div>${I.chev}</button>
       <button class="row has-icon" data-go="#/settings/trash"><span class="ic ic-gray">${I.trash}</span><div class="grow">${HDI18N.h("垃圾桶")}<div class="sub">刪掉的檔案保留 ${A.trash_days ? A.trash_days + ' 天' : '到手動清空'}</div></div>${I.chev}</button>
     </div>
@@ -3498,6 +3500,69 @@ async function renderDiag() {
 }
 
 // ───────── 影音解碼（FFmpeg） ─────────
+// ───────── Windows 檔案分享（SMB，445）─────────
+async function renderSmb() {
+  setNav({ title: (""+HDI18N.t("Windows 檔案分享")+""), back: { label: (""+HDI18N.t("設定")+""), run: () => go('#/settings') } });
+  view().innerHTML = '<div class="spinner"></div>';
+  let d;
+  try { d = await api('GET', '/api/admin/smb'); } catch (e) { return fail(e); }
+  if (!location.hash.startsWith('#/settings/smb')) return;
+  if (d.os === 'macos') {
+    view().innerHTML = `
+      <div class="group">
+        <ol class="steps">
+          <li>打開「系統設定 → 一般 → 共享」，開啟「檔案共享」</li>
+          <li>按旁邊的 ⓘ，加入要分享的資料夾</li>
+          <li>按「選項」，在「Windows 檔案共享」勾選你的帳號並輸入密碼</li>
+        </ol>
+        <button class="row action" id="smbMac">打開系統設定</button>
+      </div>
+      <div class="section-foot">Mac 要自己勾選帳號，HomeDrop 不能代勞。請不要在路由器轉發 445。</div>`;
+    $('#smbMac').onclick = () => api('POST', '/api/admin/smb/settings').catch(fail);
+    return;
+  }
+  if (d.os !== 'windows') { view().innerHTML = '<div class="section-foot">只有 Windows 版可以從這裡開關</div>'; return; }
+  const on = d.on.length > 0, unc = (h, n) => `\\\\${h}\\${n}`;
+  view().innerHTML = `
+    <div class="group">
+      <div class="row has-icon"><span class="ic ${on ? 'ic-green' : 'ic-gray'}">${I.folder}</span><div class="grow">${HDI18N.h("Windows 檔案分享（445）")}<div class="sub">${on ? '已開啟' : '關閉中'}</div></div>${sw('smbOn', on)}</div>
+    </div>
+    <div class="section-foot">${HDI18N.h("開關時 Windows 會跳出系統管理員確認。只開放給同一個網路和 Tailscale，請不要在路由器轉發 445。")}</div>
+    ${on ? `
+    ${d.running ? '' : '<div class="section-foot" style="color:var(--orange)">Windows 的檔案分享服務沒有在執行，現在連不進來。</div>'}
+    <div class="section-title">${HDI18N.h("在檔案總管輸入")}</div>
+    ${d.on.map((s) => `<div class="group">${d.hosts.map((h) => `<button class="row" data-copy="${esc(unc(h, s.name))}"><div class="grow"><div class="name" translate="no" style="word-break:break-all;white-space:normal">${esc(unc(h, s.name))}</div><div class="sub">${s.remark === 'HomeDrop:rw' ? '可以改' : '只能看'}</div></div><span class="value">${I.copy.replace('<svg', '<svg width="18" height="18"')}</span></button>`).join('')}</div>`).join('')}
+    <div class="section-foot">${HDI18N.h("要改資料夾或權限，請先關閉再重新開啟。在 HomeDrop 移除分享資料夾，不會關掉這裡的分享。")}</div>`
+    : `
+    <div class="section-title">${HDI18N.h("要分享的資料夾")}</div>
+    <div class="group">${d.shares.map((n, i) => `<label class="row"><div class="grow" translate="no">${esc(n)}</div>${sw('smbS' + i, false)}</label>`).join('') || '<div class="row"><div class="grow sub">還沒有可以分享的資料夾</div></div>'}</div>
+    <div class="section-title">${HDI18N.h("誰可以用")}</div>
+    <div class="group">
+      <label class="row"><div class="grow">${HDI18N.h("Windows 帳號")}</div><select id="smbUser" translate="no" style="max-width:60%">${d.users.map((u) => `<option value="${esc(u.sid)}">${esc(u.name)}</option>`).join('')}</select></label>
+      <div class="row"><div class="grow">${HDI18N.h("可以改檔案")}<div class="sub">${HDI18N.h("關閉時只能看和複製")}</div></div>${sw('smbW', false)}</div>
+    </div>`}
+    <div class="section-foot">${HDI18N.h("登入要用 Windows 的帳號和密碼，不是 HomeDrop 的帳號，也不能用 PIN。沒有設密碼的帳號連不進來。")}</div>
+    <div class="section-foot">${HDI18N.h("從這裡改或刪的檔案，不會進 HomeDrop 垃圾桶，也不會出現在活動紀錄。就算關掉或移除 HomeDrop，分享還是開著，不用時請先在這裡關閉。")}</div>`;
+  view().querySelectorAll('[data-copy]').forEach((b) => (b.onclick = () => copyText(b.dataset.copy)));
+  $('#smbOn').onchange = async (e) => {
+    const c = e.currentTarget, body = { on: c.checked };
+    if (body.on) {
+      body.shares = d.shares.filter((_, i) => $('#smbS' + i).checked);
+      body.write = $('#smbW').checked;
+      body.sid = $('#smbUser').value;
+      if (!body.shares.length) { c.checked = false; return toast((""+HDI18N.t("請至少選一個資料夾")+"")); }
+    }
+    view().querySelectorAll('input,select').forEach((x) => (x.disabled = true));
+    toast((""+HDI18N.t("請在 Windows 跳出的視窗按「是」")+""));
+    let r, err;
+    try { r = await api('POST', '/api/admin/smb', body); } catch (x) { err = x; }
+    if (location.hash.startsWith('#/settings/smb')) await renderSmb();
+    if (err) return fail(err);
+    if (r.wide) actionSheet('已開啟，但這台電腦的防火牆原本就對所有網路開放 445。請到 Windows 防火牆檢查「檔案及印表機共用」的範圍。', []);
+    else toast(body.on ? (""+HDI18N.t("已開啟檔案分享")+"") : (""+HDI18N.t("已關閉檔案分享")+""));
+  };
+}
+
 async function renderMedia(recheck = false) {
   setNav({ title: (""+HDI18N.t("影音解碼")+""), back: { label: (""+HDI18N.t("設定")+""), run: () => go('#/settings') } });
   if (!recheck) view().innerHTML = '<div class="spinner"></div>';

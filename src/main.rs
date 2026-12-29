@@ -15,6 +15,7 @@ mod ffmpeg;
 mod heic;
 mod raw;
 mod send;
+mod smb;
 mod state;
 mod upload;
 mod license;
@@ -202,6 +203,8 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/admin/diag", get(api::admin_diag))
         .route("/admin/ffmpeg", get(api::admin_ffmpeg))
         .route("/admin/wan-ip", post(api::admin_wan_ip))
+        .route("/admin/smb", get(smb::status).post(smb::set))
+        .route("/admin/smb/settings", post(smb::mac_settings))
         .route("/photos", get(photos::timeline))
         .route("/photos/location", get(photos::location))
         .route("/photos/map", get(photos::locations))
@@ -346,6 +349,7 @@ fn license_cli() {
             }
             _ => Err("用法：homedrop update-sign --key 私鑰檔 --version 版本 [--macos zip] [--windows exe] --out homedrop-update.json".into()),
         },
+        Some("smb-apply") => std::process::exit(a.get(2).map_or(40, |d| smb::cli_apply(d))),
         Some("license-check") => match a.get(2) {
             Some(k) => license::verify(k).map(|c| println!("有效：{c:?}")),
             None => Err("用法：homedrop license-check 授權碼".into()),
