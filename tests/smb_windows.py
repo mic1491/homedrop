@@ -48,6 +48,13 @@ def aces(sddl):
     return sorted(re.findall(r"\([^)]*\)", sddl))
 
 
+def can_read(unc, name):
+    try:
+        return bool((pathlib.Path(unc) / name).read_bytes())
+    except OSError:
+        return False
+
+
 def can_write(unc):
     try:
         p = pathlib.Path(unc) / "new.txt"
@@ -152,12 +159,16 @@ try:
     check("關閉後不再顯示專用帳號", d["account"] == "" and d["on"] == [], d)
     state = ps("(Get-LocalUser hdshare2).Enabled")
     check("關閉後帳號停用", state == "False", state)
-    check("關閉後連不進去", not login(unc, apw, acct), ps("net use; Get-SmbShare | Format-Table Name,Description | Out-String"))
+    # Windows 用戶端會沿用舊連線，net use 可能照樣說成功，所以看真的讀不讀得到（新檔案，避開快取）
+    (C / "sub/after.txt").write_text("secret")
+    check("關閉後，已經連上的也讀不到、寫不進", not can_read(unc, "sub/after.txt") and not can_write(unc))
+    ok = login(unc, apw, acct)
+    check("關閉後，重新登入也讀不到、寫不進", not can_read(unc, "sub/after.txt") and not can_write(unc), ok)
     acl1 = ps("(Get-Acl -LiteralPath $env:P).Sddl", P=str(C))
     check("資料夾權限恢復原狀", aces(acl1) == aces(acl0) and shsid not in acl1, (acl0, acl1))
     check("原本的 hdshare 沒被動到", ps("Get-LocalUser hdshare | Select-Object Enabled,Description,PasswordLastSet | ConvertTo-Json -Compress") == mine)
     code, r = api("POST", {"on": True, "shares": ["專用"], "password": apw})
-    check("再次開啟可用同一組密碼", code == 200 and login(unc, apw, acct), r)
+    check("再次開啟可用同一組密碼", code == 200 and login(unc, apw, acct) and can_read(unc, "sub/after.txt"), r)
     api("POST", {"on": False})
     left = [p.name for p in (W / "home").rglob("*") if p.is_file() and (p.name.startswith("smb-") or apw.encode() in p.read_bytes())]
     check("沒有留下密碼", not left, left)

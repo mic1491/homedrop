@@ -161,6 +161,8 @@ function Clear-Ours { $old=@(Get-SmbShare | Where-Object { $_.Description -like 
   Get-NetFirewallRule -Name $rule -ErrorAction SilentlyContinue | Remove-NetFirewallRule
   $a=Get-Acct
   if($a){ if($a.Enabled){ Disable-LocalUser -SID $a.SID }
+    # 停用帳號不會切斷已經連上的，要自己切
+    try{ Get-SmbSession | Where-Object { $_.ClientUserName -eq ($env:COMPUTERNAME+'\'+$a.Name) } | Close-SmbSession -Force }catch{}
     foreach($d in $dirs){ try{ if($d -and (Test-Path -LiteralPath $d) -and (Test-Ace $d $a.SID.Value)){ & $icacls $d /remove:g ('*'+$a.SID.Value) /C /Q | Out-Null } }catch{} } } }
 function Get-Open { @(Get-NetFirewallRule -Group '@FirewallAPI.dll,-28502' -ErrorAction SilentlyContinue | Where-Object { $_.Enabled -eq 'True' } | ForEach-Object { $_.Name }) }
 # 建立分享時 Windows 會順便打開內建的「檔案及印表機共用」規則（28502 這組），範圍可能太大，所以關回去，只用自己的
