@@ -221,6 +221,8 @@ pub async fn update(axum::extract::State(st): St, Who(w): Who, Query(q): Query<U
         "mode": st.cfg.read().unwrap().update_mode,
         "progress": crate::updater::progress(),
         "last": crate::updater::last(),
+        // 不能一鍵更新時直接下載安裝檔，不用到網頁上自己找
+        "file": newer_release().and_then(|r| r.file().cloned()),
         "url": if u.url.is_empty() { DOWNLOAD_PAGE.to_string() } else { u.url },
         "checked": u.checked,
         "error": u.error,

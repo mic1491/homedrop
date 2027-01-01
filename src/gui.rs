@@ -316,13 +316,14 @@ impl App {
             }
             self.sync_puff();
         } else if id == items.update.id() {
-            // 能一鍵更新而且沒有選「只通知」就直接更新，否則打開下載頁
-            let click = self.st.cfg.read().unwrap().update_mode != "notify";
-            let done = crate::extras::newer_release()
-                .filter(|r| click && r.one_click())
+            // 按了就是要更新：能一鍵更新就直接更新，否則直接下載安裝檔
+            let rel = crate::extras::newer_release();
+            let done = rel.clone()
+                .filter(|r| r.one_click())
                 .is_some_and(|r| crate::updater::start(self.st.clone(), r, true).is_ok());
             if !done {
-                desktop::open_url(crate::extras::DOWNLOAD_PAGE);
+                let file = rel.and_then(|r| r.file().cloned());
+                desktop::open_url(file.as_deref().unwrap_or(crate::extras::DOWNLOAD_PAGE));
             }
         } else if id == items.quit.id() {
             if let Some(mut c) = self.child.take() {

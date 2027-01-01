@@ -699,7 +699,7 @@ async function renderFiles() {
     S.openAfter = null;
     const list = visibleEntries();
     const e = list.find((x) => x.name === name);
-    if (e) open(e, list);
+    if (e) openItem(e, list);
   }
 }
 
@@ -757,7 +757,7 @@ function drawEntries() {
       const more = ev.target.closest('[data-more]');
       if (more) { ev.stopPropagation(); return itemSheet(e); }
       if (S.selecting) return toggleSel(e.name);
-      open(e, list);
+      openItem(e, list);
     };
     el.oncontextmenu = (ev) => { ev.preventDefault(); if (!S.selecting) itemSheet(e); };
     longPress(el, () => !S.selecting && itemSheet(e));
@@ -1423,7 +1423,8 @@ function alertSheet(title, msg) {
   $('.cancel', sh).onclick = closeSheet;
 }
 
-async function open(e, list) {
+// 不可以叫 open：會蓋掉 window.open，所有「開新視窗」都會變成找檔案
+async function openItem(e, list) {
   const p = [...S.path, e.name];
   if (e.dir) return goPath(p);
   if (!(await readable(p))) return;
@@ -2377,7 +2378,7 @@ async function renderSettings() {
     const sub = $('#updSub');
     if (!sub) return;
     if (u.progress?.phase && u.progress.phase !== 'error') return watchUpdate(u.progress.version);
-    if (u.newer && u.one_click && u.mode !== 'notify') {
+    if (u.newer && u.one_click) {
       const bad = u.last && !u.last.ok && u.last.version === u.newer ? `<br><span style="color:var(--red)">上次更新沒有成功：${esc(u.last.message)}</span>` : '';
       sub.innerHTML = `<span style="color:var(--blue)">有新版本 v${esc(u.newer)}（目前 v${esc(u.current)}）</span>${bad}`;
       const b = $('#updNow');
@@ -2389,7 +2390,7 @@ async function renderSettings() {
       sub.innerHTML = `<span style="color:var(--blue)">有新版本 v${esc(u.newer)}（目前 v${esc(u.current)}）</span>`;
       const b = $('#updNow');
       b.textContent = `下載 v${u.newer}`;
-      b.onclick = () => window.open(u.url, '_blank', 'noopener');
+      b.onclick = () => { window.open(u.file || u.url, '_blank', 'noopener'); if (u.file) toast((""+HDI18N.t("開始下載，完成後請換掉舊版")+"")); };
     } else if (u.error && u.checked) sub.textContent = '上次檢查失敗（可能沒有網路）';
     else if (u.checked) sub.textContent = `已是最新版本 v${u.current}・${ago(Math.floor(Date.now() / 1000) - u.checked)}檢查`;
   };
@@ -3189,7 +3190,7 @@ function requestSheet(parts) {
 const PRO = '<span class="pro-badge">PRO</span>';
 
 const UPD_NOTE = {
-  notify: (""+HDI18N.t("有新版時只會通知你，要自己下載安裝。檢查時只詢問 GitHub 最新版本，不會送出帳號、檔案或裝置資料。")+""),
+  notify: (""+HDI18N.t("有新版時只會通知你，按了才更新。檢查時只詢問 GitHub 最新版本，不會送出帳號、檔案或裝置資料。")+""),
   click: (""+HDI18N.t("按一下就會下載、檢查、換成新版並重新啟動，不用自己安裝。新版打不開會自動換回舊版。")+""),
   auto: (""+HDI18N.t("每天檢查一次，有新版就在沒有人傳檔時自動更新並重新啟動。新版打不開會自動換回舊版。")+""),
 };
