@@ -12,7 +12,7 @@
   body { font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif; color: var(--text); }
   .hd-locale-bar { display: none; }
   #cloud { position: fixed; width: var(--w); height: var(--h); padding: 0; border: 0; background: none; outline: none; }
-  #cloud:focus-visible svg { outline: 2px solid var(--blue); outline-offset: -4px; border-radius: 20px; }
+  .kb #cloud:focus .body { stroke: var(--blue); stroke-width: 4; }
   body.r #cloud { right: 0; } body:not(.r) #cloud { left: 0; }
   body.b #cloud { bottom: 0; } body:not(.b) #cloud { top: 0; }
   #cloud svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 2px 3px rgba(30, 70, 120, .28)); transition: transform .22s cubic-bezier(.3, 1.6, .5, 1); transform-origin: 50% 62%; }
@@ -272,7 +272,7 @@ window.addEventListener('pointermove', (e) => {
 });
 window.addEventListener('pointerup', () => { if (down) { down = null; mode ? closeAll() : menu(); } });
 cloud.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); mode ? closeAll() : menu(); } };
-window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && mode) closeAll(); });
+window.addEventListener('keydown', (e) => { if (e.key === 'Tab') document.body.classList.add('kb'); if (e.key === 'Escape' && mode) closeAll(); });
 window.addEventListener('contextmenu', (e) => { e.preventDefault(); if (mode !== 'menu') menu(); });
 window.addEventListener('dragover', (e) => e.preventDefault());
 window.addEventListener('drop', (e) => e.preventDefault());
