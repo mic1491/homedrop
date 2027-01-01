@@ -43,9 +43,12 @@ def good_version(v):
 
 def check(version, sign_only):
     good_version(version)
-    rules = (api(f"environments/{ENV}", missing_ok=True) or {}).get("protection_rules", [])
-    if not any(r["type"] == "required_reviewers" for r in rules):
-        stop(f"GitHub 的「{ENV}」環境還沒設定要作者核准（Required reviewers）")
+    env = api(f"environments/{ENV}", missing_ok=True)
+    if env is None:
+        stop(f"GitHub 上還沒有「{ENV}」環境，請先做一次自動發佈設定")
+    rules = [r["type"] for r in env.get("protection_rules", [])]
+    if "required_reviewers" not in rules:
+        stop(f"「{ENV}」環境還沒設定要作者核准（Required reviewers），目前只有：{rules}")
     old = api(f"releases/tags/{version}", missing_ok=True)
     if sign_only:
         if not old or old["draft"]:
