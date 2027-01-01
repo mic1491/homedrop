@@ -434,9 +434,13 @@ mod tests {
         std::fs::remove_dir_all(b.join("夾 (2)")).unwrap();
         std::fs::remove_file(b.join("為何_.txt")).unwrap();
         assert!(run(&b, &[a.join("夾/link")], &Job::default()).err().unwrap().contains("捷徑"));
-        // 第二個放不進去時，第一個也不留下
-        let j = Job::default();
-        assert!(put(&a.join("一.txt"), &b.join("夾/深/二.bin"), &j, &mut [0; 8]).is_err());
+        // 第二個改名失敗（名稱加上編號會太長）時，第一個也要收回
+        let long = "x".repeat(255);
+        std::fs::write(a.join(&long), "new").unwrap();
+        std::fs::write(b.join(&long), "old").unwrap();
+        assert!(run(&b, &[a.join("一.txt"), a.join(&long)], &Job::default()).is_err());
+        assert_eq!(std::fs::read(b.join(&long)).unwrap(), b"old");
+        std::fs::remove_file(b.join(&long)).unwrap();
         assert_eq!(ls(&b), ["夾"]);
     }
 }
