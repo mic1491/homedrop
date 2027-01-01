@@ -540,6 +540,10 @@ pub async fn admin_share(State(st): St, Who(w): Who, Json(b): Json<ShareB>) -> R
         let share = crate::config::Share { name: b.name.clone(), path: canonical, guest: !private && b.guest, private, members: if private {members} else {vec![]} };
         if let Some(s) = c.shares.iter_mut().find(|s| s.name == key) {
             *s = share;
+            // 小雲朵是記名稱的，改名要跟著改
+            for n in c.puff.hidden.iter_mut().chain([&mut c.puff.share]).filter(|n| **n == key) {
+                *n = b.name.clone();
+            }
         } else {
             c.shares.push(share);
         }

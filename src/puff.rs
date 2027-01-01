@@ -348,7 +348,13 @@ fn run(root: &Path, paths: &[PathBuf], j: &Job) -> Result<Out, String> {
     let mut out = Vec::new();
     for (i, (src, dir)) in from.iter().enumerate() {
         let to = free_name(&root, &safe(src.file_name().unwrap()), *dir);
-        std::fs::rename(stage.0.join(i.to_string()), &to).map_err(|e| why(src, &e))?;
+        if let Err(e) = std::fs::rename(stage.0.join(i.to_string()), &to) {
+            // 全部放進去才算數：已經放出來的收回暫存，離開時一起清掉
+            for (k, p) in out.iter().enumerate() {
+                let _ = std::fs::rename(p, stage.0.join(k.to_string()));
+            }
+            return Err(why(src, &e));
+        }
         out.push(to);
     }
     Ok(Out { paths: out, file, skipped })

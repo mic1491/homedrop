@@ -22,6 +22,7 @@ const OPEN: (f64, f64) = (300.0, 372.0);
 
 enum Ev {
     Exit,
+    Reload,
     Page(String),
     Drag(DragDropEvent),
 }
@@ -142,7 +143,13 @@ impl Puff {
         let away = self.fullscreen && !self.open && fullscreen_app();
         if away != self.away {
             self.away = away;
-            self.window.set_visible(!away);
+            // tao 再次顯示視窗會搶走鍵盤焦點，所以直接叫系統顯示／隱藏
+            #[cfg(windows)]
+            unsafe {
+                use tao::platform::windows::WindowExtWindows;
+                use windows_sys::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNOACTIVATE, ShowWindow};
+                ShowWindow(self.window.hwnd() as _, if away { SW_HIDE } else { SW_SHOWNOACTIVATE });
+            }
         }
     }
 }
@@ -175,7 +182,12 @@ pub fn run(port: u16) -> ! {
     // stdin 關閉 = 主行程結束了，雲朵也跟著消失
     let p = event_loop.create_proxy();
     std::thread::spawn(move || {
-        let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
+        // 每收到一行 = 設定改了
+        for l in std::io::BufRead::lines(std::io::stdin().lock()) {
+            if l.is_err() || p.send_event(Ev::Reload).is_err() {
+                break;
+            }
+        }
         let _ = p.send_event(Ev::Exit);
     });
 
@@ -191,7 +203,8 @@ pub fn run(port: u16) -> ! {
     #[cfg(target_os = "macos")]
     let b = b.with_has_shadow(false);
     #[cfg(windows)]
-    let b = b.with_skip_taskbar(true).with_undecorated_shadow(false).with_drag_and_drop(false);
+    // 不可以關掉 tao 的拖放：它會初始化 OLE，少了這步雲朵收不到檔案
+    let b = b.with_skip_taskbar(true).with_undecorated_shadow(false);
     let window = b.build(&event_loop).unwrap_or_else(|e| fail("視窗", e));
 
     let origin = format!("http://localhost:{port}");
@@ -231,6 +244,7 @@ pub fn run(port: u16) -> ! {
     event_loop.run(move |event, _, cf| {
         match event {
             Event::UserEvent(Ev::Exit) => std::process::exit(0),
+            Event::UserEvent(Ev::Reload) => app.js("window.hd&&hd.load()"),
             Event::UserEvent(Ev::Page(m)) => app.page(&m),
             Event::UserEvent(Ev::Drag(e)) => app.drag(e),
             // 只有使用者自己拖的才算；變大縮小造成的移動不算

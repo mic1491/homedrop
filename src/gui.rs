@@ -54,6 +54,7 @@ struct App {
     /// 小雲朵子行程，和連續意外結束的次數
     puff: Option<std::process::Child>,
     puff_fails: u32,
+    puff_since: std::time::Instant,
     ticks: u32,
     last_ip: Option<std::net::Ipv4Addr>,
     tray: Option<TrayIcon>,
@@ -228,7 +229,8 @@ impl App {
                 return;
             }
             self.puff = None;
-            self.puff_fails += 1;
+            // 好好跑過一陣子才結束的，不算連續失敗
+            self.puff_fails = if self.puff_since.elapsed().as_secs() > 60 { 1 } else { self.puff_fails + 1 };
             crate::diag::warn("小雲朵意外結束");
         }
         // 一直打不開就不再試，等使用者重新打開開關
@@ -239,7 +241,10 @@ impl App {
         let mut c = std::process::Command::new(exe);
         c.args(["--puff", "--port", &self.port.to_string()]).stdin(std::process::Stdio::piped());
         match c.spawn() {
-            Ok(c) => self.puff = Some(c),
+            Ok(c) => {
+                self.puff = Some(c);
+                self.puff_since = std::time::Instant::now();
+            }
             Err(e) => {
                 self.puff_fails += 1;
                 crate::diag::error(format!("無法打開小雲朵：{e}"));
@@ -367,7 +372,7 @@ pub fn run(st: Arc<AppState>, port: u16, background: bool) -> ! {
         }));
     }
 
-    let mut app = App { st, port, child: None, puff: None, puff_fails: 0, ticks: 0, last_ip: None, tray: None, items: None, no_webview: false };
+    let mut app = App { st, port, child: None, puff: None, puff_fails: 0, puff_since: std::time::Instant::now(), ticks: 0, last_ip: None, tray: None, items: None, no_webview: false };
 
     event_loop.run(move |event, target, cf| {
         // 每 3 秒醒來更新一次選單狀態；其餘時間完全睡著，不吃 CPU
@@ -389,7 +394,14 @@ pub fn run(st: Arc<AppState>, port: u16, background: bool) -> ! {
                 app.check_child();
                 app.open(target)
             }
-            Event::UserEvent(UserEvent::Puff) => app.sync_puff(),
+            Event::UserEvent(UserEvent::Puff) => {
+                // 已經開著的雲朵要重新讀設定
+                if let Some(i) = app.puff.as_mut().and_then(|c| c.stdin.as_mut()) {
+                    use std::io::Write;
+                    let _ = i.write_all(b"load\n").and_then(|_| i.flush());
+                }
+                app.sync_puff()
+            }
             Event::UserEvent(UserEvent::Menu(e)) => app.on_menu(&e.id, target),
             Event::UserEvent(UserEvent::Tray(TrayIconEvent::Click {
                 button: MouseButton::Left,

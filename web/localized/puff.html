@@ -88,7 +88,7 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const post = (m) => window.ipc && window.ipc.postMessage(m);
 const cloud = $('#cloud'), panel = $('#panel');
-let D = { shares: [], share: '' }, last = null, job = null, queue = [], page = 0, mode = '', target = null, moreAt = 0, leaveT = 0, calmT = 0;
+let D = { shares: [], share: '' }, failed = '', enterAt = 0, last = null, job = null, queue = [], page = 0, mode = '', target = null, moreAt = 0, leaveT = 0, calmT = 0;
 
 async function api(m, u, b) {
   const r = await fetch(u, { method: m, headers: { 'x-hd': '1', ...(b ? { 'content-type': 'application/json' } : {}) }, body: b && JSON.stringify(b) });
@@ -104,7 +104,12 @@ async function load() {
 }
 
 function face(f) { cloud.className = f; clearTimeout(calmT); }
-const rest = () => face(job ? 'busy' : 'idle');
+const rest = () => {
+  if (!failed) return face(job ? 'busy' : 'idle');
+  face('sad');
+  show('error', `<div class="card"><div class="t">${HDI18N.h("沒有放進去")}</div><div class="s">${esc(HDI18N.t(failed))}</div><button data-a="close">${HDI18N.h("知道了")}</button><button data-a="main">${HDI18N.h("打開 HomeDrop")}</button></div>`);
+  failed = '';
+};
 /** 打開／收起旁邊的面板；mode 是 drag、menu、qr、error */
 function show(m, html) {
   mode = m;
@@ -137,11 +142,18 @@ function aim(x, y) {
   moreAt = t && t.dataset.more ? Date.now() : 0;
 }
 window.hd = {
+  load: () => load().catch(() => {}),
   side(r, b) { document.body.classList.toggle('r', r); document.body.classList.toggle('b', b); },
   enter(n) {
     clearTimeout(leaveT);
     if (!n) return;
-    if (mode !== 'drag') { page = 0; bubbles(); load().then(() => mode === 'drag' && bubbles()).catch(() => {}); }
+    if (mode !== 'drag') {
+      page = 0;
+      enterAt = Date.now();
+      bubbles();
+      const old = JSON.stringify([D.share, D.shares]);
+      load().then(() => mode === 'drag' && JSON.stringify([D.share, D.shares]) !== old && bubbles()).catch(() => {});
+    }
     face('near');
   },
   over(x, y) {
@@ -156,7 +168,8 @@ window.hd = {
   drop(paths, x, y) {
     clearTimeout(leaveT);
     aim(x, y);
-    const t = target;
+    // 很快放下時視窗還在變大，座標可能對不到：當成放在雲朵上
+    const t = target || (Date.now() - enterAt < 500 ? cloud : null);
     target = null;
     if (mode === 'drag') hide();
     rest();
@@ -200,10 +213,8 @@ async function next() {
     last = { id, ...r };
     if (mode !== 'drag') { face('happy'); calmT = setTimeout(rest, 2200); }
   } else if (r.phase === 'error') {
-    if (mode !== 'drag') {
-      face('sad');
-      show('error', `<div class="card"><div class="t">${HDI18N.h("沒有放進去")}</div><div class="s">${esc(HDI18N.t(r.error))}</div><button data-a="close">${HDI18N.h("知道了")}</button><button data-a="main">${HDI18N.h("打開 HomeDrop")}</button></div>`);
-    }
+    failed = r.error || (""+HDI18N.t("連不上 HomeDrop")+"");
+    if (mode !== 'drag') rest(); // 正在拖別的就等拖完再說
   } else if (mode !== 'drag') rest();
   next();
 }

@@ -57,8 +57,17 @@ pub fn open_url(url: &str) {
     }
 }
 
-pub fn reveal(p: &Path) {
+/// 分享路徑在 Windows 會帶 \\?\ 開頭，檔案總管不認得
+fn plain(p: &Path) -> String {
     let s = p.to_string_lossy();
+    match s.strip_prefix(r"\\?\UNC\") {
+        Some(r) => format!(r"\\{r}"),
+        None => s.strip_prefix(r"\\?\").unwrap_or(&s).to_string(),
+    }
+}
+
+pub fn reveal(p: &Path) {
+    let s = plain(p);
     if cfg!(target_os = "macos") {
         spawn("open", &["-R", &s]);
     } else if cfg!(windows) {
@@ -84,7 +93,7 @@ pub fn open_dir(p: &Path) {
     } else {
         "xdg-open"
     };
-    spawn(cmd, &[&p.to_string_lossy()]);
+    spawn(cmd, &[&plain(p)]);
 }
 
 /// 選資料夾的起點：常用資料夾與各顆硬碟。不碰硬碟內容，離線的網路磁碟才不會卡住

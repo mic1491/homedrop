@@ -75,7 +75,7 @@ $f.Add_MouseDown({
 """
 
 
-def drag(files, to, name=None, leave=False):
+def drag(files, to, name=None, leave=False, quick=False):
     s = subprocess.Popen(["powershell", "-NoProfile", "-STA", "-Command", SOURCE], env=os.environ | {"DRAG": "|".join(map(str, files))})
     try:
         x, y, _, _ = until(lambda: rect("drag-source"), 30)
@@ -85,6 +85,8 @@ def drag(files, to, name=None, leave=False):
         move(x + 125, y + 110, 5)
         cx, cy = X + 56, Y + 48
         move(cx, cy, 25)
+        if quick:
+            return button(False)
         time.sleep(1)
         big = rect()
         if to:
@@ -136,6 +138,10 @@ try:
     before = sorted(p.name for p in A.iterdir())
     drag([SRC / "夾"], None, leave=True)
     check("拖走就收起來，沒有放進去", until(lambda: rect() == r, 5) and sorted(p.name for p in A.iterdir()) == before, (rect(), before))
+
+    drag([SRC / "夾/深/二.txt"], None, quick=True)
+    check("很快放下也收得到", until(lambda: (A / "二.txt").exists()), list(A.iterdir()))
+    time.sleep(3)
 
     move(X + 56, Y + 48)
     button(True)
