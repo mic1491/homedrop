@@ -131,7 +131,7 @@ cargo build --release                 # 正式版
 ./packaging/build-macos.sh            # 打包 macOS 通用版 .app
 ```
 
-Windows 的 `.exe`（含圖示）由 GitHub Actions 建置：推送 `v*` 標籤即會產生 Release。
+Windows 的 `.exe`（含圖示）由 GitHub Actions 建置：手動啟動 `build` 流程，填版本號並由作者核准後才會公開。
 
 ```
 src/

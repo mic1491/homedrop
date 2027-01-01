@@ -58,13 +58,15 @@ def check(version, sign_only):
         return
     if old or api(f"git/ref/tags/{version}", missing_ok=True):
         stop(f"{version} 已經發佈過")
-    if any(r["tag_name"] == version for r in api("releases?per_page=100")):
-        stop(f"已經有 {version} 的草稿，請先到發佈頁處理")
     have = re.search(r'^version = "(.+?)"', (ROOT / "Cargo.toml").read_text("utf-8"), re.M)[1]
     if have != version:
         stop(f"程式的版本是 {have}，和 {version} 不同")
     if not (ROOT / f"docs/v{version}.md").is_file():
         stop(f"缺少更新說明 docs/v{version}.md")
+    # 內建權限不能替「流程檔和 main 不同」的版本建立標籤，早點停下，不要等到核准後才失敗
+    flows = [{f["name"]: f["sha"] for f in api(f"contents/.github/workflows?ref={ref}")} for ref in (os.environ["GITHUB_SHA"], "main")]
+    if flows[0] != flows[1]:
+        stop("GitHub 流程檔和 main 不同，請先合併到 main 再發佈")
     latest = api("releases/latest", missing_ok=True)
     if latest and num(version) <= num(latest["tag_name"].lstrip("v")):
         stop(f"{version} 沒有比目前的 {latest['tag_name']} 新")
@@ -136,6 +138,9 @@ def publish(version, d, sign_only):
         gh("release", "upload", version, str(d / MANIFEST), "-R", REPO)
         return
     notes = ROOT / f"docs/v{version}.md"
+    # 草稿要有寫入權限才看得到，所以在這裡查
+    if any(r["tag_name"] == version for r in api("releases?per_page=100")):
+        stop(f"發佈頁已經有 {version}（可能是上次留下的草稿），請先刪掉草稿再重跑")
     made = False
     try:
         gh("release", "create", version, *[str(d / n) for n in (MAC, WIN, MANIFEST)], "-R", REPO, "--draft", "--target", os.environ["GITHUB_SHA"],
