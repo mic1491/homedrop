@@ -1,0 +1,41 @@
+# 桌面小雲朵實測。只測試，不會發佈。
+name: puff-test
+on:
+  push:
+    branches: ["dev/**"]
+    paths: ["src/puff.rs", "src/gui_puff.rs", "web/puff.html", "tests/puff_windows.py", ".github/workflows/puff-test.yml"]
+  workflow_dispatch:
+
+permissions: { contents: read }
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build
+      - run: cargo test puff
+      - run: pip install pillow psutil
+      - run: python tests/puff_windows.py
+        env: { PYTHONUTF8: "1" }
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build
+      - run: cargo test puff
+      - name: 打開雲朵並截圖
+        run: |
+          export HOMEDROP_HOME="$RUNNER_TEMP/hd"; mkdir -p "$HOMEDROP_HOME" "$RUNNER_TEMP/share"
+          echo '[800,600]' > "$HOMEDROP_HOME/puff.json"
+          echo "{\"port\":18992,\"name\":\"t\",\"check_updates\":false,\"puff\":{\"on\":true},\"shares\":[{\"name\":\"a\",\"path\":\"$RUNNER_TEMP/share\"}]}" > "$HOMEDROP_HOME/config.json"
+          target/debug/homedrop --background --port 18992 & sleep 12
+          pgrep -fl -- --puff
+          screencapture -x "$RUNNER_TEMP/s.png" && sips -s format jpeg -s formatOptions 50 -Z 1100 "$RUNNER_TEMP/s.png" --out "$RUNNER_TEMP/s.jpg" >/dev/null && echo "SHOT mac $(base64 -i "$RUNNER_TEMP/s.jpg" | tr -d '\n')"
+          curl -sf -XPOST -H 'x-hd: 1' -H 'content-type: application/json' localhost:18992/api/admin/puff -d '{"on":false}'; sleep 2
+          ! pgrep -f -- --puff
+          cat "$HOMEDROP_HOME"/*.log

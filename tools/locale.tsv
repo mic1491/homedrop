@@ -483,3 +483,41 @@ Windows 帳號	Windows account	Windows アカウント	Windows 账户	Windows �
 在別台電腦的終端機貼上其中一行，輸入密碼後就會記住，之後不用再登入。不要在公用電腦上使用。	Paste one of these lines into Terminal on the other computer and enter the password. It will be remembered. Do not use this on a public computer.	他のパソコンのターミナルにどれか1行を貼り付け、パスワードを入力すると記憶されます。共用パソコンでは使わないでください。	在其他电脑的终端粘贴其中一行，输入密码后就会记住，之后不用再登录。不要在公用电脑上使用。	다른 컴퓨터의 터미널에 한 줄을 붙여넣고 비밀번호를 입력하면 저장됩니다. 공용 컴퓨터에서는 사용하지 마세요.	Eine dieser Zeilen im Terminal des anderen PCs einfügen und das Passwort eingeben; es wird gespeichert. Nicht auf öffentlichen PCs verwenden.
 設定密碼	Set a password	パスワードを設定	设置密码	비밀번호 설정	Passwort festlegen
 再輸入一次	Enter it again	もう一度入力	再输入一次	다시 입력	Erneut eingeben
+桌面小雲朵	Desktop cloud	デスクトップの雲	桌面小云朵	데스크톱 구름	Desktop-Wolke
+HomeDrop 小雲朵	HomeDrop cloud	HomeDrop の雲	HomeDrop 小云朵	HomeDrop 구름	HomeDrop-Wolke
+把檔案拖到雲朵上就放進來	Drop files on the cloud to add them	雲にファイルをドロップして追加	把文件拖到云朵上就放进来	파일을 구름에 끌어다 놓으면 추가됩니다	Dateien auf die Wolke ziehen
+顯示小雲朵	Show the cloud	雲を表示	显示小云朵	구름 표시	Wolke anzeigen
+浮在桌面最上層，可以拖到任何位置	Floats above other windows; drag it anywhere	常に手前に表示。好きな場所へ動かせます	浮在桌面最上层，可以拖到任何位置	항상 맨 위에 표시되며 어디로든 옮길 수 있습니다	Schwebt über anderen Fenstern und lässt sich verschieben
+全螢幕時自動隱藏	Hide during full screen	全画面のときは隠す	全屏时自动隐藏	전체 화면일 때 숨기기	Bei Vollbild ausblenden
+看影片、簡報或玩遊戲時不會擋到	Stays out of the way of videos, slides and games	動画、発表、ゲームの邪魔になりません	看视频、演示或玩游戏时不会挡到	영상, 발표, 게임을 가리지 않습니다	Stört nicht bei Videos, Präsentationen und Spielen
+把檔案或資料夾拖到雲朵上，就會複製一份進來。原本的檔案不會動，同名也不會覆蓋。點一下雲朵可以看進度、拿 QR Code 或隱藏。	Drop files or folders on the cloud to copy them in. Originals stay put and nothing is overwritten. Click the cloud for progress, a QR code, or to hide it.	ファイルやフォルダを雲にドロップするとコピーされます。元のファイルはそのままで、同名でも上書きしません。雲をクリックすると進行状況、QR コード、非表示を選べます。	把文件或文件夹拖到云朵上，就会复制一份进来。原来的文件不会动，同名也不会覆盖。点一下云朵可以看进度、拿二维码或隐藏。	파일이나 폴더를 구름에 놓으면 복사됩니다. 원본은 그대로이고 같은 이름도 덮어쓰지 않습니다. 구름을 클릭하면 진행률, QR 코드, 숨기기를 볼 수 있습니다.	Dateien oder Ordner auf die Wolke ziehen, um sie zu kopieren. Originale bleiben, nichts wird überschrieben. Ein Klick zeigt Fortschritt, QR-Code und Ausblenden.
+小雲朵只能在 Mac 和 Windows 的桌面使用	The cloud is only available on Mac and Windows desktops	雲は Mac と Windows のデスクトップでのみ使えます	小云朵只能在 Mac 和 Windows 的桌面使用	구름은 Mac과 Windows 데스크톱에서만 사용할 수 있습니다	Die Wolke gibt es nur auf Mac- und Windows-Desktops
+直接放在雲朵上	Dropped right on the cloud	雲に直接ドロップ	直接放在云朵上	구름에 바로 놓으면	Direkt auf die Wolke
+預設資料夾	Default folder	既定のフォルダ	默认文件夹	기본 폴더	Standardordner
+拖過來時冒出的資料夾	Folders that pop up while dragging	ドラッグ中に出るフォルダ	拖过来时冒出的文件夹	끌어올 때 나타나는 폴더	Ordner, die beim Ziehen erscheinen
+請先新增分享資料夾	Add a shared folder first	先に共有フォルダを追加してください	请先新增共享文件夹	먼저 공유 폴더를 추가하세요	Zuerst einen freigegebenen Ordner hinzufügen
+更多…	More…	もっと…	更多…	더 보기…	Mehr…
+沒有放進去	Not added	追加できませんでした	没有放进去	추가하지 못했습니다	Nicht hinzugefügt
+沒有成功	That did not work	うまくいきませんでした	没有成功	실패했습니다	Das hat nicht geklappt
+現在不能用	Not available right now	今は使えません	现在不能用	지금은 사용할 수 없습니다	Gerade nicht verfügbar
+請先打開 HomeDrop 並用管理員登入	Open HomeDrop and sign in as an administrator first	先に HomeDrop を開いて管理者でログインしてください	请先打开 HomeDrop 并用管理员登录	먼저 HomeDrop을 열고 관리자로 로그인하세요	Zuerst HomeDrop öffnen und als Administrator anmelden
+還沒有分享資料夾，請先打開 HomeDrop 新增	No shared folder yet. Open HomeDrop and add one	共有フォルダがありません。HomeDrop を開いて追加してください	还没有共享文件夹，请先打开 HomeDrop 新增	공유 폴더가 없습니다. HomeDrop을 열어 추가하세요	Noch kein freigegebener Ordner. Bitte in HomeDrop hinzufügen
+把檔案拖到我身上	Drop files on me	ファイルをここにドロップ	把文件拖到我身上	파일을 저에게 놓아 주세요	Zieh Dateien auf mich
+會複製一份到 HomeDrop，原本的檔案不會動	A copy goes to HomeDrop; the original stays put	HomeDrop にコピーします。元のファイルはそのままです	会复制一份到 HomeDrop，原来的文件不会动	HomeDrop에 복사되며 원본은 그대로입니다	Eine Kopie geht an HomeDrop, das Original bleibt
+已放進	Added to	追加先：	已放进	추가된 곳:	Hinzugefügt zu
+個捷徑沒有複製	shortcuts not copied	個のリンクはコピーされませんでした	个快捷方式没有复制	개 바로가기는 복사되지 않음	Verknüpfungen nicht kopiert
+QR Code 給手機下載	QR code for a phone	スマホ用 QR コード	二维码给手机下载	휴대폰용 QR 코드	QR-Code fürs Handy
+手機連同一個 Wi-Fi 掃描，1 天內有效	Scan on the same Wi-Fi; valid for 1 day	同じ Wi-Fi でスキャン。1 日間有効	手机连同一个 Wi-Fi 扫描，1 天内有效	같은 Wi-Fi에서 스캔, 1일간 유효	Im selben WLAN scannen, 1 Tag gültig
+預設放到	Default folder	既定の保存先	默认放到	기본 폴더	Standardordner
+隱藏小雲朵	Hide the cloud	雲を隠す	隐藏小云朵	구름 숨기기	Wolke ausblenden
+檔案已經在這個資料夾裡了	The files are already in this folder	ファイルはすでにこのフォルダにあります	文件已经在这个文件夹里了	파일이 이미 이 폴더에 있습니다	Die Dateien sind schon in diesem Ordner
+捷徑不能放進來，請放原本的檔案	Shortcuts cannot be added. Drop the original file	リンクは追加できません。元のファイルをドロップしてください	快捷方式不能放进来，请放原来的文件	바로가기는 추가할 수 없습니다. 원본 파일을 놓으세요	Verknüpfungen gehen nicht. Bitte die Originaldatei ziehen
+不能把資料夾放進它自己裡面	A folder cannot go inside itself	フォルダを自分自身の中には入れられません	不能把文件夹放进它自己里面	폴더를 자기 자신 안에 넣을 수 없습니다	Ein Ordner passt nicht in sich selbst
+不能放整顆硬碟，請選裡面的檔案或資料夾	Whole drives cannot be added. Choose files or folders inside	ドライブ全体は追加できません。中のファイルやフォルダを選んでください	不能放整块硬盘，请选里面的文件或文件夹	드라이브 전체는 추가할 수 없습니다. 안의 파일이나 폴더를 선택하세요	Ganze Laufwerke gehen nicht. Bitte Dateien oder Ordner darin wählen
+分享資料夾不存在，可能是硬碟沒接上	The shared folder is missing. The drive may be disconnected	共有フォルダがありません。ドライブが未接続かもしれません	共享文件夹不存在，可能是硬盘没接上	공유 폴더가 없습니다. 드라이브가 연결되지 않았을 수 있습니다	Der Ordner fehlt. Vielleicht ist das Laufwerk nicht angeschlossen
+連不上 HomeDrop	Cannot reach HomeDrop	HomeDrop に接続できません	连不上 HomeDrop	HomeDrop에 연결할 수 없습니다	HomeDrop ist nicht erreichbar
+知道了	OK	OK	知道了	확인	OK
+打開 HomeDrop	Open HomeDrop	HomeDrop を開く	打开 HomeDrop	HomeDrop 열기	HomeDrop öffnen
+複製中	Copying	コピー中	复制中	복사 중	Wird kopiert
+打開資料夾	Show in folder	フォルダで表示	打开文件夹	폴더에서 보기	Im Ordner zeigen
+磁碟空間不足	Not enough disk space	ディスクの空き容量が足りません	磁盘空间不足	디스크 공간이 부족합니다	Nicht genug Speicherplatz

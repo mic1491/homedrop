@@ -124,6 +124,9 @@ pub struct Config {
     /// 傳輸中防止電腦睡眠
     #[serde(default = "yes")]
     pub prevent_sleep: bool,
+    /// 桌面小雲朵
+    #[serde(default)]
+    pub puff: crate::puff::Cfg,
     /// 一直保持喚醒（當家用 NAS 用）：不管有沒有在傳檔，電腦都不睡眠
     #[serde(default)]
     pub always_awake: bool,

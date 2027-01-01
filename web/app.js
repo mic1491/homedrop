@@ -319,6 +319,7 @@ function route() {
   else if (rest[0] === 'diag') renderDiag();
   else if (rest[0] === 'media') renderMedia();
   else if (rest[0] === 'smb') renderSmb();
+  else if (rest[0] === 'puff') renderPuff();
   else if (rest[0] === 'links') renderLinks();
   else if (rest[0] === 'sync') renderSync();
   else if (rest[0] === 'drives') renderDrives();
@@ -2315,6 +2316,7 @@ async function renderSettings() {
       ${S.me.local && S.me.admin ? `<button class="row has-icon" data-go="#/cloud"><span class="ic ic-blue">${I.drive}</span><div class="grow">Google Drive<div class="sub">原生連線・本機掛載・免費版可用</div></div>${I.chev}</button>` : ''}
       ${S.me.admin ? `<button class="row has-icon" data-go="#/settings/drives"><span class="ic ic-indigo">${I.drive}</span><div class="grow">外接硬碟自動備份 ${PRO}<div class="sub">插上硬碟就自動備份，保留舊版本</div></div>${I.chev}</button>` : ''}
       ${S.me.admin ? `<button class="row has-icon" data-go="#/settings/sync"><span class="ic ic-indigo">${I.sync}</span><div class="grow">多台電腦同步 ${PRO}<div class="sub">家裡、公司的電腦，資料夾自動保持一樣</div></div>${I.chev}</button>` : ''}
+      ${S.me.local && S.me.admin && ['windows', 'macos'].includes(S.me.os) ? `<button class="row has-icon" data-go="#/settings/puff"><span class="ic ic-teal">${I.upload}</span><div class="grow">桌面小雲朵<div class="sub">把檔案拖到雲朵上就放進來</div></div>${I.chev}</button>` : ''}
       <button class="row has-icon" data-go="#/settings/links"><span class="ic ic-teal">${I.shareOut}</span><div class="grow">分享與收件連結<div class="sub">免登入的相簿連結、讓別人傳檔給你</div></div>${I.chev}</button>
       <button class="row has-icon" data-go="#/settings/storage"><span class="ic ic-orange">${I.drive}</span><div class="grow">硬碟空間<div class="sub">哪個資料夾最佔空間、快滿時提醒</div></div>${I.chev}</button>
       ${S.me.admin ? `<button class="row has-icon" data-go="#/settings/media"><span class="ic ic-pink">${I.play}</span><div class="grow">影音解碼<div class="sub">HEIC 照片與影片縮圖</div></div>${I.chev}</button>` : ''}
@@ -3500,6 +3502,31 @@ async function renderDiag() {
 }
 
 // ───────── 影音解碼（FFmpeg） ─────────
+// ───────── 桌面小雲朵 ─────────
+async function renderPuff() {
+  setNav({ title: '桌面小雲朵', back: { label: '設定', run: () => go('#/settings') } });
+  view().innerHTML = '<div class="spinner"></div>';
+  let d;
+  try { d = await api('GET', '/api/admin/puff'); } catch (e) { return fail(e); }
+  if (!location.hash.startsWith('#/settings/puff')) return;
+  view().innerHTML = `
+    <div class="group">
+      <div class="row has-icon"><span class="ic ic-teal">${I.upload}</span><div class="grow">顯示小雲朵<div class="sub">浮在桌面最上層，可以拖到任何位置</div></div>${sw('pfOn', d.on, !d.supported)}</div>
+      ${d.os === 'windows' ? `<div class="row"><div class="grow">全螢幕時自動隱藏<div class="sub">看影片、簡報或玩遊戲時不會擋到</div></div>${sw('pfFull', d.fullscreen)}</div>` : ''}
+    </div>
+    <div class="section-foot">${d.supported ? '把檔案或資料夾拖到雲朵上，就會複製一份進來。原本的檔案不會動，同名也不會覆蓋。點一下雲朵可以看進度、拿 QR Code 或隱藏。' : '小雲朵只能在 Mac 和 Windows 的桌面使用'}</div>
+    ${d.shares.length ? `
+    <div class="section-title">直接放在雲朵上</div>
+    <div class="group"><label class="row"><div class="grow">預設資料夾</div><select id="pfDef" translate="no" style="max-width:60%">${d.shares.map((s) => `<option ${s.name === d.share ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label></div>
+    <div class="section-title">拖過來時冒出的資料夾</div>
+    <div class="group">${d.shares.map((s, i) => `<label class="row"><div class="grow" translate="no">${esc(s.name)}</div>${sw('pfS' + i, s.shown)}</label>`).join('')}</div>` : '<div class="section-foot">請先新增分享資料夾</div>'}`;
+  const save = async (b) => { try { await api('POST', '/api/admin/puff', b); } catch (e) { fail(e); renderPuff(); } };
+  $('#pfOn').onchange = (e) => save({ on: e.currentTarget.checked });
+  if ($('#pfFull')) $('#pfFull').onchange = (e) => save({ fullscreen: e.currentTarget.checked });
+  if ($('#pfDef')) $('#pfDef').onchange = (e) => save({ share: e.currentTarget.value });
+  d.shares.forEach((_, i) => { $('#pfS' + i).onchange = () => save({ hidden: d.shares.filter((_, k) => !$('#pfS' + k).checked).map((s) => s.name) }); });
+}
+
 // ───────── Windows 檔案分享（SMB，445）─────────
 async function renderSmb() {
   setNav({ title: 'Windows 檔案分享', back: { label: '設定', run: () => go('#/settings') } });

@@ -18,7 +18,7 @@ use tao::dpi::LogicalSize;
 use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopWindowTarget};
 use tao::window::WindowBuilder;
-use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
+use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
 use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use wry::{NewWindowResponse, WebView, WebViewBuilder};
 
@@ -27,6 +27,7 @@ use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS};
 
 enum UserEvent {
     Show,
+    Puff,
     Menu(MenuEvent),
     Tray(TrayIconEvent),
 }
@@ -37,18 +38,22 @@ struct Items {
     open: MenuItem,
     copy: MenuItem,
     browser: MenuItem,
+    puff: CheckMenuItem,
     quit: MenuItem,
     /// 有新版本時才會變成可以點
     update: MenuItem,
 }
 
-const NO_WEBVIEW_EXIT: i32 = 3;
+pub const NO_WEBVIEW_EXIT: i32 = 3;
 
 struct App {
     st: Arc<AppState>,
     port: u16,
     /// 視窗子行程
     child: Option<std::process::Child>,
+    /// 小雲朵子行程，和連續意外結束的次數
+    puff: Option<std::process::Child>,
+    puff_fails: u32,
     ticks: u32,
     last_ip: Option<std::net::Ipv4Addr>,
     tray: Option<TrayIcon>,
@@ -134,6 +139,7 @@ impl App {
             open: MenuItem::new("打開 HomeDrop", true, None),
             copy: MenuItem::new("複製手機連線網址", true, None),
             browser: MenuItem::new("用瀏覽器開啟", true, None),
+            puff: CheckMenuItem::new("桌面小雲朵", true, self.st.cfg.read().unwrap().puff.on, None),
             quit: MenuItem::new("結束 HomeDrop", true, None),
             update: MenuItem::new(format!("HomeDrop v{}・開發者 {}", env!("CARGO_PKG_VERSION"), crate::DEVELOPER), false, None),
         };
@@ -145,6 +151,7 @@ impl App {
             &items.open,
             &items.copy,
             &items.browser,
+            &items.puff,
             &PredefinedMenuItem::separator(),
             &items.update,
             &items.quit,
@@ -202,6 +209,44 @@ impl App {
         }
     }
 
+    /// 依設定打開或收起小雲朵
+    fn sync_puff(&mut self) {
+        let on = self.st.cfg.read().unwrap().puff.on;
+        if let Some(i) = &self.items {
+            i.puff.set_checked(on);
+        }
+        if !on {
+            self.puff_fails = 0;
+            if let Some(mut c) = self.puff.take() {
+                let _ = c.kill();
+                let _ = c.wait();
+            }
+            return;
+        }
+        if let Some(c) = &mut self.puff {
+            if !matches!(c.try_wait(), Ok(Some(_))) {
+                return;
+            }
+            self.puff = None;
+            self.puff_fails += 1;
+            crate::diag::warn("小雲朵意外結束");
+        }
+        // 一直打不開就不再試，等使用者重新打開開關
+        if self.puff_fails >= 3 {
+            return;
+        }
+        let Ok(exe) = std::env::current_exe() else { return };
+        let mut c = std::process::Command::new(exe);
+        c.args(["--puff", "--port", &self.port.to_string()]).stdin(std::process::Stdio::piped());
+        match c.spawn() {
+            Ok(c) => self.puff = Some(c),
+            Err(e) => {
+                self.puff_fails += 1;
+                crate::diag::error(format!("無法打開小雲朵：{e}"));
+            }
+        }
+    }
+
     /// 打開視窗：視窗跑在獨立的子行程。關掉視窗 = 子行程結束，WebKit / WebView2 佔用的記憶體全部還給系統
     fn open(&mut self, _target: &EventLoopWindowTarget<UserEvent>) {
         let local = format!("http://localhost:{}", self.port);
@@ -256,6 +301,15 @@ impl App {
             copy_to_clipboard(&phone_url(&self.st, self.port));
         } else if id == items.browser.id() {
             desktop::open_url(&format!("http://localhost:{}", self.port));
+        } else if id == items.puff.id() {
+            let r = self.st.update(|c| {
+                c.puff.on = !c.puff.on;
+                Ok(())
+            });
+            if let Err(e) = r {
+                crate::diag::error(e.1);
+            }
+            self.sync_puff();
         } else if id == items.update.id() {
             // 能一鍵更新而且沒有選「只通知」就直接更新，否則打開下載頁
             let click = self.st.cfg.read().unwrap().update_mode != "notify";
@@ -267,6 +321,10 @@ impl App {
             }
         } else if id == items.quit.id() {
             if let Some(mut c) = self.child.take() {
+                let _ = c.kill();
+                let _ = c.wait();
+            }
+            if let Some(mut c) = self.puff.take() {
                 let _ = c.kill();
                 let _ = c.wait();
             }
@@ -292,6 +350,12 @@ pub fn run(st: Arc<AppState>, port: u16, background: bool) -> ! {
     }
     {
         let p = proxy.clone();
+        *st.ui_puff.lock().unwrap() = Some(Box::new(move || {
+            let _ = p.send_event(UserEvent::Puff);
+        }));
+    }
+    {
+        let p = proxy.clone();
         MenuEvent::set_event_handler(Some(Arc::new(move |e| {
             let _ = p.send_event(UserEvent::Menu(e));
         })));
@@ -303,7 +367,7 @@ pub fn run(st: Arc<AppState>, port: u16, background: bool) -> ! {
         }));
     }
 
-    let mut app = App { st, port, child: None, ticks: 0, last_ip: None, tray: None, items: None, no_webview: false };
+    let mut app = App { st, port, child: None, puff: None, puff_fails: 0, ticks: 0, last_ip: None, tray: None, items: None, no_webview: false };
 
     event_loop.run(move |event, target, cf| {
         // 每 3 秒醒來更新一次選單狀態；其餘時間完全睡著，不吃 CPU
@@ -311,6 +375,7 @@ pub fn run(st: Arc<AppState>, port: u16, background: bool) -> ! {
         match event {
             Event::NewEvents(StartCause::Init) => {
                 app.build_tray();
+                app.sync_puff();
                 if !background {
                     app.open(target);
                 }
@@ -318,11 +383,13 @@ pub fn run(st: Arc<AppState>, port: u16, background: bool) -> ! {
             Event::NewEvents(StartCause::ResumeTimeReached { .. }) => {
                 app.check_child();
                 app.refresh_status();
+                app.sync_puff();
             }
             Event::UserEvent(UserEvent::Show) => {
                 app.check_child();
                 app.open(target)
             }
+            Event::UserEvent(UserEvent::Puff) => app.sync_puff(),
             Event::UserEvent(UserEvent::Menu(e)) => app.on_menu(&e.id, target),
             Event::UserEvent(UserEvent::Tray(TrayIconEvent::Click {
                 button: MouseButton::Left,

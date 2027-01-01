@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>HomeDrop 小雲朵</title>
+<style>
+  /* --w、--h 是雲朵大小，和 src/gui_puff.rs 的 SMALL 一致 */
+  :root { --w: 112px; --h: 96px; --card: #ffffff; --text: #1c2b3a; --sub: #66788a; --line: #e4ecf4; --blue: #1a7fe8; }
+  @media (prefers-color-scheme: dark) { :root { --card: #26303b; --text: #eef4fa; --sub: #a3b3c2; --line: #3a4754; --blue: #6db6ff; } }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; -webkit-user-select: none; cursor: default; }
+  body { font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif; color: var(--text); }
+  .hd-locale-bar { display: none; }
+  #cloud { position: fixed; width: var(--w); height: var(--h); padding: 0; border: 0; background: none; outline: none; }
+  #cloud:focus-visible svg { outline: 2px solid var(--blue); outline-offset: -4px; border-radius: 20px; }
+  body.r #cloud { right: 0; } body:not(.r) #cloud { left: 0; }
+  body.b #cloud { bottom: 0; } body:not(.b) #cloud { top: 0; }
+  #cloud svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 2px 3px rgba(30, 70, 120, .28)); transition: transform .22s cubic-bezier(.3, 1.6, .5, 1); transform-origin: 50% 62%; }
+  #cloud:hover svg { transform: scale(1.03); }
+  .float svg { animation: float 3.4s ease-in-out; }
+  @keyframes float { 0%, 100% { transform: none; } 30% { transform: translateY(-4px) rotate(-1.5deg); } 65% { transform: translateY(2px) rotate(1.5deg); } }
+  .near svg, .near:hover svg { transform: scale(1.06); }
+  .hit svg, .hit:hover svg { transform: scale(1.1); }
+  .busy svg { animation: puff 1s ease-in-out infinite; }
+  @keyframes puff { 50% { transform: scale(1.05, .97); } }
+  .happy svg { animation: hop .5s ease-out 2; }
+  @keyframes hop { 40% { transform: translateY(-6px) scale(1.03); } }
+  /* 表情：一次只顯示一組 */
+  .m { display: none; }
+  .idle .m-idle, .near .m-near, .busy .m-busy, .happy .m-happy, .sad .m-sad { display: inline; }
+  .blink .eyes { transform: scaleY(.1); transform-origin: 60px 54px; }
+  .happy .eyes, .sad .eyes { display: none; }
+  .rain { display: none; } .sad .rain { display: inline; }
+  .rain path { animation: drop 1s linear infinite; } .rain path:nth-child(2) { animation-delay: .35s; } .rain path:nth-child(3) { animation-delay: .7s; }
+  @keyframes drop { 0% { transform: translateY(-4px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(10px); opacity: 0; } }
+  .sad .body { fill: #c3ced9; }
+  #fill { transition: y .25s linear; }
+  .pct { display: none; font: 700 11px/1 -apple-system, "Segoe UI", sans-serif; fill: #1f5f9e; text-anchor: middle; } .busy .pct { display: inline; }
+
+  #panel { position: fixed; left: 0; right: 0; padding: 6px; display: flex; gap: 8px; }
+  body.b #panel { bottom: var(--h); flex-direction: column-reverse; } body:not(.b) #panel { top: var(--h); flex-direction: column; }
+  body.r #panel { align-items: flex-end; } body:not(.r) #panel { align-items: flex-start; }
+  #panel[hidden] { display: none; }
+  .bub { max-width: 240px; padding: 10px 16px; border-radius: 22px; background: var(--card); box-shadow: 0 2px 5px rgba(20, 50, 90, .25); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: pop .22s cubic-bezier(.3, 1.6, .5, 1) backwards; transition: transform .12s; }
+  .bub.hit { background: #1a7fe8; color: #fff; transform: scale(1.04); }
+  .bub.more { color: var(--sub); } .bub.more.hit { color: #fff; }
+  @keyframes pop { from { transform: scale(.4); opacity: 0; } }
+  .card { width: 288px; max-height: 264px; overflow: auto; border-radius: 18px; background: var(--card); box-shadow: 0 3px 6px rgba(20, 50, 90, .28); padding: 6px 0; }
+  .card .t { padding: 6px 14px; font-weight: 600; overflow-wrap: anywhere; }
+  .card .s { padding: 0 14px 6px; color: var(--sub); font-size: 13px; overflow-wrap: anywhere; }
+  .card button, .card label { display: flex; width: 100%; min-height: 36px; align-items: center; gap: 8px; padding: 6px 14px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--blue); font: inherit; text-align: left; }
+  .card button:hover { background: color-mix(in srgb, var(--blue) 10%, transparent); }
+  .card label { color: var(--text); } .card label span { flex: 1; white-space: nowrap; }
+  .card select { max-width: 150px; font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 3px 6px; }
+  .card img { display: block; width: 168px; height: 168px; margin: 2px auto 6px; border-radius: 10px; background: #fff; }
+  @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } .rain path { opacity: 1; } }
+</style>
+</head>
+<body class="r b">
+<div id="panel" hidden></div>
+<button id="cloud" class="idle" aria-label="HomeDrop 小雲朵">
+<svg viewBox="-4 12 128 98" aria-hidden="true">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#d6ebff"/></linearGradient>
+    <path id="shape" d="M28 84a21 21 0 0 1-1-42a20 20 0 0 1 22-18.200a25 25 0 0 1 42 12.400a24 24 0 0 1 7 47.800z" stroke-linejoin="round"/>
+    <clipPath id="c"><use href="#shape"/></clipPath>
+  </defs>
+  <use class="body" href="#shape" fill="url(#g)" stroke="#a9cdee" stroke-width="1.500"/>
+  <rect id="fill" x="0" y="103" width="120" height="103" fill="#8fc7fb" opacity=".75" clip-path="url(#c)"/>
+  <g fill="#ffb3c4" opacity=".8"><ellipse cx="38" cy="63" rx="5" ry="3"/><ellipse cx="82" cy="63" rx="5" ry="3"/></g>
+  <g class="eyes" fill="#2c4560"><circle cx="46" cy="54" r="3.600"/><circle cx="74" cy="54" r="3.600"/><circle cx="47.200" cy="52.800" r="1.100" fill="#fff"/><circle cx="75.200" cy="52.800" r="1.100" fill="#fff"/></g>
+  <g fill="none" stroke="#2c4560" stroke-width="2.600" stroke-linecap="round">
+    <path class="m m-idle" d="M55 62q5 4.500 10 0"/>
+    <ellipse class="m m-near" cx="60" cy="66" rx="8" ry="9" fill="#e2607a"/>
+    <path class="m m-busy" d="M56 62.500h8"/>
+    <path class="m m-happy" d="M42 55q4-5.500 8 0M70 55q4-5.500 8 0"/>
+    <path class="m m-happy" d="M52 61q8 10 16 0z" fill="#e2607a"/>
+    <path class="m m-sad" d="M42 56.500l7-3M78 56.500l-7-3M54 66q6-5.500 12 0"/>
+  </g>
+  <text class="pct" x="60" y="79"></text>
+  <g class="rain" stroke="#4a9be8" stroke-width="2.600" stroke-linecap="round"><path d="M40 88v5"/><path d="M60 88v5"/><path d="M80 88v5"/></g>
+</svg>
+</button>
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const post = (m) => window.ipc && window.ipc.postMessage(m);
+const cloud = $('#cloud'), panel = $('#panel');
+let D = { shares: [], share: '' }, last = null, job = null, queue = [], page = 0, mode = '', target = null, moreAt = 0, leaveT = 0, calmT = 0;
+
+async function api(m, u, b) {
+  const r = await fetch(u, { method: m, headers: { 'x-hd': '1', ...(b ? { 'content-type': 'application/json' } : {}) }, body: b && JSON.stringify(b) });
+  const t = await r.text();
+  let j = {};
+  try { j = JSON.parse(t); } catch {}
+  if (!r.ok) throw Error(r.status === 401 || r.status === 403 ? '請先打開 HomeDrop 並用管理員登入' : j.error || t || '連不上 HomeDrop');
+  return j;
+}
+async function load() {
+  D = await api('GET', '/api/admin/puff');
+  post('full:' + (D.fullscreen ? 1 : 0));
+}
+
+function face(f) { cloud.className = f; clearTimeout(calmT); }
+const rest = () => face(job ? 'busy' : 'idle');
+/** 打開／收起旁邊的面板；mode 是 drag、menu、qr、error */
+function show(m, html) {
+  mode = m;
+  panel.innerHTML = html;
+  panel.hidden = false;
+  post('open');
+}
+function hide() {
+  mode = '';
+  panel.hidden = true;
+  panel.innerHTML = '';
+  post('close');
+}
+
+// ───────── 拖檔案進來 ─────────
+const SHOW = 5;
+function bubbles() {
+  const list = D.shares.filter((s) => s.shown && s.name !== D.share).map((s) => s.name);
+  const per = list.length > SHOW ? SHOW - 1 : SHOW, pages = Math.ceil(list.length / per) || 1;
+  page %= pages;
+  show('drag', list.slice(page * per, page * per + per).map((n, i) => `<div class="bub" data-s="${esc(n)}" style="animation-delay:${.12 + i * .04}s" translate="no">${esc(n)}</div>`).join('')
+    + (pages > 1 ? '<div class="bub more" data-more="1">更多…</div>' : ''));
+}
+function aim(x, y) {
+  const e = document.elementFromPoint(x, y), t = e && e.closest('.bub, #cloud');
+  if (t === target) return;
+  target && target.classList.remove('hit');
+  target = t;
+  t && t.classList.add('hit');
+  moreAt = t && t.dataset.more ? Date.now() : 0;
+}
+window.hd = {
+  side(r, b) { document.body.classList.toggle('r', r); document.body.classList.toggle('b', b); },
+  enter(n) {
+    clearTimeout(leaveT);
+    if (!n) return;
+    if (mode !== 'drag') { page = 0; bubbles(); load().then(() => mode === 'drag' && bubbles()).catch(() => {}); }
+    face('near');
+  },
+  over(x, y) {
+    if (mode !== 'drag') return;
+    clearTimeout(leaveT);
+    aim(x, y);
+    // 停在「更多」上面半秒就換下一組
+    if (moreAt && Date.now() - moreAt > 500) { page++; target = null; moreAt = 0; bubbles(); }
+  },
+  // 視窗變大時系統可能先說離開又說進來，等一下再收
+  leave() { clearTimeout(leaveT); leaveT = setTimeout(() => { target = null; if (mode === 'drag') hide(); rest(); }, 250); },
+  drop(paths, x, y) {
+    clearTimeout(leaveT);
+    aim(x, y);
+    const t = target;
+    target = null;
+    if (mode === 'drag') hide();
+    rest();
+    if (!paths.length || !t || t.dataset.more) return;
+    queue.push({ share: t.dataset.s || D.share, paths });
+    next();
+  },
+};
+
+// ───────── 複製 ─────────
+function fill(p) {
+  $('#fill').setAttribute('y', p == null ? 103 : 86 - p * 62);
+  $('.pct').textContent = p == null ? '' : Math.floor(p * 100) + '%';
+}
+async function next() {
+  if (job || !queue.length) return;
+  const q = queue.shift();
+  job = { ...q, id: '' };
+  let r;
+  try {
+    if (!q.share) throw Error('還沒有分享資料夾，請先打開 HomeDrop 新增');
+    face('busy');
+    fill(0);
+    job.id = (await api('POST', '/api/admin/puff/copy', q)).id;
+    for (let bad = 0; ;) {
+      await new Promise((ok) => setTimeout(ok, 250));
+      try { r = await api('GET', '/api/admin/puff/job/' + job.id); bad = 0; } catch (e) { if (++bad > 8) throw e; continue; }
+      if (r.phase !== 'copy') break;
+      const p = r.total ? Math.min(1, r.sent / r.total) : 0;
+      fill(p);
+      const s = $('#prog');
+      if (s) s.textContent = Math.floor(p * 100) + '%';
+    }
+    if (r.phase === 'error') throw Error(r.error);
+  } catch (e) { r = { phase: 'error', error: e.message }; }
+  const id = job.id;
+  job = null;
+  fill(null);
+  if (mode === 'menu') hide();
+  if (r.phase === 'done') {
+    last = { id, ...r };
+    if (mode !== 'drag') { face('happy'); calmT = setTimeout(rest, 2200); }
+  } else if (r.phase === 'error') {
+    if (mode !== 'drag') {
+      face('sad');
+      show('error', `<div class="card"><div class="t">沒有放進去</div><div class="s">${esc(HDI18N.t(r.error))}</div><button data-a="close">知道了</button><button data-a="main">打開 HomeDrop</button></div>`);
+    }
+  } else if (mode !== 'drag') rest();
+  next();
+}
+
+// ───────── 點一下的選單 ─────────
+async function menu() {
+  try { await load(); } catch (e) {
+    face('sad');
+    return show('error', `<div class="card"><div class="t">現在不能用</div><div class="s">${esc(HDI18N.t(e.message))}</div><button data-a="close">知道了</button><button data-a="main">打開 HomeDrop</button></div>`);
+  }
+  const top = job
+    ? `<div class="t">複製中 <span id="prog"></span></div><div class="s" translate="no">${esc(job.share)}</div><button data-a="cancel">取消</button>`
+    : last
+      ? `<div class="t"><span translate="no">${esc(last.names[0])}</span>${last.names.length > 1 ? ` <span>＋${last.names.length - 1}</span>` : ''}</div><div class="s">已放進 <span translate="no">${esc(last.share)}</span>${last.skipped ? `・${last.skipped} 個捷徑沒有複製` : ''}</div>
+        <button data-a="reveal">打開資料夾</button>${last.file ? '<button data-a="qr">QR Code 給手機下載</button>' : ''}`
+      : '<div class="t">把檔案拖到我身上</div><div class="s">會複製一份到 HomeDrop，原本的檔案不會動</div>';
+  show('menu', `<div class="card">${top}
+    ${D.shares.length ? `<label><span>預設放到</span><select id="def" translate="no">${D.shares.map((s) => `<option ${s.name === D.share ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>` : ''}
+    <button data-a="main">打開 HomeDrop</button>
+    <button data-a="off">隱藏小雲朵</button></div>`);
+  const d = $('#def');
+  if (d) d.onchange = () => api('POST', '/api/admin/puff', { share: d.value }).then(load).catch(oops);
+}
+function oops(e) {
+  face('sad');
+  show('error', `<div class="card"><div class="t">沒有成功</div><div class="s">${esc(HDI18N.t(e.message))}</div><button data-a="close">知道了</button></div>`);
+}
+const closeAll = () => { hide(); rest(); };
+const ACT = {
+  close: closeAll,
+  cancel: () => job && job.id && api('POST', '/api/admin/puff/job/' + job.id),
+  reveal: async () => { await api('POST', '/api/admin/puff/reveal/' + last.id); closeAll(); },
+  main: async () => { await api('POST', '/api/show-window'); closeAll(); },
+  off: () => api('POST', '/api/admin/puff', { on: false }),
+  qr: async () => {
+    const r = await api('POST', '/api/links', { kind: 'file', path: '/' + last.share + '/' + last.names[0], days: 1 });
+    show('qr', `<div class="card"><div class="t" style="text-align:center" translate="no">${esc(last.names[0])}</div><img src="/api/qr?text=${encodeURIComponent(r.url)}" alt="QR Code"><div class="s" style="text-align:center">手機連同一個 Wi-Fi 掃描，1 天內有效</div></div>`);
+  },
+};
+panel.onclick = async (e) => {
+  const b = e.target.closest('[data-a]');
+  if (!b) return;
+  b.disabled = true;
+  try { await ACT[b.dataset.a](); } catch (x) { oops(x); }
+};
+
+// 按住移動 = 搬雲朵；放開沒有移動 = 點一下
+let down = null;
+cloud.onpointerdown = (e) => { if (e.button === 0) down = [e.screenX, e.screenY]; };
+window.addEventListener('pointermove', (e) => {
+  if (!down || !(e.buttons & 1) || Math.hypot(e.screenX - down[0], e.screenY - down[1]) < 5) return;
+  down = null;
+  if (mode) closeAll();
+  post('move');
+});
+window.addEventListener('pointerup', () => { if (down) { down = null; mode ? closeAll() : menu(); } });
+cloud.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); mode ? closeAll() : menu(); } };
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && mode) closeAll(); });
+window.addEventListener('contextmenu', (e) => { e.preventDefault(); if (mode !== 'menu') menu(); });
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('drop', (e) => e.preventDefault());
+window.addEventListener('blur', () => { if ((mode === 'menu' || mode === 'qr') && document.activeElement !== $('#def')) closeAll(); });
+
+// 偶爾飄一下、眨眼，不一直動才省電
+setInterval(() => {
+  if (!cloud.classList.contains('idle') || mode) return;
+  const c = Math.random() < .5 ? 'float' : 'blink';
+  cloud.classList.add(c);
+  setTimeout(() => cloud.classList.remove(c), c === 'float' ? 3400 : 140);
+}, 7000);
+
+load().catch(() => {}).finally(() => post('ready'));
+</script>
+</body>
+</html>
