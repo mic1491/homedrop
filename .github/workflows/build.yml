@@ -1,11 +1,37 @@
 name: build
+# 手動啟動：沒填版本＝只編譯試用版，不會公開。
+# 填了版本＝測試、編譯後停下來，等作者在「release」環境按核准，才簽章並公開。
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      version:
+        description: 要公開的版本，例如 1.3.0（留空＝只編譯試用版）
+        default: ""
+      sign_only:
+        description: 只幫已公開的版本補更新簽章，不換安裝檔
+        type: boolean
+        default: false
+
+permissions: { contents: read }
+
+concurrency:
+  group: build-${{ inputs.version && 'release' || github.run_id }}
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, actions: read }
+    steps:
+      - uses: actions/checkout@v4
+      - if: inputs.version != '' || inputs.sign_only
+        run: python3 tools/release.py check "$VERSION" ${{ inputs.sign_only && '--sign-only' || '' }}
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+
   windows:
+    needs: check
+    if: ${{ !inputs.sign_only }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,6 +50,8 @@ jobs:
         with: { name: HomeDrop-Windows, path: dist/HomeDrop.exe }
 
   macos:
+    needs: check
+    if: ${{ !inputs.sign_only }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,37 +61,67 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: HomeDrop-macOS, path: dist/*.zip }
 
-  release:
-    if: startsWith(github.ref, 'refs/tags/')
-    needs: [windows, macos]
+  # 跑測試，準備簽章工具；在碰到金鑰之前先確認安裝檔
+  ready:
+    needs: [check, windows, macos]
+    if: ${{ !cancelled() && inputs.version != '' && needs.check.result == 'success' && (inputs.sign_only || (needs.windows.result == 'success' && needs.macos.result == 'success')) }}
     runs-on: ubuntu-latest
-    permissions: { contents: write }
+    outputs:
+      mac: ${{ steps.files.outputs.mac }}
+      win: ${{ steps.files.outputs.win }}
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test
+      - run: cargo build
+      - if: ${{ !inputs.sign_only }}
+        uses: actions/download-artifact@v4
+        with: { pattern: "HomeDrop-*", path: out, merge-multiple: true }
+      - if: inputs.sign_only
+        run: gh release download "$VERSION" -R "$GITHUB_REPOSITORY" -D out
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+      - id: files
+        run: python3 tools/release.py files "$VERSION" out
+        env:
+          VERSION: ${{ inputs.version }}
+      - run: mkdir pack && cp target/debug/homedrop pack/signer && cp -r out pack/out
+      - uses: actions/upload-artifact@v4
+        with: { name: release-pack, path: pack, retention-days: 30 }
+
+  # 作者核准後才會開始。這裡不編譯，只有簽章那一步讀得到金鑰
+  publish:
+    needs: ready
+    if: ${{ !cancelled() && needs.ready.result == 'success' }}
+    runs-on: ubuntu-latest
+    environment: release
+    permissions: { contents: write }
+    env:
+      VERSION: ${{ inputs.version }}
+      ONLY: ${{ inputs.sign_only && '--sign-only' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - uses: actions/download-artifact@v4
-        with: { path: out, merge-multiple: true }
-      - name: 用這個版本的 commit 說明當作更新內容
+        with: { name: release-pack, path: pack }
+      - name: 安裝檔要和核准前看到的一樣
+        run: printf '%s  pack/out/HomeDrop-macOS.zip\n%s  pack/out/HomeDrop.exe\n' "$MAC" "$WIN" | sha256sum -c
+        env:
+          MAC: ${{ needs.ready.outputs.mac }}
+          WIN: ${{ needs.ready.outputs.win }}
+      - name: 簽章
         run: |
-          git log -1 --format=%B "${GITHUB_REF_NAME}" | sed '/^Co-Authored-By/d' > notes.md
-          cat >> notes.md <<'EOF'
-
-          ---
-          ## 下載
-          - **Windows 10 / 11**：下載 `HomeDrop.exe`，雙擊就能執行（單一檔案，不用安裝）
-          - **Mac（macOS 11 以上）**：下載 `HomeDrop-macOS.zip`，解壓縮後把 HomeDrop 拖到「應用程式」
-
-          ## 第一次打開
-          HomeDrop 目前還沒有向 Apple／微軟申請付費的數位簽章，所以第一次打開時系統會請你確認：
-          - **Mac**：在 HomeDrop 上按右鍵 →「打開」，再按一次「打開」。之後直接雙擊即可。
-          - **Windows**：如果出現藍色的「Windows 已保護您的電腦」，按「其他資訊」→「執行」。
-          - 防火牆詢問時請選「允許」，手機才連得進來。
-
-          原始碼全部公開在這個 repo，程式不會連到任何雲端伺服器。
-          EOF
-      - uses: softprops/action-gh-release@v2
-        with:
-          name: HomeDrop ${{ github.ref_name }}（最新版）
-          body_path: notes.md
-          make_latest: true
-          files: "out/*"
+          [ -n "$KEY" ] || { echo '::error::停止：release 環境裡沒有 HOMEDROP_UPDATE_KEY'; exit 1; }
+          umask 077; K=$(mktemp); trap 'rm -f "$K"' EXIT
+          printf %s "$KEY" | base64 -d > "$K" || { echo '::error::停止：金鑰格式不對'; exit 1; }
+          unset KEY; chmod +x pack/signer
+          pack/signer update-sign --key "$K" --version "$VERSION" --macos pack/out/HomeDrop-macOS.zip --windows pack/out/HomeDrop.exe --out pack/out/homedrop-update.json
+        env:
+          KEY: ${{ secrets.HOMEDROP_UPDATE_KEY }}
+      - name: 公開
+        run: python3 tools/release.py publish "$VERSION" pack/out $ONLY
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: 不登入重新下載核對
+        run: python3 tools/release.py verify "$VERSION"
