@@ -1,0 +1,22 @@
+# Windows 相片預覽實測（HEIC、RAW）。只測試，不會發佈。
+name: photo-test
+on:
+  push:
+    branches: ["dev/**"]
+    paths: ["src/heic.rs", "src/raw.rs", "src/media.rs", "src/ffmpeg.rs", "tests/photo_windows.py", ".github/workflows/photo-test.yml"]
+  workflow_dispatch:
+
+permissions: { contents: read }
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test
+      - run: cargo build
+      - run: pip install pillow==13.0.0 pillow-heif==1.9.0
+      - run: python tests/photo_windows.py
+        env: { PYTHONUTF8: "1" }

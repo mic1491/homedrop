@@ -131,7 +131,7 @@ HDI18N.init();
 `;
 fs.writeFileSync('web/localized/i18n.js',script);
 fs.writeFileSync('web/localized/app.js',localizeJS(fs.readFileSync('web/app.js','utf8')));
-for(const file of ['index','share','request','ca']){
+for(const file of ['index','share','request','ca','puff']){
  let s=fs.readFileSync('web/'+file+'.html','utf8');
  // External script runs before the app script/inline rendering.
  s=s.replace(/<script(?=\s|>)/,'<script src="/i18n.js"></script>\n<script');

@@ -234,7 +234,7 @@ fn basic_user(state: &AppState, cfg: &Config, headers: &HeaderMap) -> Option<Use
 }
 
 /// 防 DNS rebinding：本機免登入只在 Host 是 localhost / 127.0.0.1 / [::1] 時成立
-fn host_is_local(headers: &HeaderMap) -> bool {
+pub fn host_is_local(headers: &HeaderMap) -> bool {
     let Some(h) = headers.get(header::HOST).and_then(|v| v.to_str().ok()) else {
         return true; // HTTP/1.0 沒有 Host
     };

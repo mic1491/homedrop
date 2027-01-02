@@ -1,0 +1,20 @@
+# Windows 檔案分享（445）實測。只測試，不會發佈。
+name: smb-test
+on:
+  push:
+    branches: ["dev/**"]
+    paths: ["src/smb.rs", "tests/smb_windows.py", ".github/workflows/smb-test.yml"]
+  workflow_dispatch:
+
+permissions: { contents: read }
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build
+      - run: python tests/smb_windows.py
+        env: { PYTHONUTF8: "1" }

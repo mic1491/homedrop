@@ -1,6 +1,6 @@
 [package]
 name = "homedrop"
-version = "1.2.0-beta.2"
+version = "1.3.1"
 edition = "2024"
 authors = ["matt"]
 description = "HomeDrop 區網檔案分享"
@@ -63,4 +63,4 @@ wry = "0.58.2"
 libc = "0.2.191"
 
 [target."cfg(windows)".dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_Foundation"] }
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }

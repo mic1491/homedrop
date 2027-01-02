@@ -64,6 +64,7 @@ const I = {
   sync: '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 3v5h5M4 13a8 8 0 0 0 14.3 4.9L20 16M20 21v-5h-5"/></svg>',
   drive: '<svg viewBox="0 0 24 24"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5 13l2.5-8h9L19 13M7 16.5h.01"/></svg>',
   play: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg>',
+  zoom: '<svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21M10.5 7.5v6M7.5 10.5h6"/></svg>',
   rotL: '<svg viewBox="0 0 24 24"><path d="M4 4v5h5"/><path d="M4.6 9A8 8 0 1 1 6 17.5"/></svg>',
   rotR: '<svg viewBox="0 0 24 24"><path d="M20 4v5h-5"/><path d="M19.4 9A8 8 0 1 0 18 17.5"/></svg>',
   qr: '<svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z"/></svg>',
@@ -316,6 +317,9 @@ function route() {
   else if (rest[0] === 'trash') renderTrash();
   else if (rest[0] === 'storage') renderStorage();
   else if (rest[0] === 'diag') renderDiag();
+  else if (rest[0] === 'media') renderMedia();
+  else if (rest[0] === 'smb') renderSmb();
+  else if (rest[0] === 'puff') renderPuff();
   else if (rest[0] === 'links') renderLinks();
   else if (rest[0] === 'sync') renderSync();
   else if (rest[0] === 'drives') renderDrives();
@@ -695,7 +699,7 @@ async function renderFiles() {
     S.openAfter = null;
     const list = visibleEntries();
     const e = list.find((x) => x.name === name);
-    if (e) open(e, list);
+    if (e) openItem(e, list);
   }
 }
 
@@ -753,7 +757,7 @@ function drawEntries() {
       const more = ev.target.closest('[data-more]');
       if (more) { ev.stopPropagation(); return itemSheet(e); }
       if (S.selecting) return toggleSel(e.name);
-      open(e, list);
+      openItem(e, list);
     };
     el.oncontextmenu = (ev) => { ev.preventDefault(); if (!S.selecting) itemSheet(e); };
     longPress(el, () => !S.selecting && itemSheet(e));
@@ -1107,50 +1111,176 @@ async function zipDownload(dirParts, names) {
  * 不會跳過使用者操作擅自將私人檔案上傳至任何服務。
  */
 const ZIP_SHARE_LIMIT = 24 * 1024 * 1024;
-async function zipShare(dirParts, names) {
+/** 直接傳照片不經過打包，但一樣要先放進瀏覽器記憶體 */
+const PHOTO_SHARE_LIMIT = 100 * 1024 * 1024;
+/** Gmail 附件上限 25 MB，寄出時會變大約三分之一 */
+const GMAIL_LIMIT = 18 * 1024 * 1024;
+
+/** 讀進記憶體；超過 limit 就停下來回傳 null */
+async function fetchLimited(url, limit) {
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error('讀取檔案失敗');
+  if (!resp.body) return null;
+  const reader = resp.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return { chunks, total };
+      total += value.byteLength;
+      if (total > limit) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally { reader.releaseLock(); }
+}
+
+/** 手機沒用 HTTPS 時，瀏覽器不給網頁開系統分享面板 */
+async function shareNeedsHttps() {
+  let on = false;
+  try { on = (await api('GET', '/api/info')).https; } catch { /* 當成沒開 */ }
+  const acts = [];
+  if (on) acts.push({ label: '查看怎麼用安全連線打開', icon: I.lock, run: () => go('#/connect') });
+  else if (S.me.admin) acts.push({ label: '到設定開啟安全連線', icon: I.lock, run: () => go('#/settings') });
+  actionSheet('手機瀏覽器規定要用安全連線（HTTPS），才能直接分享到其他 App。' + (on ? '' : S.me.admin ? '' : '請管理員到「設定」開啟安全連線。'), acts);
+}
+
+/** names 省略 = 整個目前資料夾；entries 是選到的項目，全是照片影片時可以不打包 */
+async function zipShare(dirParts, names, entries) {
   if (names && !names.length) return;
+  const size = (entries || []).reduce((n, e) => n + (e.size || 0), 0);
+  if (entries && canShareFiles() && entries.length <= 30 && size <= PHOTO_SHARE_LIMIT && entries.every((e) => !e.dir && isMediaName(e.name))) {
+    return actionSheet(`${entries.length} 個照片或影片，共 ${fmtSize(size)}`, [
+      { label: (""+HDI18N.t("直接傳照片（不用解壓縮）")+""), icon: I.image, run: () => photoShare(dirParts, entries) },
+      { label: (""+HDI18N.t("打包成 ZIP 再傳")+""), icon: I.zip, run: () => zipShare2(dirParts, names) },
+    ]);
+  }
+  return zipShare2(dirParts, names);
+}
+
+async function photoShare(dirParts, entries) {
+  try {
+    const files = [];
+    for (const e of entries) {
+      toast(`正在準備 ${files.length + 1} / ${entries.length}…`);
+      const parts = [...dirParts, e.name];
+      const got = await fetchLimited(fileUrl(parts), PHOTO_SHARE_LIMIT);
+      if (!got) throw new Error('檔案太大，請改用下載');
+      files.push(new File(got.chunks, e.name, { type: mediaMime(e.name) }));
+    }
+    const share = { files };
+    if (!navigator.canShare(share)) {
+      return actionSheet('這支手機不能直接分享這些格式，可以改用 ZIP。', [{ label: (""+HDI18N.t("打包成 ZIP 再傳")+""), icon: I.zip, run: () => zipShare2(dirParts, entries.map((e) => e.name)) }]);
+    }
+    actionSheet('準備好了，選擇 LINE、Gmail 或其他 App。', [
+      { label: (""+HDI18N.t("開啟系統分享")+""), icon: I.shareOut, run: async () => {
+        try { await navigator.share(share); }
+        catch (err) { if (err.name !== 'AbortError') toast('這裡無法使用系統分享，請改用下載', true); }
+      }},
+    ]);
+  } catch (err) { fail(err); }
+}
+const mediaMime = (n) => ({ jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif', avif: 'image/avif', mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', '3gp': 'video/3gpp' }[ext(n)] || 'application/octet-stream');
+
+async function zipShare2(dirParts, names) {
   try {
     toast((""+HDI18N.t("正在準備 ZIP…")+""));
-    const r = await api('POST', '/api/zip', { path: vpath(dirParts), names });
+    const r = await api('POST', '/api/zip', { path: vpath(dirParts), names, measure: true });
     const name = decodeURIComponent(r.url.split('/').pop());
+    const info = `${r.files} 個檔案，打包前共 ${fmtSize(r.size)}。`;
+    const tip = r.fixed > GMAIL_LIMIT ? (""+HDI18N.t("超過 Gmail 附件大約 18 MB 的上限，建議改用 Google Drive。")+"") : '';
     const save = () => {
       const a = document.createElement('a');
       a.href = r.url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
       toast('下載後可於 Gmail 附加檔案、Google Drive 上傳或 LINE 傳送');
     };
-    const fallback = () => actionSheet('下載 ZIP 後可自行附加至 Gmail、Google Drive 或 LINE。大型檔案依各服務限制處理。', [
-      { label: (""+HDI18N.t("下載 ZIP")+""), icon: I.download, run: save },
-    ]);
+    const dl = { label: (""+HDI18N.t("下載 ZIP")+""), icon: I.download, run: save };
+    // 坐在開著 HomeDrop 的電腦前：直接放到「下載」並選取，或上傳 Drive
+    if (S.me.local && S.me.admin && !isMobile()) {
+      let drive = false;
+      try { drive = (await api('GET', '/api/admin/cloud')).connected; } catch { /* 沒連接就不顯示 */ }
+      const acts = [{ label: S.me.os === 'windows' ? (""+HDI18N.t("存到「下載」並在檔案總管選取")+"") : (""+HDI18N.t("存到「下載」並在 Finder 選取")+""), icon: I.finder, run: () => sendZip(r.url, 'save') }];
+      if (drive) acts.push({ label: (""+HDI18N.t("上傳到 Google Drive")+""), icon: I.upload, run: () => sendZip(r.url, 'drive') });
+      return actionSheet(info + tip, acts);
+    }
+    const fallback = (why = '') => actionSheet(info + (why || tip || '下載 ZIP 後可自行附加至 Gmail、Google Drive 或 LINE。'), [dl]);
+    if (isMobile() && !window.isSecureContext) {
+      return actionSheet(info + tip, [dl, { label: (""+HDI18N.t("為什麼不能直接分享？")+""), icon: I.lock, run: shareNeedsHttps }]);
+    }
     if (!canShareFiles() || typeof navigator.share !== 'function') return fallback();
-    const resp = await fetch(r.url);
-    if (!resp.ok) throw new Error((""+HDI18N.t("ZIP 打包失敗")+""));
-    if (!resp.body) return fallback();
-    const reader = resp.body.getReader();
-    const chunks = [];
-    let total = 0;
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        total += value.byteLength;
-        if (total > ZIP_SHARE_LIMIT) {
-          await reader.cancel();
-          return fallback();
-        }
-        chunks.push(value);
-      }
-    } finally { reader.releaseLock(); }
-    const file = new File(chunks, name, { type: 'application/zip' });
+    const big = '超過 24 MB，手機瀏覽器不能直接分享。請先下載，再到 Google Drive 或 LINE 選取。';
+    if (r.fixed > ZIP_SHARE_LIMIT) return fallback(big); // 一定超過，不用白等
+    const got = await fetchLimited(r.url, ZIP_SHARE_LIMIT);
+    if (!got) return fallback(big);
+    const file = new File(got.chunks, name, { type: 'application/zip' });
     const share = { files: [file] };
     if (!navigator.canShare(share)) return fallback();
-    actionSheet('ZIP 已準備好，選擇系統中已安裝的 Gmail、Google Drive、LINE 或其他分享 App。', [
-      { label: '開啟系統分享', icon: I.shareOut, run: async () => {
+    actionSheet(`ZIP 已準備好（${fmtSize(got.total)}）。` + (got.total > GMAIL_LIMIT ? (""+HDI18N.t("超過 Gmail 附件大約 18 MB 的上限，建議改用 Google Drive。")+"") : '選擇 Gmail、Google Drive、LINE 或其他 App。'), [
+      { label: (""+HDI18N.t("開啟系統分享")+""), icon: I.shareOut, run: async () => {
         try { await navigator.share(share); }
         catch (err) { if (err.name !== 'AbortError') fallback(); }
       }},
-      { label: (""+HDI18N.t("下載 ZIP")+""), icon: I.download, run: save },
+      dl,
     ]);
   } catch (err) { fail(err); }
+}
+
+/** 本機打包：to = save（存到下載）或 drive（上傳 Google Drive），顯示進度，可取消 */
+async function sendZip(url, to) {
+  let id;
+  try { id = (await api('POST', url.split('/').slice(0, 4).join('/') + '/' + to)).id; } catch (e) { return fail(e); }
+  const sh = openSheet(`
+    <div class="grabber"></div>
+    <div class="form-head"><button class="x">${HDI18N.h("取消")}</button><b>${to === 'drive' ? (""+HDI18N.t("上傳到 Google Drive")+"") : (""+HDI18N.t("存到「下載」")+"")}</b><span></span></div>
+    <div class="form-body"><div class="group"><div class="row"><div class="grow"><div id="szText" role="status">${HDI18N.h("正在打包…")}</div>
+      <progress id="szBar" class="send-bar" max="100"></progress></div></div></div>
+      <div id="szActs"></div></div>`, 'form');
+  let open = true;
+  sheetClose = () => { open = false; };
+  let ended = false;
+  $('.x', sh).onclick = async () => {
+    if (ended) return closeSheet();
+    $('.x', sh).disabled = true;
+    try { await api('POST', `/api/send/${id}/cancel`); } catch (e) { $('.x', sh).disabled = false; fail(e); }
+  };
+  while (true) {
+    await new Promise((r) => setTimeout(r, 400));
+    let s;
+    try { s = await api('GET', '/api/send/' + id); }
+    catch (e) { if (e.offline) continue; if (open) closeSheet(); return fail(e); }
+    const skipped = s.skipped ? `有 ${s.skipped} 個檔案讀不到，沒有放進去。` : '';
+    if (s.phase === 'zip' || s.phase === 'upload') {
+      if (!open || !$('#szText', sh)) { open = false; continue; } // 面板關掉後在背景繼續
+      $('#szText', sh).textContent = (s.phase === 'zip' ? (""+HDI18N.t("正在打包…")+"") : (""+HDI18N.t("正在上傳…")+"")) + (s.total ? ` ${fmtSize(Math.min(s.sent, s.total))} / ${fmtSize(s.total)}` : '');
+      if (s.total) $('#szBar', sh).value = Math.min(99, (s.sent / s.total) * 100);
+      continue;
+    }
+    ended = true;
+    if (!$('#szText', sh)) open = false;
+    if (s.phase === 'cancelled') { if (open) closeSheet(); return toast((""+HDI18N.t("已取消")+"")); }
+    if (s.phase === 'error') {
+      if (!open) return toast('打包傳送失敗：' + s.error, true); // 不蓋掉使用者正在用的面板
+      closeSheet();
+      return alertSheet('打包傳送失敗', s.error);
+    }
+    if (!open) return toast((to === 'drive' ? (""+HDI18N.t("已上傳到 Google Drive")+"") : (""+HDI18N.t("已存到「下載」")+"")) + (skipped ? '，' + skipped : ''));
+    const x = $('.x', sh);
+    x.disabled = false;
+    x.textContent = (""+HDI18N.t("完成")+"");
+    $('#szBar', sh).remove();
+    $('#szText', sh).textContent = `${s.name}（${fmtSize(s.size)}）`;
+    const tip = to === 'drive' ? (""+HDI18N.t("檔案只有你自己看得到。要給別人，請在 Google Drive 按「共用」。")+"")
+      : `${HDI18N.t("已在資料夾裡選取好，把它拖進 LINE 或 Gmail 就能傳。")}${s.size > GMAIL_LIMIT ? (""+HDI18N.t("超過 Gmail 附件大約 18 MB 的上限，建議改用 Google Drive。")+"") : ''}`;
+    const site = (u) => () => window.open(u, '_blank', 'noopener,noreferrer');
+    const acts = to === 'drive' ? [[(""+HDI18N.t("在 Google Drive 打開")+""), site(s.link || 'https://drive.google.com/drive/my-drive')]]
+      : [[(""+HDI18N.t("再次顯示檔案")+""), () => api('POST', `/api/send/${id}/reveal`).catch(fail)], [(""+HDI18N.t("打開 Gmail")+""), site('https://mail.google.com/mail/?view=cm&fs=1')], [(""+HDI18N.t("打開 Google Drive")+""), site('https://drive.google.com/drive/my-drive')]];
+    $('#szActs', sh).innerHTML = `<div class="section-foot">${skipped ? `<b>${esc(skipped)}</b><br>` : ''}${esc(tip)}</div><div class="group" style="margin-top:14px">${acts.map((a, i) => `<button class="row action" data-i="${i}" style="justify-content:center">${esc(a[0])}</button>`).join('')}</div>`;
+    sh.querySelectorAll('#szActs [data-i]').forEach((b) => (b.onclick = acts[+b.dataset.i][1]));
+    return;
+  }
 }
 
 async function download(parts) {
@@ -1243,7 +1373,7 @@ function enterSelect() {
   bar.innerHTML = `
     <button id="sbDl">${I.download}${HDI18N.h("下載")}</button>
     ${local ? `<button id="sbAd">${I.airdrop}AirDrop</button>` : ''}
-    <button id="sbSh">${I.shareOut}打包分享</button>
+    <button id="sbSh">${I.shareOut}${HDI18N.h("打包分享")}</button>
     ${S.canWrite ? `<button id="sbDel" class="danger">${I.trash}${HDI18N.h("刪除")}</button>` : ''}`;
   document.body.appendChild(bar);
   const picked = () => S.entries.filter((e) => S.selected.has(e.name));
@@ -1254,7 +1384,7 @@ function enterSelect() {
     zipDownload(S.path, sel.map((e) => e.name));
   };
   if (local) $('#sbAd').onclick = () => airdrop(picked().filter((e) => !e.dir).map((e) => vpath([...S.path, e.name])));
-  if ($('#sbSh')) $('#sbSh').onclick = () => zipShare([...S.path], picked().map((e) => e.name));
+  if ($('#sbSh')) $('#sbSh').onclick = () => zipShare([...S.path], picked().map((e) => e.name), picked());
   if ($('#sbDel')) $('#sbDel').onclick = () => del([...S.selected]);
   drawEntries();
   updateSelBar();
@@ -1293,7 +1423,8 @@ function alertSheet(title, msg) {
   $('.cancel', sh).onclick = closeSheet;
 }
 
-async function open(e, list) {
+// 不可以叫 open：會蓋掉 window.open，所有「開新視窗」都會變成找檔案
+async function openItem(e, list) {
   const p = [...S.path, e.name];
   if (e.dir) return goPath(p);
   if (!(await readable(p))) return;
@@ -1322,6 +1453,10 @@ function viewer(files, cur, opts = {}) {
   let idx = files.indexOf(cur);
   let rotated = false;
   let slide = null; // 投影片計時器
+  let onPinch = null; // 用兩指放大時，載入更清楚的預覽
+  const pinched = () => (window.visualViewport?.scale || 1) > 1.05;
+  const vv = () => { if (pinched()) onPinch?.(); };
+  window.visualViewport?.addEventListener('resize', vv);
   const bust = {};  // 旋轉過的檔案：重新載入圖片
   const v = document.createElement('div');
   v.className = 'viewer';
@@ -1330,7 +1465,7 @@ function viewer(files, cur, opts = {}) {
   const close = () => {
     stopSlide();
     saveVideo();
-    v.remove(); document.body.style.overflow = ''; removeEventListener('keydown', key);
+    v.remove(); document.body.style.overflow = ''; removeEventListener('keydown', key); window.visualViewport?.removeEventListener('resize', vv);
     if (rotated && S.tab === 'files' && S.path.length) renderFiles(); // 更新列表縮圖
   };
   const images = () => files.filter((f) => kindOf(f) === 'image');
@@ -1374,7 +1509,7 @@ function viewer(files, cur, opts = {}) {
     const webOk = WEB_IMG.has(ext(e.name)) || (isSafari() && ['heic', 'heif'].includes(ext(e.name)));
     const previewUrl = thumbUrl(parts, e.mtime);
     const largePreview = previewUrl + (previewUrl.includes('?') ? '&' : '?') + 'preview=1';
-    if (k === 'image' && !webOk) body = `<img src="${esc(largePreview)}" alt=""><div style="position:absolute;bottom:12px;left:0;right:0;text-align:center;color:#aaa;font-size:13px">這個格式只能顯示預覽，下載後可看原圖</div>`;
+    if (k === 'image' && !webOk) body = `<img src="${esc(largePreview)}" alt=""><div class="viewer-note" style="position:absolute;bottom:12px;left:0;right:0;text-align:center;color:#aaa;font-size:13px">這個格式只能顯示預覽，下載後可看原圖</div>`;
     else if (k === 'image') body = `<img src="${esc(url)}" alt="" onerror="this.onerror=null;this.src='${esc(thumbUrl(parts, e.mtime))}'">`;
     else if (k === 'video') body = `<video src="${esc(url)}" controls autoplay playsinline></video>`;
     else if (k === 'audio') body = `<audio src="${esc(url)}" controls autoplay></audio>`;
@@ -1387,6 +1522,7 @@ function viewer(files, cur, opts = {}) {
       </div>
       <div class="viewer-bottom">
         <button id="vdl" title="${HDI18N.h("下載")}">${I.download}</button>
+        ${k === 'image' ? `<button id="vzoom" title="${HDI18N.h("放大")}">${I.zoom}</button>` : ''}
         ${k==='image'?("<button id=\"vgps\" title=\""+HDI18N.h("照片拍攝位置")+"\" aria-label=\""+HDI18N.h("照片拍攝位置")+"\">📍</button>"):''}
         ${k === 'image' && images().length > 1 ? `<button id="vslide" title="投影片播放（空白鍵）">${I.play}</button>` : ''}
         ${k === 'image' && canRotate(e) ? `<button id="vrl" title="向左轉">${I.rotL}</button><button id="vrr" title="向右轉">${I.rotR}</button>` : ''}
@@ -1410,6 +1546,33 @@ function viewer(files, cur, opts = {}) {
     };
     $('#vslide', v) && ($('#vslide', v).onclick = () => (slide ? stopSlide() : startSlide()));
     if (slide) $('.viewer-body', v).onclick = stopSlide;
+    const img = k === 'image' ? $('.viewer-body img', v) : null;
+    if (img) {
+      if (!webOk) img.onerror = () => { if (img.isConnected) img.replaceWith(photoFallback(e, () => download(parts), () => { close(); go('#/settings/media'); })); $('.viewer-note', v)?.remove(); };
+      // 看細節：預覽圖換成更清楚的，好了才換上
+      const sharpen = () => {
+        if (webOk || img.dataset.hd) return;
+        img.dataset.hd = '1';
+        const hd = new Image();
+        hd.onload = () => { if (img.isConnected && hd.naturalWidth > img.naturalWidth) { if (img.style.width) img.style.height = 'auto'; img.src = hd.src; } };
+        hd.src = previewUrl + (previewUrl.includes('?') ? '&' : '?') + 'preview=2';
+      };
+      const zoom = (x, y) => {
+        const box = $('.viewer-body', v);
+        if (slide || !img.isConnected || !img.naturalWidth) return;
+        // 先量畫面上的大小，加上 zoomed 之後就變成原圖大小了
+        const r = img.getBoundingClientRect(), b = box.getBoundingClientRect(), n = 2.5;
+        if (box.classList.toggle('zoomed')) {
+          const fx = x === undefined ? .5 : (x - r.left) / r.width, fy = y === undefined ? .5 : (y - r.top) / r.height;
+          img.style.width = r.width * n + 'px';
+          box.scrollTo(fx * r.width * n - b.width / 2, fy * r.height * n - b.height / 2);
+          sharpen();
+        } else img.style.width = '';
+      };
+      img.ondblclick = (ev) => zoom(ev.clientX, ev.clientY);
+      $('#vzoom', v).onclick = () => zoom();
+      onPinch = sharpen;
+    } else onPinch = null;
     const rot = (cw) => async () => {
       try {
         await api('POST', '/api/rotate', { path: vpath(parts), cw });
@@ -1454,9 +1617,9 @@ function viewer(files, cur, opts = {}) {
     // 左右滑動切換
     let sx = null;
     const b = $('.viewer-body', v);
-    b.addEventListener('touchstart', (t) => (sx = t.touches[0].clientX), { passive: true });
+    b.addEventListener('touchstart', (t) => (sx = t.touches.length > 1 ? null : t.touches[0].clientX), { passive: true });
     b.addEventListener('touchend', (t) => {
-      if (sx === null) return;
+      if (sx === null || pinched() || b.classList.contains('zoomed')) return (sx = null); // 放大時是在移動照片，不換張
       const dx = t.changedTouches[0].clientX - sx;
       if (Math.abs(dx) > 60) step(dx < 0 ? 1 : -1);
       sx = null;
@@ -1464,6 +1627,20 @@ function viewer(files, cur, opts = {}) {
   }
   draw();
   if (opts.slideshow) startSlide();
+}
+
+/** 這台電腦做不出預覽時，說明原因，不要只留空白 */
+function photoFallback(e, dl, setup) {
+  const panel = document.createElement('div');
+  panel.className = 'media-fallback';
+  const add = (tag, text) => { const x = document.createElement(tag); x.textContent = text; panel.append(x); return x; };
+  add('p', (""+HDI18N.t("這台電腦無法產生這張照片的預覽，可下載原檔觀看。")+""));
+  add('button', (""+HDI18N.t("下載原檔")+"")).onclick = dl;
+  if (S.me.admin && S.me.os !== 'macos' && ['heic', 'heif'].includes(ext(e.name))) {
+    add('p', (""+HDI18N.t("想直接看 HEIC，可以在執行 HomeDrop 的電腦安裝免費的 FFmpeg。")+""));
+    add('button', (""+HDI18N.t("看怎麼安裝")+"")).onclick = setup;
+  }
+  return panel;
 }
 
 /** 只有能改檔案的人、而且是 JPG / PNG 才能旋轉 */
@@ -1861,6 +2038,7 @@ addEventListener('beforeunload', (e) => { if (UP.active || UP.queue.length) { e.
 // ───────── 連線頁 ─────────
 let connectTimer = null;
 let connectSig = '';
+let wanIp = ''; // 查過的外網 IP，重新整理就清掉
 
 async function renderConnect(silent) {
   if (!silent) {
@@ -1931,6 +2109,11 @@ async function renderConnect(silent) {
       <button class="row has-icon" id="tsHow"><span class="ic ic-indigo">${I.globe}</span><div class="grow">${info.tailscale?.installed ? 'Tailscale 已安裝，但還沒登入或沒開啟' : '在外面也想打開家裡的 HomeDrop？'}<div class="sub">${info.tailscale?.installed ? '打開 Tailscale 並登入，這裡就會出現外網網址' : '用免費的 Tailscale，3 分鐘設定好'}</div></div>${I.chev}</button>
     </div>`}
 
+    ${S.me.admin ? `
+    <div class="section-title">${HDI18N.h("外網 IP")}</div>
+    <div class="group" id="wan"></div>
+    <div class="section-foot">${HDI18N.h("按了才查，會連到 Amazon 的查 IP 網站，對方會看到你的外網 IP。查得到不代表外面連得進來；要在外面用，建議用上面的 Tailscale。開著 VPN 時，查到的是 VPN 的 IP。")}</div>` : ''}
+
     <div class="section-title">附近的 HomeDrop</div>
     <div class="group" id="nearby"><div class="row"><div class="grow sub">尋找中…</div></div></div>
     <div class="section-foot">同一個網路裡、其他裝了 HomeDrop 的電腦。點一下就能打開它的檔案（要用那台的帳號登入）。</div>
@@ -1980,8 +2163,25 @@ async function renderConnect(silent) {
   if (fx) fx.onclick = () => fixedAddressSheet(info);
   if ($('#tsCopy')) $('#tsCopy').onclick = () => copyText(info.tailscale.url);
   if ($('#tsHow')) $('#tsHow').onclick = tailscaleGuide;
+  if ($('#wan')) drawWan();
   loadNearby();
   if (silent) scrollTo(0, scroll);
+}
+
+function drawWan() {
+  const box = $('#wan');
+  const copy = I.copy.replace('<svg', '<svg width="18" height="18"');
+  box.innerHTML = `
+    ${wanIp ? `<button class="row has-icon" id="wanCopy"><span class="ic ic-indigo">${I.globe}</span><div class="grow"><div class="name mono" style="background:none;padding:0">${esc(wanIp)}</div><div class="sub">${HDI18N.h("這台電腦上網時用的 IP")}</div></div><span class="value">${copy}</span></button>` : ''}
+    <button class="row action" id="wanGo" style="justify-content:center">${wanIp ? (""+HDI18N.t("重新查詢")+"") : (""+HDI18N.t("查詢外網 IP")+"")}</button>`;
+  if (wanIp) $('#wanCopy').onclick = () => copyText(wanIp);
+  const go = $('#wanGo');
+  go.onclick = async () => {
+    go.disabled = true;
+    go.textContent = (""+HDI18N.t("查詢中…")+"");
+    try { wanIp = (await api('POST', '/api/admin/wan-ip')).ip; } catch (e) { wanIp = ''; fail(e); }
+    if ($('#wan')) drawWan();
+  };
 }
 
 function tailscaleGuide() {
@@ -2117,8 +2317,11 @@ async function renderSettings() {
       ${S.me.local && S.me.admin ? `<button class="row has-icon" data-go="#/cloud"><span class="ic ic-blue">${I.drive}</span><div class="grow">Google Drive<div class="sub">原生連線・本機掛載・免費版可用</div></div>${I.chev}</button>` : ''}
       ${S.me.admin ? `<button class="row has-icon" data-go="#/settings/drives"><span class="ic ic-indigo">${I.drive}</span><div class="grow">${HDI18N.h("外接硬碟自動備份")} ${PRO}<div class="sub">插上硬碟就自動備份，保留舊版本</div></div>${I.chev}</button>` : ''}
       ${S.me.admin ? `<button class="row has-icon" data-go="#/settings/sync"><span class="ic ic-indigo">${I.sync}</span><div class="grow">${HDI18N.h("多台電腦同步")} ${PRO}<div class="sub">家裡、公司的電腦，資料夾自動保持一樣</div></div>${I.chev}</button>` : ''}
+      ${S.me.local && S.me.admin && ['windows', 'macos'].includes(S.me.os) ? `<button class="row has-icon" data-go="#/settings/puff"><span class="ic ic-teal">${I.upload}</span><div class="grow">${HDI18N.h("桌面小雲朵")}<div class="sub">${HDI18N.h("把檔案拖到雲朵上就放進來")}</div></div>${I.chev}</button>` : ''}
       <button class="row has-icon" data-go="#/settings/links"><span class="ic ic-teal">${I.shareOut}</span><div class="grow">${HDI18N.h("分享與收件連結")}<div class="sub">${HDI18N.h("免登入的相簿連結、讓別人傳檔給你")}</div></div>${I.chev}</button>
       <button class="row has-icon" data-go="#/settings/storage"><span class="ic ic-orange">${I.drive}</span><div class="grow">${HDI18N.h("硬碟空間")}<div class="sub">${HDI18N.h("哪個資料夾最佔空間、快滿時提醒")}</div></div>${I.chev}</button>
+      ${S.me.admin ? `<button class="row has-icon" data-go="#/settings/media"><span class="ic ic-pink">${I.play}</span><div class="grow">${HDI18N.h("影音解碼")}<div class="sub">${HDI18N.h("HEIC 照片與影片縮圖")}</div></div>${I.chev}</button>` : ''}
+      ${S.me.local && S.me.admin && ['windows', 'macos'].includes(S.me.os) ? `<button class="row has-icon" data-go="#/settings/smb"><span class="ic ic-blue">${I.folder}</span><div class="grow">${HDI18N.h("Windows 檔案分享（445）")}<div class="sub">在檔案總管用 \\\\電腦IP 打開</div></div>${I.chev}</button>` : ''}
       <button class="row has-icon" data-go="#/settings/diag"><span class="ic ic-indigo">${I.code}</span><div class="grow">${HDI18N.h("診斷紀錄")}<div class="sub">${HDI18N.h("程式的錯誤與狀態，查問題用")}</div></div>${I.chev}</button>
       <button class="row has-icon" data-go="#/settings/trash"><span class="ic ic-gray">${I.trash}</span><div class="grow">${HDI18N.h("垃圾桶")}<div class="sub">刪掉的檔案保留 ${A.trash_days ? A.trash_days + ' 天' : '到手動清空'}</div></div>${I.chev}</button>
     </div>
@@ -2175,7 +2378,7 @@ async function renderSettings() {
     const sub = $('#updSub');
     if (!sub) return;
     if (u.progress?.phase && u.progress.phase !== 'error') return watchUpdate(u.progress.version);
-    if (u.newer && u.one_click && u.mode !== 'notify') {
+    if (u.newer && u.one_click) {
       const bad = u.last && !u.last.ok && u.last.version === u.newer ? `<br><span style="color:var(--red)">上次更新沒有成功：${esc(u.last.message)}</span>` : '';
       sub.innerHTML = `<span style="color:var(--blue)">有新版本 v${esc(u.newer)}（目前 v${esc(u.current)}）</span>${bad}`;
       const b = $('#updNow');
@@ -2187,7 +2390,7 @@ async function renderSettings() {
       sub.innerHTML = `<span style="color:var(--blue)">有新版本 v${esc(u.newer)}（目前 v${esc(u.current)}）</span>`;
       const b = $('#updNow');
       b.textContent = `下載 v${u.newer}`;
-      b.onclick = () => window.open(u.url, '_blank', 'noopener');
+      b.onclick = () => { window.open(u.file || u.url, '_blank', 'noopener'); if (u.file) toast((""+HDI18N.t("開始下載，完成後請換掉舊版")+"")); };
     } else if (u.error && u.checked) sub.textContent = '上次檢查失敗（可能沒有網路）';
     else if (u.checked) sub.textContent = `已是最新版本 v${u.current}・${ago(Math.floor(Date.now() / 1000) - u.checked)}檢查`;
   };
@@ -2987,7 +3190,7 @@ function requestSheet(parts) {
 const PRO = '<span class="pro-badge">PRO</span>';
 
 const UPD_NOTE = {
-  notify: (""+HDI18N.t("有新版時只會通知你，要自己下載安裝。檢查時只詢問 GitHub 最新版本，不會送出帳號、檔案或裝置資料。")+""),
+  notify: (""+HDI18N.t("有新版時只會通知你，按了才更新。檢查時只詢問 GitHub 最新版本，不會送出帳號、檔案或裝置資料。")+""),
   click: (""+HDI18N.t("按一下就會下載、檢查、換成新版並重新啟動，不用自己安裝。新版打不開會自動換回舊版。")+""),
   auto: (""+HDI18N.t("每天檢查一次，有新版就在沒有人傳檔時自動更新並重新啟動。新版打不開會自動換回舊版。")+""),
 };
@@ -3297,6 +3500,147 @@ async function renderDiag() {
   $('#dClear').onclick = () => confirmSheet('清除後無法復原', '清除診斷紀錄', async () => {
     try { await api('POST', '/api/admin/diag/clear'); toast('已清除'); renderDiag(); } catch (e) { fail(e); }
   });
+}
+
+// ───────── 影音解碼（FFmpeg） ─────────
+// ───────── 桌面小雲朵 ─────────
+async function renderPuff() {
+  setNav({ title: (""+HDI18N.t("桌面小雲朵")+""), back: { label: (""+HDI18N.t("設定")+""), run: () => go('#/settings') } });
+  view().innerHTML = '<div class="spinner"></div>';
+  let d;
+  try { d = await api('GET', '/api/admin/puff'); } catch (e) { return fail(e); }
+  if (!location.hash.startsWith('#/settings/puff')) return;
+  view().innerHTML = `
+    <div class="group">
+      <div class="row has-icon"><span class="ic ic-teal">${I.upload}</span><div class="grow">${HDI18N.h("顯示小雲朵")}<div class="sub">${HDI18N.h("浮在桌面最上層，可以拖到任何位置")}</div></div>${sw('pfOn', d.on, !d.supported)}</div>
+      ${d.os === 'windows' ? `<div class="row"><div class="grow">${HDI18N.h("全螢幕時自動隱藏")}<div class="sub">${HDI18N.h("看影片、簡報或玩遊戲時不會擋到")}</div></div>${sw('pfFull', d.fullscreen)}</div>` : ''}
+    </div>
+    <div class="section-foot">${d.supported ? (""+HDI18N.t("把檔案或資料夾拖到雲朵上，就會複製一份進來。原本的檔案不會動，同名也不會覆蓋。點一下雲朵可以看進度、拿 QR Code 或隱藏。")+"") : (""+HDI18N.t("小雲朵只能在 Mac 和 Windows 的桌面使用")+"")}</div>
+    ${d.shares.length ? `
+    <div class="section-title">${HDI18N.h("直接放在雲朵上")}</div>
+    <div class="group"><label class="row"><div class="grow">${HDI18N.h("預設資料夾")}</div><select id="pfDef" translate="no" style="max-width:60%">${d.shares.map((s) => `<option ${s.name === d.share ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label></div>
+    <div class="section-title">${HDI18N.h("拖過來時冒出的資料夾")}</div>
+    <div class="group">${d.shares.map((s, i) => `<label class="row"><div class="grow" translate="no">${esc(s.name)}</div>${sw('pfS' + i, s.shown)}</label>`).join('')}</div>` : ("<div class=\"section-foot\">"+HDI18N.h("請先新增分享資料夾")+"</div>")}`;
+  const save = async (b) => { try { await api('POST', '/api/admin/puff', b); } catch (e) { fail(e); renderPuff(); } };
+  $('#pfOn').onchange = (e) => save({ on: e.currentTarget.checked });
+  if ($('#pfFull')) $('#pfFull').onchange = (e) => save({ fullscreen: e.currentTarget.checked });
+  if ($('#pfDef')) $('#pfDef').onchange = (e) => save({ share: e.currentTarget.value });
+  d.shares.forEach((_, i) => { $('#pfS' + i).onchange = () => save({ hidden: d.shares.filter((_, k) => !$('#pfS' + k).checked).map((s) => s.name) }); });
+}
+
+// ───────── Windows 檔案分享（SMB，445）─────────
+async function renderSmb() {
+  setNav({ title: (""+HDI18N.t("Windows 檔案分享")+""), back: { label: (""+HDI18N.t("設定")+""), run: () => go('#/settings') } });
+  view().innerHTML = '<div class="spinner"></div>';
+  let d;
+  try { d = await api('GET', '/api/admin/smb'); } catch (e) { return fail(e); }
+  if (!location.hash.startsWith('#/settings/smb')) return;
+  if (d.os === 'macos') {
+    view().innerHTML = `
+      <div class="group">
+        <ol class="steps">
+          <li>打開「系統設定 → 一般 → 共享」，開啟「檔案共享」</li>
+          <li>按旁邊的 ⓘ，加入要分享的資料夾</li>
+          <li>按「選項」，在「Windows 檔案共享」勾選你的帳號並輸入密碼</li>
+        </ol>
+        <button class="row action" id="smbMac">打開系統設定</button>
+      </div>
+      <div class="section-foot">Mac 要自己勾選帳號，HomeDrop 不能代勞。請不要在路由器轉發 445。</div>`;
+    $('#smbMac').onclick = () => api('POST', '/api/admin/smb/settings').catch(fail);
+    return;
+  }
+  if (d.os !== 'windows') { view().innerHTML = '<div class="section-foot">只有 Windows 版可以從這裡開關</div>'; return; }
+  const on = d.on.length > 0, unc = (h, n) => `\\\\${h}\\${n}`;
+  view().innerHTML = `
+    <div class="group">
+      <div class="row has-icon"><span class="ic ${on ? 'ic-green' : 'ic-gray'}">${I.folder}</span><div class="grow">${HDI18N.h("Windows 檔案分享（445）")}<div class="sub">${on ? '已開啟' : '關閉中'}</div></div>${sw('smbOn', on)}</div>
+    </div>
+    <div class="section-foot">${HDI18N.h("開關時 Windows 會跳出系統管理員確認。只開放給同一個網路和 Tailscale，請不要在路由器轉發 445。")}</div>
+    ${on ? `
+    ${d.running ? '' : '<div class="section-foot" style="color:var(--orange)">Windows 的檔案分享服務沒有在執行，現在連不進來。</div>'}
+    <div class="section-title">${HDI18N.h("在檔案總管輸入")}</div>
+    ${d.on.map((s) => `<div class="group">${d.hosts.map((h) => `<button class="row" data-copy="${esc(unc(h, s.name))}"><div class="grow"><div class="name" translate="no" style="word-break:break-all;white-space:normal">${esc(unc(h, s.name))}</div><div class="sub">${s.remark === 'HomeDrop:rw' ? '可以改' : '只能看'}</div></div><span class="value">${I.copy.replace('<svg', '<svg width="18" height="18"')}</span></button>`).join('')}</div>`).join('')}
+    ${d.account ? `
+    <div class="section-title">${HDI18N.h("別台電腦第一次連線")}</div>
+    <div class="group">
+      <div class="row"><div class="grow">${HDI18N.h("登入帳號")}</div><span class="value" translate="no" style="user-select:all">${esc(d.account)}</span></div>
+      ${d.hosts.map((h) => `cmdkey /add:${h} /user:${d.account} /pass`).map((c) => `<button class="row" data-copy="${esc(c)}"><div class="grow"><div class="sub" translate="no" style="font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all;white-space:normal">${esc(c)}</div></div><span class="value">${I.copy.replace('<svg', '<svg width="18" height="18"')}</span></button>`).join('')}
+    </div>
+    <div class="section-foot">${HDI18N.h("在別台電腦的終端機貼上其中一行，輸入密碼後就會記住，之後不用再登入。不要在公用電腦上使用。")}</div>` : ''}
+    <div class="section-foot">${HDI18N.h("要改資料夾或權限，請先關閉再重新開啟。在 HomeDrop 移除分享資料夾，不會關掉這裡的分享。")}</div>`
+    : `
+    <div class="section-title">${HDI18N.h("要分享的資料夾")}</div>
+    <div class="group">${d.shares.map((n, i) => `<label class="row"><div class="grow" translate="no">${esc(n)}</div>${sw('smbS' + i, false)}</label>`).join('') || '<div class="row"><div class="grow sub">還沒有可以分享的資料夾</div></div>'}</div>
+    <div class="section-title">${HDI18N.h("誰可以用")}</div>
+    <div class="group">
+      <label class="row"><div class="grow">${HDI18N.h("Windows 帳號")}</div><select id="smbUser" translate="no" style="max-width:60%"><option value="" translate="yes">${HDI18N.h("分享專用帳號（建議）")}</option>${d.users.map((u) => `<option value="${esc(u.sid)}">${esc(u.name)}</option>`).join('')}</select></label>
+      <div id="smbNew">
+        <label class="row"><div class="grow">${HDI18N.h("設定密碼")}<div class="sub">${HDI18N.h("至少 12 個字，別台電腦連線時要輸入")}</div></div><input id="smbP1" type="password" autocomplete="new-password" maxlength="100" style="width:45%"></label>
+        <label class="row"><div class="grow">${HDI18N.h("再輸入一次")}</div><input id="smbP2" type="password" autocomplete="new-password" maxlength="100" style="width:45%"></label>
+      </div>
+      <div class="row"><div class="grow">${HDI18N.h("可以改檔案")}<div class="sub">${HDI18N.h("關閉時只能看和複製")}</div></div>${sw('smbW', false)}</div>
+    </div>`}
+    ${on ? '' : ("<div class=\"section-foot\">"+HDI18N.h("分享專用帳號由 HomeDrop 建立，只給你選的資料夾權限；關閉時會停用。HomeDrop 不會儲存密碼。再次開啟時輸入同一組密碼，別台電腦就不用重新登入。")+"</div>")}
+    <div class="section-foot">${HDI18N.h("登入要用 Windows 的帳號和密碼，不是 HomeDrop 的帳號，也不能用 PIN。沒有設密碼的帳號連不進來。")}</div>
+    <div class="section-foot">${HDI18N.h("從這裡改或刪的檔案，不會進 HomeDrop 垃圾桶，也不會出現在活動紀錄。就算關掉或移除 HomeDrop，分享還是開著，不用時請先在這裡關閉。")}</div>`;
+  view().querySelectorAll('[data-copy]').forEach((b) => (b.onclick = () => copyText(b.dataset.copy)));
+  if (!on) $('#smbUser').onchange = (e) => { $('#smbNew').hidden = !!e.target.value; };
+  $('#smbOn').onchange = async (e) => {
+    const c = e.currentTarget, body = { on: c.checked };
+    if (body.on) {
+      body.shares = d.shares.filter((_, i) => $('#smbS' + i).checked);
+      body.write = $('#smbW').checked;
+      body.sid = $('#smbUser').value;
+      if (!body.shares.length) { c.checked = false; return toast((""+HDI18N.t("請至少選一個資料夾")+"")); }
+      if (!body.sid) {
+        body.password = $('#smbP1').value;
+        const bad = [...body.password].length < 12 ? (""+HDI18N.t("密碼至少要 12 個字")+"") : body.password !== $('#smbP2').value ? (""+HDI18N.t("兩次輸入的密碼不一樣")+"") : '';
+        if (bad) { c.checked = false; return toast(bad, true); }
+      }
+    }
+    view().querySelectorAll('input,select').forEach((x) => (x.disabled = true));
+    toast((""+HDI18N.t("請在 Windows 跳出的視窗按「是」")+""));
+    let r, err;
+    try { r = await api('POST', '/api/admin/smb', body); } catch (x) { err = x; }
+    if (location.hash.startsWith('#/settings/smb')) await renderSmb();
+    if (err) return fail(err);
+    if (r.wide) actionSheet('已開啟，但這台電腦的防火牆原本就對所有網路開放 445。請到 Windows 防火牆檢查「檔案及印表機共用」的範圍。', []);
+    else toast(body.on ? (""+HDI18N.t("已開啟檔案分享")+"") : (""+HDI18N.t("已關閉檔案分享")+""));
+  };
+}
+
+async function renderMedia(recheck = false) {
+  setNav({ title: (""+HDI18N.t("影音解碼")+""), back: { label: (""+HDI18N.t("設定")+""), run: () => go('#/settings') } });
+  if (!recheck) view().innerHTML = '<div class="spinner"></div>';
+  let d;
+  try { d = await api('GET', '/api/admin/ffmpeg' + (recheck ? '?recheck=1' : '')); } catch (e) { return fail(e); }
+  if (!location.hash.startsWith('#/settings/media')) return;
+  const f = d.found, cmd = { macos: 'brew install ffmpeg', windows: 'winget install Gyan.FFmpeg' }[d.os] || 'sudo apt install ffmpeg';
+  view().innerHTML = `
+    <div class="group">
+      <div class="row has-icon"><span class="ic ${f ? 'ic-green' : 'ic-gray'}">${I.play}</span><div class="grow">FFmpeg<div class="sub">${f ? `${HDI18N.h("版本")} <span translate="no">${esc(f.version)}</span>` : (""+HDI18N.t("免費的影音轉檔工具，要自己安裝")+"")}</div></div><span class="value">${f ? (""+HDI18N.t("可用")+"") : (""+HDI18N.t("沒找到")+"")}</span></div>
+      ${f ? `<div class="row"><div class="grow sub" translate="no" style="word-break:break-all">${esc(f.path)}</div></div>` : ''}
+      <button class="row action" id="ffAgain">${HDI18N.h("重新檢查")}</button>
+    </div>
+    ${f && !f.hevc ? ("<div class=\"section-foot\" style=\"color:var(--orange)\">"+HDI18N.h("這個版本不能解 HEVC，iPhone 的 HEIC 照片和部分影片可能看不到。請改裝完整版。")+"</div>") : ''}
+    <div class="section-foot">${HDI18N.h("有 FFmpeg 時，影片會有縮圖；電腦本身看不了 HEIC 照片時，也會改用它。沒裝也能用，其他功能不受影響。")}</div>
+    ${f ? '' : `
+    <div class="section-title">${HDI18N.h("怎麼安裝")}</div>
+    <div class="group">
+      <div class="row"><div class="grow">${d.os === 'windows' ? (""+HDI18N.t("在執行 HomeDrop 的電腦，打開「終端機」貼上這行")+"") : d.os === 'macos' ? (""+HDI18N.t("在執行 HomeDrop 的 Mac，打開「終端機」貼上這行（要先裝 Homebrew）")+"") : (""+HDI18N.t("在執行 HomeDrop 的電腦，打開終端機貼上這行")+"")}<div class="sub" translate="no" style="font-family:ui-monospace,Menlo,Consolas,monospace;user-select:all;margin-top:4px">${cmd}</div></div></div>
+      <button class="row action" id="ffCopy">${HDI18N.h("複製指令")}</button>
+      ${d.os === 'macos' ? ("<a class=\"row action\" href=\"https://brew.sh\" target=\"_blank\" rel=\"noopener\" style=\"text-decoration:none\">"+HDI18N.h("Homebrew 官方網站")+"</a>") : ''}
+      <a class="row action" href="https://ffmpeg.org/download.html" target="_blank" rel="noopener" style="text-decoration:none">${HDI18N.h("FFmpeg 官方網站")}</a>
+    </div>
+    <div class="section-foot">${HDI18N.h("裝好後回到這頁按「重新檢查」，不用重新開啟 HomeDrop。")}${d.os === 'windows' ? (""+HDI18N.t("自己下載的話，請解壓縮到 C:\\Program Files\\ffmpeg，讓 ffmpeg.exe 在 C:\\Program Files\\ffmpeg\\bin 裡。")+"") : ''}</div>`}`;
+  $('#ffAgain').onclick = async (ev) => {
+    const b = ev.currentTarget;
+    b.disabled = true;
+    await renderMedia(true);
+    b.disabled = false;
+    if ($('#ffAgain') && $('#ffAgain') !== b) toast((""+HDI18N.t("已重新檢查")+""));
+  };
+  if ($('#ffCopy')) $('#ffCopy').onclick = () => copyText(cmd);
 }
 
 // ───────── 使用說明 ─────────

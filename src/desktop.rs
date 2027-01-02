@@ -15,6 +15,10 @@ pub fn no_window(_c: &mut Command) {
 fn spawn(cmd: &str, args: &[&str]) {
     let mut c = Command::new(cmd);
     c.args(args);
+    run(c, cmd);
+}
+
+fn run(mut c: Command, cmd: &str) {
     no_window(&mut c);
     match c.spawn() {
         // 背景等待結束，避免殭屍行程
@@ -53,12 +57,28 @@ pub fn open_url(url: &str) {
     }
 }
 
-pub fn reveal(p: &Path) {
+/// 分享路徑在 Windows 會帶 \\?\ 開頭，檔案總管不認得
+fn plain(p: &Path) -> String {
     let s = p.to_string_lossy();
+    match s.strip_prefix(r"\\?\UNC\") {
+        Some(r) => format!(r"\\{r}"),
+        None => s.strip_prefix(r"\\?\").unwrap_or(&s).to_string(),
+    }
+}
+
+pub fn reveal(p: &Path) {
+    let s = plain(p);
     if cfg!(target_os = "macos") {
         spawn("open", &["-R", &s]);
     } else if cfg!(windows) {
-        spawn("explorer", &[&format!("/select,{s}")]);
+        // 檔名有空白時，引號要包在路徑外面，不能包住整個參數
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            let mut c = Command::new("explorer");
+            c.raw_arg(format!("/select,\"{s}\""));
+            run(c, "explorer");
+        }
     } else {
         spawn("xdg-open", &[&p.parent().unwrap_or(p).to_string_lossy()]);
     }
@@ -73,7 +93,7 @@ pub fn open_dir(p: &Path) {
     } else {
         "xdg-open"
     };
-    spawn(cmd, &[&p.to_string_lossy()]);
+    spawn(cmd, &[&plain(p)]);
 }
 
 /// 選資料夾的起點：常用資料夾與各顆硬碟。不碰硬碟內容，離線的網路磁碟才不會卡住

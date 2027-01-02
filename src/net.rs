@@ -254,6 +254,34 @@ pub fn wifi_name() -> Option<String> {
     found.filter(|s| !s.is_empty() && !s.contains("redacted"))
 }
 
+// ───────── 外網 IP（按了才查）─────────
+
+/// Amazon 的查 IP 服務：只回傳一行 IP。對方只會看到這條連線本身，不帶帳號、檔案或裝置資料
+const WAN_IP_URL: &str = "https://checkip.amazonaws.com/";
+
+pub fn wan_ip() -> Result<Ipv4Addr, String> {
+    wan_ip_from(WAN_IP_URL)
+}
+
+fn wan_ip_from(url: &str) -> Result<Ipv4Addr, String> {
+    use std::io::Read;
+    let res = ureq::AgentBuilder::new()
+        .timeout(std::time::Duration::from_secs(8))
+        .redirects(0)
+        .user_agent("HomeDrop")
+        .build()
+        .get(url)
+        .call()
+        .map_err(|e| {
+            crate::diag::warn(format!("查詢外網 IP 失敗：{e}"));
+            "查不到外網 IP，請確認這台電腦能上網，再試一次"
+        })?;
+    let mut s = String::new();
+    // 回來的不是 IP（例如要先登入的 Wi-Fi 頁面）就當作查不到
+    let _ = res.into_reader().take(64).read_to_string(&mut s);
+    s.trim().parse().map_err(|_| "查到的內容不是 IP，這個網路可能要先登入才能上網".to_string())
+}
+
 // ───────── Tailscale（出門在外也能連）─────────
 
 /// Tailscale 的位址範圍 100.64.0.0/10
@@ -340,6 +368,27 @@ pub fn tailscale() -> Tailnet {
 #[cfg(test)]
 mod ts_tests {
     use super::*;
+    #[test]
+    fn wan_ip_reply() {
+        use std::io::{Read, Write};
+        let ask = |status: &'static str, body: &'static str| {
+            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let url = format!("http://{}/", l.local_addr().unwrap());
+            let t = std::thread::spawn(move || {
+                let (mut c, _) = l.accept().unwrap();
+                let _ = c.read(&mut [0; 2048]);
+                let _ = write!(c, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            });
+            let r = wan_ip_from(&url);
+            t.join().unwrap();
+            r
+        };
+        assert_eq!(ask("200 OK", "203.0.113.7\n"), Ok("203.0.113.7".parse().unwrap()));
+        assert!(ask("200 OK", "<html>請先登入</html>").is_err());
+        assert!(ask("302 Found", "").is_err());
+        assert!(ask("503 Busy", "203.0.113.7").is_err());
+    }
+
     #[test]
     fn tailscale_range() {
         assert!(is_tailscale(&"100.101.2.3".parse().unwrap()));

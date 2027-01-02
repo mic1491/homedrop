@@ -343,16 +343,20 @@ pub struct Release {
     pub assets: BTreeMap<String, String>,
 }
 impl Release {
-    /// 有沒有這個平台的安裝檔（沒有就不要提示更新）
-    pub fn has_platform(&self) -> bool {
-        self.assets.keys().any(|n| {
+    /// 這個平台的安裝檔網址
+    pub fn file(&self) -> Option<&String> {
+        self.assets.iter().find(|(n, _)| {
             let n = n.to_ascii_lowercase();
             match PLATFORM {
                 "macos" => n.contains("macos") && n.ends_with(".zip"),
                 "windows" => n.ends_with(".exe"),
-                _ => true,
+                _ => false,
             }
-        })
+        }).map(|(_, u)| u)
+    }
+    /// 有沒有這個平台的安裝檔（沒有就不要提示更新）
+    pub fn has_platform(&self) -> bool {
+        PLATFORM == "linux" || self.file().is_some()
     }
     pub fn one_click(&self) -> bool {
         self.assets.contains_key(MANIFEST)

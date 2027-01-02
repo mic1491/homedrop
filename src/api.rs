@@ -49,7 +49,7 @@ fn need_admin(w: &Ident) -> Result<(), ApiErr> {
     }
 }
 
-fn need_local(w: &Ident) -> Result<(), ApiErr> {
+pub fn need_local(w: &Ident) -> Result<(), ApiErr> {
     if w.local && w.is_admin() { Ok(()) } else { Err(ApiErr::forbidden()) }
 }
 
@@ -540,6 +540,10 @@ pub async fn admin_share(State(st): St, Who(w): Who, Json(b): Json<ShareB>) -> R
         let share = crate::config::Share { name: b.name.clone(), path: canonical, guest: !private && b.guest, private, members: if private {members} else {vec![]} };
         if let Some(s) = c.shares.iter_mut().find(|s| s.name == key) {
             *s = share;
+            // 小雲朵是記名稱的，改名要跟著改
+            for n in c.puff.hidden.iter_mut().chain([&mut c.puff.share]).filter(|n| **n == key) {
+                *n = b.name.clone();
+            }
         } else {
             c.shares.push(share);
         }
@@ -906,6 +910,21 @@ pub fn spawn_trash_cleanup(st: Arc<AppState>) {
 }
 
 // ───────── 診斷紀錄 ─────────
+
+/// 查這台電腦的外網 IP。會連到外部網站，所以只在管理員按下時才查
+pub async fn admin_wan_ip(Who(w): Who) -> R {
+    need_admin(&w)?;
+    let ip = tokio::task::spawn_blocking(crate::net::wan_ip).await.map_err(|e| ApiErr::internal(e.to_string()))?;
+    Ok(Json(json!({ "ip": ip.map_err(|e| ApiErr(StatusCode::BAD_GATEWAY, e))? })))
+}
+
+/// 影音解碼狀態。recheck=1：馬上重新找一次
+pub async fn admin_ffmpeg(Who(w): Who, uri: axum::http::Uri) -> R {
+    need_admin(&w)?;
+    let again = uri.query() == Some("recheck=1");
+    let f = tokio::task::spawn_blocking(move || crate::ffmpeg::get(again)).await.map_err(|e| ApiErr::internal(e.to_string()))?;
+    Ok(Json(json!({ "found": f, "os": std::env::consts::OS })))
+}
 
 pub async fn admin_diag(State(_st): St, Who(w): Who) -> R {
     need_admin(&w)?;

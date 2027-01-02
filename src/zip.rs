@@ -31,6 +31,51 @@ pub struct ZipJob {
     items: Vec<(PathBuf, String)>,
     root: PathBuf,
     hide: bool,
+    name: String,
+    /// 第一次下載時要寫進活動紀錄的內容
+    pending_log: Option<String>,
+}
+
+impl ZipJob {
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+}
+
+/// 打包前先算大小
+#[derive(Default)]
+pub struct Measure {
+    pub files: u64,
+    pub size: u64,
+    /// 本身已壓縮、打包後不會變小的部分（ZIP 至少這麼大）
+    pub fixed: u64,
+}
+
+/// 走訪規則要和 write_zip 一致
+pub fn measure(job: &ZipJob) -> Measure {
+    let mut m = Measure::default();
+    let mut stack: Vec<PathBuf> = job.items.iter().map(|i| i.0.clone()).collect();
+    while let Some(p) = stack.pop() {
+        let Ok(lmd) = std::fs::symlink_metadata(&p) else { continue };
+        let is_link = lmd.file_type().is_symlink();
+        if is_link && !inside(&job.root, &p) {
+            continue;
+        }
+        let Ok(md) = std::fs::metadata(&p) else { continue };
+        if md.is_dir() {
+            if !is_link {
+                let rd = std::fs::read_dir(&p).into_iter().flatten().flatten();
+                stack.extend(rd.filter(|e| !(job.hide && is_system_file(&e.file_name().to_string_lossy()))).map(|e| e.path()));
+            }
+            continue;
+        }
+        m.files += 1;
+        m.size += md.len();
+        if is_precompressed(&p.to_string_lossy()) {
+            m.fixed += md.len();
+        }
+    }
+    m
 }
 
 /// 這些格式本身已壓縮，再壓只浪費 CPU
@@ -49,6 +94,9 @@ pub fn is_precompressed(name: &str) -> bool {
 pub struct ZipReq {
     path: String,
     names: Option<Vec<String>>,
+    /// 順便回報檔案數與大小（分享前要先提醒）
+    #[serde(default)]
+    measure: bool,
 }
 
 pub async fn create(State(st): St, Who(w): Who, Json(b): Json<ZipReq>) -> Result<Json<serde_json::Value>, ApiErr> {
@@ -79,26 +127,43 @@ pub async fn create(State(st): St, Who(w): Who, Json(b): Json<ZipReq>) -> Result
             (vec![(dir.path.clone(), name.clone())], name)
         }
     };
-    st.monitor.log(&w, "打包下載", format!("{}/{}.zip", b.path.trim_end_matches('/'), zip_name));
-    Ok(Json(json!({ "url": register(&st, items, root, hide, &zip_name) })))
+    let mut out = json!({});
+    if b.measure {
+        let job = ZipJob { created: Instant::now(), items: items.clone(), root: root.clone(), hide, name: String::new(), pending_log: None };
+        let m = tokio::task::spawn_blocking(move || measure(&job)).await.map_err(|e| ApiErr::internal(e.to_string()))?;
+        out = json!({ "files": m.files, "size": m.size, "fixed": m.fixed });
+    }
+    let log = format!("{}/{}.zip", b.path.trim_end_matches('/'), zip_name);
+    // 只是先看大小：等真的下載時再記
+    let pending = b.measure.then(|| log.clone());
+    if !b.measure {
+        st.monitor.log(&w, "打包下載", log);
+    }
+    out["url"] = json!(register_logged(&st, items, root, hide, &zip_name, pending));
+    Ok(Json(out))
 }
 
 /// 登記一個 ZIP 下載工作，回傳下載網址（相簿分享連結也用這個）
 pub fn register(st: &crate::state::AppState, items: Vec<(PathBuf, String)>, root: PathBuf, hide: bool, zip_name: &str) -> String {
+    register_logged(st, items, root, hide, zip_name, None)
+}
+
+fn register_logged(st: &crate::state::AppState, items: Vec<(PathBuf, String)>, root: PathBuf, hide: bool, zip_name: &str, pending_log: Option<String>) -> String {
     let token = crate::config::random_hex(16);
     {
         let mut jobs = st.zip_jobs.lock().unwrap();
         jobs.retain(|_, j| j.created.elapsed() < TTL);
-        jobs.insert(token.clone(), ZipJob { created: Instant::now(), items, root, hide });
+        jobs.insert(token.clone(), ZipJob { created: Instant::now(), items, root, hide, name: zip_name.to_string(), pending_log });
     }
     let enc = percent_encoding::utf8_percent_encode(&format!("{zip_name}.zip"), percent_encoding::NON_ALPHANUMERIC).to_string();
     format!("/api/zip/{token}/{enc}")
 }
 
-pub async fn download(State(st): St, Who(w): Who, AxPath((token, name)): AxPath<(String, String)>) -> Result<Response, ApiErr> {
+/// 取出打包工作，並用現在的權限再檢查一次私人空間
+pub fn take(st: &crate::state::AppState, w: &crate::auth::Ident, token: &str) -> Result<ZipJob, ApiErr> {
     let job = {
         let jobs = st.zip_jobs.lock().unwrap();
-        jobs.get(&token).filter(|j| j.created.elapsed() < TTL).cloned()
+        jobs.get(token).filter(|j| j.created.elapsed() < TTL).cloned()
     }
     .ok_or_else(|| ApiErr::bad("下載連結已過期，請重新下載"))?;
 
@@ -109,6 +174,14 @@ pub async fn download(State(st): St, Who(w): Who, AxPath((token, name)): AxPath<
                 if crate::state::paths_overlap(&job.root,&root) && !w.can_see(share){return Err(ApiErr::forbidden());}
             }
         }
+    }
+    Ok(job)
+}
+
+pub async fn download(State(st): St, Who(w): Who, AxPath((token, name)): AxPath<(String, String)>) -> Result<Response, ApiErr> {
+    let job = take(&st, &w, &token)?;
+    if let Some(log) = st.zip_jobs.lock().unwrap().get_mut(&token).and_then(|j| j.pending_log.take()) {
+        st.monitor.log(&w, "打包下載", log);
     }
     let (w, r) = tokio::io::duplex(256 * 1024);
     tokio::spawn(async move {
@@ -386,7 +459,9 @@ impl<W: tokio::io::AsyncWrite + Unpin> ZipStream<W> {
     }
 }
 
-async fn write_zip(w: tokio::io::DuplexStream, job: ZipJob) -> std::io::Result<()> {
+/// 回傳讀不到而略過的檔案數
+pub async fn write_zip<W: tokio::io::AsyncWrite + Unpin>(w: W, job: ZipJob) -> std::io::Result<usize> {
+    let mut skipped = 0;
     let mut zw = ZipStream { w, offset: 0, entries: Vec::new() };
     // 用堆疊走訪，不遞迴（很深的資料夾也不會爆）
     let mut stack: Vec<(PathBuf, String)> = job.items.into_iter().rev().collect();
@@ -422,13 +497,15 @@ async fn write_zip(w: tokio::io::DuplexStream, job: ZipJob) -> std::io::Result<(
             Ok(f) => f,
             Err(e) => {
                 crate::diag::error(format!("ZIP 略過 {}: {e}", path.display()));
+                skipped += 1;
                 continue;
             }
         };
         let deflate = !is_precompressed(&arc) && md.len() >= 64;
         zw.add_file(arc, mtime, md.len(), deflate, file).await?;
     }
-    zw.finish().await
+    zw.finish().await?;
+    Ok(skipped)
 }
 
 fn inside(root: &Path, p: &Path) -> bool {

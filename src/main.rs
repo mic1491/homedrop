@@ -11,11 +11,17 @@ mod dav;
 mod desktop;
 mod diag;
 mod net;
+mod ffmpeg;
+mod heic;
+mod raw;
+mod send;
+mod smb;
 mod state;
 mod upload;
 mod license;
 mod media;
 mod photos;
+mod puff;
 mod request;
 mod webbackup;
 mod sync;
@@ -32,6 +38,8 @@ mod zip;
 mod awake;
 #[cfg(any(target_os = "macos", windows))]
 mod gui;
+#[cfg(any(target_os = "macos", windows))]
+mod gui_puff;
 
 use axum::Router;
 use axum::extract::Request;
@@ -53,17 +61,20 @@ struct Args {
     headless: bool,
     /// 內部使用：只開視窗（由主行程啟動）
     window: bool,
+    /// 內部使用：桌面小雲朵（由主行程啟動）
+    puff: bool,
     port: Option<u16>,
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { background: false, headless: cfg!(not(any(target_os = "macos", windows))), window: false, port: None };
+    let mut a = Args { background: false, headless: cfg!(not(any(target_os = "macos", windows))), window: false, puff: false, port: None };
     let mut it = std::env::args().skip(1);
     while let Some(x) = it.next() {
         match x.as_str() {
             "--background" | "-b" => a.background = true,
             "--headless" => a.headless = true,
             "--window" => a.window = true,
+            "--puff" => a.puff = true,
             "--port" | "-p" => a.port = it.next().and_then(|p| p.parse().ok()),
             "--version" | "-V" => {
                 println!("HomeDrop {VERSION}（開發者：{DEVELOPER}）");
@@ -161,7 +172,11 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/upload", get(upload::status).put(upload::put))
         .route("/upload-batch", axum::routing::put(upload::batch))
         .route("/zip", post(zip::create))
-        .route("/zip/{token}/{name}", get(zip::download))
+        // POST：{name} 是 save（存到下載）或 drive（上傳 Google Drive）
+        .route("/zip/{token}/{name}", get(zip::download).post(send::start))
+        .route("/send/{id}", get(send::status))
+        .route("/send/{id}/cancel", post(send::cancel))
+        .route("/send/{id}/reveal", post(send::reveal))
         .route("/mkdir", post(api::mkdir))
         .route("/delete", post(api::delete))
         .route("/rename", post(api::rename))
@@ -192,6 +207,14 @@ fn router(st: Arc<state::AppState>) -> Router {
         .route("/admin/trash/restore", post(api::admin_trash_restore))
         .route("/admin/trash/purge", post(api::admin_trash_purge))
         .route("/admin/diag", get(api::admin_diag))
+        .route("/admin/ffmpeg", get(api::admin_ffmpeg))
+        .route("/admin/wan-ip", post(api::admin_wan_ip))
+        .route("/admin/smb", get(smb::status).post(smb::set))
+        .route("/admin/smb/settings", post(smb::mac_settings))
+        .route("/admin/puff", get(puff::get).post(puff::set))
+        .route("/admin/puff/copy", post(puff::copy))
+        .route("/admin/puff/job/{id}", get(puff::status).post(puff::cancel))
+        .route("/admin/puff/reveal/{id}", post(puff::reveal))
         .route("/photos", get(photos::timeline))
         .route("/photos/location", get(photos::location))
         .route("/photos/map", get(photos::locations))
@@ -249,6 +272,7 @@ fn router(st: Arc<state::AppState>) -> Router {
 
     Router::new()
         .route("/", any(root))
+        .route("/puff", asset!("localized/puff.html", "text/html; charset=utf-8"))
         .route("/app.js", asset!("localized/app.js", "text/javascript; charset=utf-8"))
         .route("/i18n.js", asset!("localized/i18n.js", "text/javascript; charset=utf-8"))
         .route("/app.css", asset!("app.css", "text/css; charset=utf-8"))
@@ -336,6 +360,7 @@ fn license_cli() {
             }
             _ => Err("用法：homedrop update-sign --key 私鑰檔 --version 版本 [--macos zip] [--windows exe] --out homedrop-update.json".into()),
         },
+        Some("smb-apply") => std::process::exit(a.get(2).map_or(40, |d| smb::cli_apply(d))),
         Some("license-check") => match a.get(2) {
             Some(k) => license::verify(k).map(|c| println!("有效：{c:?}")),
             None => Err("用法：homedrop license-check 授權碼".into()),
@@ -356,8 +381,11 @@ fn main() {
     raise_fd_limit();
     let args = parse_args();
     #[cfg(any(target_os = "macos", windows))]
-    if args.window {
+    if args.window || args.puff {
         let port = args.port.unwrap_or_else(|| config::Config::load_or_create().map(|c| c.port).unwrap_or(8090));
+        if args.puff {
+            crate::gui_puff::run(port);
+        }
         gui::run_window(port);
     }
     let mut cfg = match config::Config::load_or_create() {

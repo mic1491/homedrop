@@ -30,6 +30,8 @@ pub struct AppState {
     pub batches: Mutex<HashMap<String, (std::time::Instant, HashMap<String, String>)>>,
     /// ZIP 下載工作
     pub zip_jobs: Mutex<HashMap<String, crate::zip::ZipJob>>,
+    /// 打包後存到「下載」或上傳 Drive 的工作
+    pub sends: Mutex<HashMap<String, Arc<crate::send::SendJob>>>,
     /// HTTPS 伺服器（開著時才有）
     pub https_task: Mutex<Option<tokio::task::JoinHandle<()>>>,
     /// 路由（開啟 HTTPS 時要用同一份）
@@ -42,6 +44,8 @@ pub struct AppState {
     pub monitor: crate::monitor::Monitor,
     /// 有視窗時：叫出視窗的函式（由 GUI 設定）
     pub ui: Mutex<Option<Box<dyn Fn() + Send>>>,
+    /// 有桌面時：依設定打開或收起小雲朵（由 GUI 設定）
+    pub ui_puff: Mutex<Option<Box<dyn Fn() + Send>>>,
 }
 
 /// 傳輸進行中的標記；drop 時自動減一
@@ -66,7 +70,9 @@ impl AppState {
             parts_busy: Mutex::new(HashSet::new()),
             batches: Mutex::new(HashMap::new()),
             zip_jobs: Mutex::new(HashMap::new()),
+            sends: Mutex::new(HashMap::new()),
             ui: Mutex::new(None),
+            ui_puff: Mutex::new(None),
             monitor: Default::default(),
             media: crate::media::Index::load(),
             timeline: Mutex::new(HashMap::new()),
@@ -262,6 +268,7 @@ pub fn is_system_file(name: &str) -> bool {
         || name.eq_ignore_ascii_case("Thumbs.db")
         || name.eq_ignore_ascii_case("desktop.ini")
         || name.ends_with(".hdpart")
+        || name.starts_with(crate::puff::STAGE)
         || name == crate::trash::DIR
 }
 
